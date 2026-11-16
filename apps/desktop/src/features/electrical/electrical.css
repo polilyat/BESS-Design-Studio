@@ -1,0 +1,13 @@
+.electrical-bom { border: 1px solid var(--hairline); border-radius: 4px; }
+.electrical-export { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 8px; }
+.electrical-export h4 { flex: 1; margin: 0; white-space: nowrap; }
+.electrical-bom-scroll { max-height: 260px; overflow: auto; }
+.electrical-targets { display: flex; flex-wrap: wrap; gap: 3px; }
+.electrical-targets .button[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); }
+.electrical-symbol .react-flow__handle.net-junction {
+  width: 9px; height: 9px; background: var(--accent); border-color: var(--inset);
+}
+.electrical-symbol:has(.symbol-id) .symbol-title { margin-bottom: 2px; }
+.symbol-id { display: block; margin-block: 0 8px; font-size: 10px; }
+.electrical-domain-tabs { display: flex; flex-wrap: wrap; gap: 5px; padding: 5px 9px; border-bottom: 1px solid var(--stroke); }
+.electrical-domain-tabs button[aria-pressed='true'] { color: var(--accent); }

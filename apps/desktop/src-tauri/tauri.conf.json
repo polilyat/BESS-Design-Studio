@@ -1,0 +1,70 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "BESS Design Studio",
+  "version": "0.9.7",
+  "identifier": "com.bessdesign.studio",
+  "build": {
+    "beforeDevCommand": "node scripts/desktop-build.mjs dev",
+    "beforeBuildCommand": "node scripts/desktop-build.mjs build",
+    "devUrl": "http://127.0.0.1:1420",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "BESS Design Studio",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1000,
+        "minHeight": 650,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'",
+      "devCsp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:1420; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.ico"],
+    "externalBin": ["binaries/bess-core"],
+    "resources": {
+      "../../../fixtures/40hc.json": "fixtures/40hc.json",
+      "../../../fixtures/40hc-mechanical.json": "fixtures/40hc-mechanical.json",
+      "../../../fixtures/module-mechanical.json": "fixtures/module-mechanical.json",
+      "../../../fixtures/cad/40hc-aux.step": "fixtures/cad/40hc-aux.step",
+      "../../../fixtures/cad/40hc-pcs-clash.step": "fixtures/cad/40hc-pcs-clash.step",
+      "../../../fixtures/cad/40hc-pcs-clear.step": "fixtures/cad/40hc-pcs-clear.step",
+      "../../../fixtures/standards.json": "fixtures/standards.json",
+      "../../../fixtures/knowledge.json": "fixtures/knowledge.json",
+      "../../../SYSTEM_DESIGN.md": "SYSTEM_DESIGN.md",
+      "../../../docs/ENGINEERING_WORKSPACE.md": "docs/ENGINEERING_WORKSPACE.md",
+      "../../../docs/CAD_MOTION_40HC.md": "docs/CAD_MOTION_40HC.md",
+      "../../../docs/SITE_RULES_40HC.md": "docs/SITE_RULES_40HC.md",
+      "../../../docs/research/multiphysics_survey/research_memo.md": "docs/research/multiphysics_survey/research_memo.md",
+      "../../../docs/research/bess_survey/energy_self_discharge_addendum.md": "docs/research/bess_survey/energy_self_discharge_addendum.md",
+      "../../../fixtures/simulation/pybamm.json": "fixtures/simulation/pybamm.json",
+      "../../../fixtures/simulation/simscape-thermal.json": "fixtures/simulation/simscape-thermal.json",
+      "../../../simulation/simscape/bess_thermal_fixture.m": "simulation/simscape/bess_thermal_fixture.m",
+      "../../../fixtures/simulation/simscape-module-2s1p.json": "fixtures/simulation/simscape-module-2s1p.json",
+      "../../../simulation/simscape/bess_module_2s1p.m": "simulation/simscape/bess_module_2s1p.m",
+      "../../../simulation/simscape/bess_module_4s2p.m": "simulation/simscape/bess_module_4s2p.m",
+      "../../../simulation/simscape/bess_control_scan.m": "simulation/simscape/bess_control_scan.m",
+      "../../../fixtures/simulation/powerstack-bath-lic.json": "fixtures/simulation/powerstack-bath-lic.json",
+      "../../../simulation/simscape/bess_powerstack_pack.m": "simulation/simscape/bess_powerstack_pack.m",
+      "../../../simulation/simscape/bess_powerstack_control.m": "simulation/simscape/bess_powerstack_control.m",
+      "../../../simulation/cad/": "simulation/cad/",
+      "../../../simulation/concept/": "simulation/concept/",
+      "../../../fixtures/simulation/openfoam/": "fixtures/simulation/openfoam/",
+      "../../../simulation/openfoam/run.py": "simulation/openfoam/run.py",
+      "../../../packages/bess-core/pyproject.toml": "packages/bess-core/pyproject.toml",
+      "../../../packages/bess-core/uv.lock": "packages/bess-core/uv.lock",
+      "../../../packages/bess-core/src/bess_core/__init__.py": "packages/bess-core/src/bess_core/__init__.py",
+      "../../../packages/bess-core/src/bess_core/pybamm_worker.py": "packages/bess-core/src/bess_core/pybamm_worker.py",
+      "../third-party/OpenMausBot/": "third-party/OpenMausBot/",
+      "../third-party/OCP/": "third-party/OCP/"
+    }
+  }
+}

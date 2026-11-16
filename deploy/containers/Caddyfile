@@ -1,0 +1,25 @@
+{
+    admin off
+    auto_https disable_redirects
+    skip_install_trust
+}
+
+(studio_api) {
+    header Cache-Control "no-store"
+    @uploads path_regexp ^/v1/projects/[^/]+/(runs|concept-assembly)$
+    request_body @uploads {
+        max_size 36MB
+    }
+    reverse_proxy api:8080 {
+        flush_interval -1
+    }
+}
+
+https://{$BESS_TLS_HOST}:8443 {
+    tls internal
+    import studio_api
+}
+
+http://:8081 {
+    import studio_api
+}

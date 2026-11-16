@@ -1,0 +1,25 @@
+services:
+  agent-worker:
+    environment:
+      BESS_CONCEPT_BRAVE_MCP_LOCAL: "true"
+    networks: [data, edge, brave-mcp]
+  brave-search:
+    image: docker.io/mcp/brave-search@sha256:f58a5c22c1196ec7bd1ca586ce216f2334fc298550ddcf652c0e8adb6d256d78
+    environment:
+      BRAVE_API_KEY_FILE: /run/secrets/brave_search_api_key
+      BRAVE_MCP_TRANSPORT: http
+      BRAVE_MCP_HOST: 0.0.0.0
+      BRAVE_MCP_ALLOWED_HOSTS: brave-search
+      BRAVE_MCP_ENABLED_TOOLS: brave_web_search brave_image_search
+      BRAVE_MCP_STATELESS: "true"
+    networks: [brave-mcp]
+    secrets:
+      - brave_search_api_key
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    pids_limit: 40
+
+networks:
+  brave-mcp: {}

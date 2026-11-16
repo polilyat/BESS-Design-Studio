@@ -1,0 +1,199 @@
+name: bess-design-studio
+
+x-python-build: &python-build
+  context: .
+  dockerfile: deploy/containers/Dockerfile
+  target: server
+
+x-service-environment: &service-environment
+  BESS_POSTGRES_DSN_FILE: /run/secrets/postgres_dsn
+  BESS_REDIS_URL_FILE: /run/secrets/redis_url
+  BESS_FIXTURES: /opt/bess/fixtures
+  BESS_ENABLE_PYBAMM: ${BESS_ENABLE_PYBAMM:-false}
+
+x-hardening: &hardening
+  init: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  read_only: true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: '3'
+
+x-server: &server
+  <<: *hardening
+  build: *python-build
+  image: bess-studio-server:local
+  environment: *service-environment
+  networks: [data, edge]
+  secrets: [postgres_dsn, redis_url]
+  restart: unless-stopped
+  pids_limit: 160
+
+x-queue-dependencies: &queue-dependencies
+  migrate: {condition: service_completed_successfully}
+  redis: {condition: service_started}
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:266d3c257594e195b309ae9d1805e54c788f1d7b375f56bf6c367aac6c917e7b
+    environment:
+      POSTGRES_DB: bess_studio
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin_password
+    networks: [data]
+    secrets: [postgres_admin_password, postgres_app_password]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/containers/postgres-init.sh:/docker-entrypoint-initdb.d/10-studio.sh:ro
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, postgres, -d, bess_studio]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    <<: *hardening
+    image: redis:7.4-alpine@sha256:8da19c7399dca900c6822a1cf30f9d2285585e2c4b457ff4095b0f4500054d3f
+    user: '999:1000'
+    command: [redis-server, /etc/redis/studio.conf]
+    networks: [data]
+    secrets: [redis_acl, redis_password]
+    volumes:
+      - ./deploy/containers/redis.conf:/etc/redis/studio.conf:ro
+    tmpfs:
+      - /data:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH=$$(cat /run/secrets/redis_password) redis-cli ping']
+      interval: 5s
+      timeout: 2s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    <<: *server
+    command: [python, -m, bess_core.server, migrate]
+    environment:
+      <<: *service-environment
+      BESS_BOOTSTRAP_FILE: /run/secrets/studio_bootstrap
+    networks: [data]
+    secrets: [postgres_dsn, redis_url, studio_bootstrap]
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: 'no'
+
+  api:
+    <<: *server
+    command: [python, -m, bess_core.server, api]
+    environment:
+      <<: *service-environment
+      BESS_API_HOST: 0.0.0.0
+      BESS_API_PORT: '8080'
+      BESS_ALLOW_REFERENCE_PROJECTS: ${BESS_ALLOW_REFERENCE_PROJECTS:-false}
+      BRAVE_SEARCH_API_KEY_FILE: /run/secrets/brave_search_api_key
+    secrets: [postgres_dsn, redis_url, brave_search_api_key]
+    depends_on: *queue-dependencies
+    healthcheck:
+      test: [CMD, python, -c, 'from urllib.request import urlopen; urlopen("http://127.0.0.1:8080/health", timeout=2).close()']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 10s
+
+  agent-worker:
+    <<: *server
+    command: [python, -m, bess_core.server, worker]
+    environment:
+      <<: *service-environment
+      BRAVE_SEARCH_API_KEY_FILE: /run/secrets/brave_search_api_key
+      BESS_STUDIO_MCP_GRANTS_FILE: /run/secrets/studio_mcp_grants
+      BESS_CONCEPT_BRAVE_MCP_URL: ${BESS_CONCEPT_BRAVE_MCP_URL:-}
+    secrets: [postgres_dsn, redis_url, brave_search_api_key]
+    volumes:
+      - ./deploy/containers/studio-mcp-grants.json:/run/secrets/studio_mcp_grants:ro
+    depends_on: *queue-dependencies
+    stop_grace_period: 30s
+
+  gateway:
+    <<: *hardening
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      BESS_TLS_HOST: ${BESS_TLS_HOST:-localhost}
+    ports:
+      - '${BESS_BIND_IP:-127.0.0.1}:${BESS_TLS_PORT:-8443}:8443'
+    volumes:
+      - ./deploy/containers/Caddyfile:/etc/caddy/Caddyfile:ro
+      - gateway_data:/data
+      - gateway_config:/config
+    networks: [edge]
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, 'curl --fail --silent --max-time 3 --cacert /data/caddy/pki/authorities/local/root.crt --resolve "$$BESS_TLS_HOST:8443:127.0.0.1" "https://$$BESS_TLS_HOST:8443/health"']
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+
+  pybamm-worker:
+    <<: *server
+    profiles: [cell-research]
+    build:
+      <<: *python-build
+      target: pybamm
+    image: bess-studio-pybamm:local
+    command: [python, -m, bess_core.server, pybamm-worker]
+    networks: [data]
+    depends_on: *queue-dependencies
+    cpus: 2
+    mem_limit: 2g
+    stop_grace_period: 45s
+
+  openfoam-worker:
+    <<: *server
+    profiles: [solvers]
+    build:
+      <<: *python-build
+      target: openfoam
+    image: bess-studio-openfoam:local
+    platform: linux/amd64
+    command: [python, -m, bess_core.server, openfoam-worker]
+    networks: [data]
+    depends_on: *queue-dependencies
+    cpus: 1
+    mem_limit: 768m
+    pids_limit: 64
+    stop_grace_period: 50s
+
+networks:
+  edge: {}
+  data:
+    internal: true
+
+secrets:
+  postgres_admin_password:
+    file: ./deploy/.state/secrets/postgres_admin_password
+  postgres_app_password:
+    file: ./deploy/.state/secrets/postgres_app_password
+  postgres_dsn:
+    file: ./deploy/.state/secrets/postgres_dsn
+  studio_bootstrap:
+    file: ./deploy/.state/secrets/studio_bootstrap
+  redis_password:
+    file: ./deploy/.state/secrets/redis_password
+  redis_acl:
+    file: ./deploy/.state/secrets/redis_acl
+  redis_url:
+    file: ./deploy/.state/secrets/redis_url
+  brave_search_api_key:
+    file: ./deploy/.state/secrets/brave_search_api_key
+
+volumes:
+  postgres_data: {}
+  gateway_data: {}
+  gateway_config: {}

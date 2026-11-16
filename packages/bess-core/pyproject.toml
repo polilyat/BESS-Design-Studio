@@ -1,0 +1,37 @@
+[project]
+name = "bess-core"
+version = "0.1.0"
+description = "BESS Design Studio revision and cable-study core"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pydantic>=2.12,<3",
+    "httpx==0.28.1",
+    "langgraph==1.2.21",
+    "langsmith>=0.14,<1",
+    "PyJWT[crypto]>=2.15,<3",
+    "pypdf==7.0.1",
+    "cadquery-ocp-novtk==7.9.3.0",
+]
+
+[project.scripts]
+bess-core = "bess_core.__main__:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+build = [
+    "mujoco==3.9.0",
+    "pyinstaller==6.16.0",
+]
+battery = ["numpy>=2,<3", "pybamm==26.10.1.1"]
+server = [
+    "argon2-cffi>=25.1,<26",
+    "fastapi>=0.115,<1",
+    "langgraph-checkpoint-postgres>=3,<4",
+    "psycopg[binary,pool]>=3.2,<4",
+    "redis>=6,<8",
+    "uvicorn>=0.34,<1",
+]
+
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"

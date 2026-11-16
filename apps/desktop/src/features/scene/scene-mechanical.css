@@ -1,0 +1,28 @@
+.scene-stage { container-type: inline-size; }
+
+.mechanical-controls {
+  position: absolute;
+  z-index: 1;
+  right: 9px;
+  top: 9px;
+  max-width: min(195px, calc(100% - 18px));
+  padding: 7px 8px;
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  font-size: 10px;
+}
+
+.mechanical-title { display: flex; align-items: center; gap: 5px; }
+.mechanical-title > svg { flex: 0 0 auto; color: var(--accent); }
+.mechanical-title > input { accent-color: var(--accent); }
+.mechanical-detail { display: grid; justify-items: start; gap: 4px; margin-top: 4px; }
+.mechanical-detail > span { color: var(--ink-muted); }
+.mechanical-detail > .mechanical-warning { color: var(--warning); }
+.mechanical-detail > .mechanical-provenance { font-size: 9px; }
+.mechanical-detail .button { min-height: 23px; padding: 2px 6px; text-align: left; }
+.mechanical-obstacles { display: flex; flex-wrap: wrap; gap: 3px; }
+
+@container (max-width: 380px) {
+  .mechanical-controls { top: auto; bottom: 9px; }
+}

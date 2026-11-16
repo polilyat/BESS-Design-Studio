@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "skills": {
+    "blender-lighting": {
+      "source": "RobLe3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-lighting/SKILL.md",
+      "computedHash": "5b0f7d2eba9696fd62456f2c9502d487865790215567e10165acc8abf76044ac"
+    },
+    "blender-materials": {
+      "source": "RobLe3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-materials/SKILL.md",
+      "computedHash": "0e2b8347d3b30222a90646c19930846ec1ae40082830c06da4c8924812ebe444"
+    },
+    "blender-rendering": {
+      "source": "RobLe3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/blender-rendering/SKILL.md",
+      "computedHash": "9290a6537a268ab8c3f6e54800dd3075e928867974e6a1a21584418acc28f28d"
+    },
+    "text-to-blender": {
+      "source": "RobLe3/cc-blender-skill",
+      "sourceType": "github",
+      "skillPath": "plugin/skills/text-to-blender/SKILL.md",
+      "computedHash": "711ddcb1f3b804f321e022712b1b2962e3b68f701f986046901c5a8deb5ddf31"
+    }
+  }
+}

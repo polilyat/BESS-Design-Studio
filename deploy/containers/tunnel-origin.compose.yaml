@@ -1,0 +1,26 @@
+# Use with compose.yaml on the Windows host that also runs cloudflared.
+services:
+  api:
+    environment:
+      BESS_HOST_WORKER_FILE: /run/secrets/host_worker
+    secrets:
+      - host_worker
+  gateway:
+    ports: !reset []
+  tunnel-origin:
+    image: haproxy:3.2-alpine@sha256:1c3568e520453cc8ba98c39501febcf450429c80e6cc27ecad779961d76e597c
+    ports:
+      - '127.0.0.1:${BESS_TLS_PORT:-8443}:8443'
+    networks: [edge]
+    volumes:
+      - ./deploy/containers/tunnel-origin.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    depends_on:
+      gateway: {condition: service_healthy}
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+
+secrets:
+  host_worker:
+    file: ./deploy/.state/host-worker.json

@@ -1,0 +1,4 @@
+.electrical-rules { overflow-x: auto; margin-block: 8px 14px; }
+.electrical-rules caption { text-align: left; padding: 8px; font-weight: 600; }
+.electrical-rules .tag { display: inline-block; margin: 2px 4px 2px 0; }
+.electrical-rules td[data-status='fail'] { font-weight: 700; }

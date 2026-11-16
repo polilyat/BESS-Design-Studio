@@ -1,0 +1,27 @@
+.cad-panel { padding: 8px; margin-bottom: 9px; border: 1px solid var(--hairline); border-radius: 5px; }
+.cad-heading, .cad-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.cad-heading { justify-content: space-between; }
+.cad-heading h3 { display: flex; gap: 6px; align-items: center; font-size: 12px; font-weight: 650; }
+.cad-heading h3 svg { color: var(--accent); }
+.cad-note { color: var(--ink-muted); font-size: 11px; margin: 4px 0 5px; overflow-wrap: anywhere; }
+.cad-note.cad-error { color: var(--danger); }
+.cad-note.cad-notice { color: var(--success); }
+.cad-import { display: grid; grid-template-columns: minmax(0, 1fr) minmax(50px, 100px); gap: 6px; margin: 6px 0; }
+.cad-import label { display: grid; min-width: 0; gap: 4px; color: var(--ink-muted); font-size: 11px; }
+.cad-import input, .cad-import select { width: 100%; min-width: 0; border: 1px solid var(--hairline); border-radius: 4px; background: var(--inset); color: var(--ink); padding: 4px; }
+.cad-evidence { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--hairline); font-size: 11px; }
+.cad-issues, .cad-provenance ul { list-style: none; margin: 5px 0; display: grid; gap: 4px; }
+.cad-issues li { color: var(--warning); }
+.cad-issues .button { white-space: normal; text-align: left; }
+.cad-issues span { display: block; }
+.cad-provenance summary { color: var(--accent); cursor: pointer; }
+.cad-provenance li { padding: 5px; border: 1px solid var(--hairline); border-radius: 4px; }
+.cad-provenance li.selected { border-color: var(--accent); }
+.cad-provenance .button { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.cad-provenance span, .cad-provenance code { display: block; }
+.cad-provenance code { color: var(--ink-muted); font-size: 9px; overflow-wrap: anywhere; }
+.cad-reports { margin-top: 7px; }
+.engineering-cad-wire { fill: none; stroke: var(--ink-muted); stroke-width: 1.1; pointer-events: none; }
+.engineering-cad-wire.selected { stroke: var(--accent); stroke-width: 1.8; }
+.engineering-shape.cad-bound { fill: transparent; stroke: transparent; }
+.engineering-shape.cad-bound:focus-visible { stroke: var(--accent); stroke-dasharray: 2 3; }
