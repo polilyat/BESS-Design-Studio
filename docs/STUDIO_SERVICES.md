@@ -58,6 +58,8 @@ docker compose --profile solvers up -d --build --wait
 
 Để sao lưu SQLite và kiểm tra danh sách bảng, số bản ghi và mã băm trước khi đưa dữ liệu lên máy chủ, chạy `uv run --project packages/bess-core --group server python -m bess_core.storage.migrate --source <studio.sqlite3> --backup <snapshot.sqlite3> --preview`. Tùy chọn `--backup` tạo một bản sao nhất quán và yêu cầu đường dẫn chưa tồn tại. Importer đối chiếu SHA-256 và số bản ghi giữa hai kho. Chạy lại cùng snapshot trả `already_imported`. Nếu dự án đã có dữ liệu kỹ thuật hoặc đã nhập snapshot khác, importer dừng để bảo toàn dự án hiện hành. Lịch sử tra cứu cũ đi cùng từng hồ sơ. Giữ bản sao SQLite trong suốt quá trình đối chiếu revision, hồ sơ và kết quả.
 
+Lịch sử rà soát C1 đi cùng bản nhập, gồm từng revision, dấu kiểm và quyết định. Bản xem trước và bản nhập đối chiếu cùng mã băm. Kho trước C1 và kho chỉ có bảng C1 trống cho cùng mã băm khi phần dữ liệu còn lại giống nhau.
+
 ## Sao lưu và kiểm tra khôi phục
 
 ```powershell

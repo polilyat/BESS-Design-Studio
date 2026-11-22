@@ -49,6 +49,9 @@ def _manifest(conn: sqlite3.Connection, source_tables: set[str]) -> tuple[str, d
     for table, columns in TABLES.items():
         if table not in source_tables:
             continue
+        # Opening a pre-C1 study can create this optional table without any review.
+        if table == "c1_review_revision" and not conn.execute("SELECT 1 FROM c1_review_revision LIMIT 1").fetchone():
+            continue
         digest.update(f"{table}\n".encode())
         counts[table] = 0
         for row in _source_rows(conn, table, columns):
@@ -66,9 +69,6 @@ def migrate(source: Path, destination: ProjectDatabase) -> dict:
     with closing(sqlite3.connect(uri, uri=True)) as local:
         local.execute("BEGIN")
         source_tables = {name for (name,) in local.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
-        # Creating an empty review table on desktop must preserve prior import receipts.
-        if "c1_review_revision" in source_tables and not local.execute("SELECT 1 FROM c1_review_revision LIMIT 1").fetchone():
-            source_tables.remove("c1_review_revision")
         digest, counts = _manifest(local, source_tables)
         destination.ensure_schema()
         with closing(destination.connect()) as remote, remote:
@@ -87,7 +87,7 @@ def migrate(source: Path, destination: ProjectDatabase) -> dict:
                 existing = remote.execute(f"SELECT {', '.join(columns)} FROM {table} LIMIT 1").fetchall()
                 if existing and existing != seed:
                     raise ValueError("Destination project already contains engineering data")
-                if table not in source_tables:
+                if table not in counts:
                     continue
                 if seed is not None:
                     remote.execute(f"DELETE FROM {table}")
