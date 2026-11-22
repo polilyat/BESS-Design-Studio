@@ -15,6 +15,7 @@ dependencies = [
 
 [project.scripts]
 bess-core = "bess_core.__main__:main"
+bess-c1-mcp = "bess_core.server.c1_mcp:main"
 
 [dependency-groups]
 dev = ["pytest>=8,<10"]

@@ -16,6 +16,7 @@ from .research import Research
 from .repository import Repository
 from .simulations import Simulations, StartSimulation
 from .site_rules import SiteRules
+from .storage.c1_review import C1Review, PARAMS as C1_METHODS
 
 
 PREVIEW_PARAMS = TypeAdapter(PreviewParams)
@@ -66,6 +67,7 @@ class Rpc:
         self.research = Research(db, self.standards, chat=self.local_chat, recover=not server)
         self.site_rules = SiteRules(db)
         self.repository = Repository(db, fixture, self.site_rules)
+        self.c1_review = C1Review(db)
         self.mechanical = Mechanical(fixtures / ("module-mechanical.json" if module_seed else "40hc-mechanical.json"))
         self.cad = Cad(db, fixtures, self.mechanical)
         self.simulations = Simulations(db, fixtures)
@@ -88,6 +90,8 @@ class Rpc:
                 return self.desktop.dispatch(request.method, request.params)
             if request.method not in ACCOUNT and self.desktop.binding.get("serverUrl"):
                 return self.desktop.dispatch(request.method, request.params)
+        if request.method in C1_METHODS:
+            return self.c1_review.dispatch(request.method, request.params)
         match request.method:
             case ("get_study" | "get_knowledge" | "get_standards" | "get_simulations" | "get_research" | "get_site_rule_context" |
                   "get_chatgpt" | "list_chatgpt_models") if request.params:

@@ -10,11 +10,12 @@ from hashlib import sha256
 from pathlib import Path
 
 from .. import cad, repository, research, simulations, site_rules
+from .c1_review import SCHEMA as C1_SCHEMA
 from .database import begin, create_tables
 from .postgres import ProjectDatabase
 
 
-SCHEMAS = (repository.SCHEMA, research.SCHEMA, site_rules.SCHEMA, cad.SCHEMA, simulations.SCHEMA)
+SCHEMAS = (repository.SCHEMA, research.SCHEMA, site_rules.SCHEMA, cad.SCHEMA, simulations.SCHEMA, C1_SCHEMA)
 # Ordered by foreign-key dependency. Unknown tables, including credentials, are excluded.
 TABLES = {
     "revision": ("id", "number", "parent_id", "design_json", "input_sha256", "checks_version", "evidence_json"),
@@ -31,6 +32,7 @@ TABLES = {
     "cad_asset": ("part_id", "file_name", "sha256", "rotation_deg", "fixture", "step"),
     "simulation_run": ("solver", "run_json"),
     "simulation_history": ("id", "solver", "started_at", "run_json"),
+    "c1_review_revision": ("revision", "design_json", "check_json", "decision_json"),
 }
 SINGLETON_SEEDS = {"cad_workspace": [(1, 0)], "site_rule_settings": [(1, None, None, 0)]}
 
@@ -64,6 +66,9 @@ def migrate(source: Path, destination: ProjectDatabase) -> dict:
     with closing(sqlite3.connect(uri, uri=True)) as local:
         local.execute("BEGIN")
         source_tables = {name for (name,) in local.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
+        # Creating an empty review table on desktop must preserve prior import receipts.
+        if "c1_review_revision" in source_tables and not local.execute("SELECT 1 FROM c1_review_revision LIMIT 1").fetchone():
+            source_tables.remove("c1_review_revision")
         digest, counts = _manifest(local, source_tables)
         destination.ensure_schema()
         with closing(destination.connect()) as remote, remote:

@@ -1,0 +1,134 @@
+"""Expose a configured project's C1 review through MCP stdio."""
+
+import argparse
+import json
+import os
+import ssl
+import sys
+from urllib.parse import urlsplit
+from uuid import UUID
+
+import httpx
+from pydantic import ValidationError
+
+from ..desktop import api, server_url
+from ..models import DesignError
+from ..storage.c1_review import PARAMS
+
+
+PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
+DESCRIPTIONS = {
+    "get_c1_review": "Read the current saved C1 review, active calculation and approval limits.",
+    "save_c1_review": "Save concept inputs against the expected project revision and invalidate the previous check and decision.",
+    "check_c1_review": "Record the CAD, electrical and thermal reference checks for the saved review revision.",
+    "decide_c1_review": "Record or update a concept-only decision with a review note. Reviewer permission is required.",
+    "export_c1_review": "Return an HTML report or draft DXF as content for the expected saved revision.",
+}
+
+
+def tools():
+    return [
+        {"name": name, "description": description, "inputSchema": PARAMS[name].model_json_schema(by_alias=True),
+         "annotations": {"readOnlyHint": name in {"get_c1_review", "export_c1_review"}, "openWorldHint": False}}
+        for name, description in DESCRIPTIONS.items()
+    ]
+
+
+class Session:
+    def __init__(self, invoke):
+        self.invoke = invoke
+        self.initialized = False
+        self.negotiated = False
+
+    def respond(self, line):
+        request_id = None
+
+        def error(code, message):
+            return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
+
+        try:
+            request = json.loads(line)
+        except (ValueError, RecursionError):
+            return error(-32700, "Parse error")
+        if (not isinstance(request, dict) or request.get("jsonrpc") != "2.0"
+                or not isinstance(request.get("method"), str)
+                or ("id" in request and type(request["id"]) not in (int, str))):
+            return error(-32600, "Invalid Request")
+        method = request["method"]
+        params = request.get("params", {})
+        if "id" not in request:
+            if self.negotiated and method == "notifications/initialized":
+                self.initialized = True
+            return None
+        request_id = request["id"]
+        if not isinstance(params, dict):
+            return error(-32602, "Invalid params")
+        if method == "initialize" and not self.negotiated:
+            version = params.get("protocolVersion")
+            if not isinstance(version, str):
+                return error(-32602, "Invalid protocol version")
+            self.negotiated = True
+            result = {"protocolVersion": version if version in PROTOCOLS else PROTOCOLS[-1],
+                      "capabilities": {"tools": {}}, "serverInfo": {"name": "bess-c1-review", "version": "0.1.0"}}
+        elif method == "ping":
+            result = {}
+        elif not self.initialized:
+            return error(-32002, "Server not initialized")
+        elif method == "tools/list":
+            result = {"tools": tools()}
+        elif method == "tools/call":
+            name, args = params.get("name"), params.get("arguments", {})
+            if not isinstance(name, str) or name not in PARAMS or not isinstance(args, dict):
+                return error(-32602, "Invalid tool or arguments")
+            try:
+                validated = PARAMS[name].model_validate(args)
+                data = self.invoke(name, validated.model_dump(by_alias=True, exclude_unset=True))
+                result = {"structuredContent": data, "content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}]}
+            except ValidationError:
+                return error(-32602, "Invalid tool arguments")
+            except DesignError as failure:
+                data = {"code": failure.code, "message": str(failure), **failure.details}
+                result = {"isError": True, "structuredContent": data,
+                          "content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}]}
+        else:
+            return error(-32601, "Method not found")
+        return {"jsonrpc": "2.0", "id": request_id, "result": result}
+
+
+def origin(value):
+    parts = urlsplit(value)
+    if (parts.scheme == "http" and parts.hostname in {"localhost", "127.0.0.1", "::1"}
+            and not (parts.username or parts.password or parts.query or parts.fragment)
+            and parts.path in ("", "/")):
+        _ = parts.port
+        return parts._replace(path="").geturl()
+    return server_url(value)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--server", required=True, help="Studio HTTPS origin (HTTP is allowed on loopback)")
+    parser.add_argument("--project", required=True, type=UUID, help="Studio project ID")
+    parser.add_argument("--ca-file", help="PEM CA for an internal Studio HTTPS certificate")
+    args = parser.parse_args()
+    token = os.environ.get("BESS_STUDIO_MCP_TOKEN", "").strip()
+    if not token:
+        parser.error("Set BESS_STUDIO_MCP_TOKEN to a Studio session token.")
+    try:
+        server = origin(args.server)
+        tls = ssl.create_default_context(cafile=args.ca_file)
+    except (DesignError, ValueError, OSError) as failure:
+        parser.error(str(failure))
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    with httpx.Client(verify=tls, trust_env=False, follow_redirects=False) as client:
+        endpoint = f"/v1/projects/{args.project}/engineering/"
+        session = Session(lambda method, body: api(client, server, endpoint + method, body, token))
+        for line in sys.stdin:
+            response = session.respond(line)
+            if response is not None:
+                print(json.dumps(response, ensure_ascii=False, allow_nan=False), flush=True)
+
+
+if __name__ == "__main__":
+    main()
