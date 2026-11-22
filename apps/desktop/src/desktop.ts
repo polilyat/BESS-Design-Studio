@@ -131,6 +131,7 @@ export type Operation =
 
 type Calls = {
   get_c1_review: { params: { projectId?:string }; result: import('./shared/c1Review').C1Review };
+  preview_c1_review: { params: import('./shared/c1Review').C1Changes & { projectId?:string; expectedRevision:number }; result: import('./shared/c1Review').C1Review };
   save_c1_review: { params: import('./shared/c1Review').C1Changes & { projectId?:string; expectedRevision: number }; result: import('./shared/c1Review').C1Review };
   check_c1_review: { params: { projectId?:string; expectedRevision: number }; result: import('./shared/c1Review').C1Review };
   decide_c1_review: { params: { projectId?:string; expectedRevision: number; decision: 'approve' | 'hold'; note: string; expectedDecision: import('./shared/c1Review').Decision | null }; result: import('./shared/c1Review').C1Review };

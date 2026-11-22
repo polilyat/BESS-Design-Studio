@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccountMenu, accountMenuId, useChatGPTAccount, useChatGPTModels, useStudioAccount, type ChatGPTCatalog, type StudioAccount } from '../features/account';
 import type { CadAction } from '../features/cad/CadPanel';
 import { ChatPanel } from '../features/chat/ChatPanel';
+import { C1ReviewPanel } from '../features/c1-review';
 import type { ChatArtifact } from '../features/chat/contracts';
 import { installationPathStop, installationProgressLimit } from '../features/engineering/mechanicalScene';
 import type { KnowledgeNode } from '../features/knowledge/contracts';
@@ -527,7 +528,7 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
       <div className="title-actions">
         {connection?.user && <ProjectManager studio={studio} />}
         {showDemo && <span className="tag demo">DỮ LIỆU GIẢ LẬP</span>}
-        {showDemo && <span className="revision-label" title={study.revisionId}><span className="status-dot" /> r{study.revisionNumber}</span>}
+        {showDemo && <span className="revision-label" title={study.revisionId}><span className="status-dot" /> Nền 40HC · r{study.revisionNumber}</span>}
         <div className="layout-tools" role="group" aria-label="Bố cục vùng làm việc">
           <button type="button" className="icon-button" title="Cài đặt bố cục" aria-label="Cài đặt bố cục" popoverTarget="workbench-layout" disabled={!showDock}><LayoutDashboard size={16} /></button>
           {toggleRegions.map(({ id, Icon }) => <button key={id} type="button" className="icon-button" aria-label={dockRegions[id].label}
@@ -566,6 +567,7 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
         {moduleProject ? <ModuleWorkspace key={moduleProject.id} project={moduleProject} theme={theme} target={moduleTarget}
           onRevision={setModuleRevision} openModel={() => openPanel('scene')} openDiagram={() => openPanel('diagram')} openChat={() => openPanel('agent')}>
           {(panels, knowledgeScope) => <ModuleWorkspaceDock onReady={onReady} panels={{ ...panels,
+            c1review: <C1ReviewPanel projectId={moduleProject.id} projectRole={moduleProject.role}/>,
             agent: <ChatPanel studio={studio} catalog={catalog} openArtifact={openArtifact} openResearch={() => openPanel('research')}
               focusComposer={moduleProject.kind === 'design'} />,
             research: moduleRevision && <ResearchPanel key={dossierTarget?.sequence} revisionId={moduleRevision} account={account.status}

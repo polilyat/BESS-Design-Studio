@@ -20,9 +20,10 @@ function inputs(r:C1Review):C1Changes {
 }
 
 export type ReviewFocus = { saved:C1Review; selected:string };
-export function C1ReviewPanel({ projectId, target, onFocus }: { projectId?:string; target?:{id:string;sequence:number}; onFocus:(value:ReviewFocus|null)=>void }) {
+export function C1ReviewPanel({ projectId, projectRole, target, onFocus }: { projectId?:string; projectRole?:string; target?:{id:string;sequence:number}; onFocus?:(value:ReviewFocus|null)=>void }) {
   const [saved, setSaved] = useState<C1Review>();
   const [draft, setDraft] = useState<C1Changes>();
+  const [preview,setPreview] = useState<{key:string; result:C1Review}>();
   const [tab, setTab] = useState<(typeof tabs)[number]>('Bảng cáp');
   const [selected, select] = useState('rack-05-dc-plus');
   const [thermalSelection, setThermalSelection] = useState<'max'|'delta'>('max');
@@ -32,13 +33,13 @@ export function C1ReviewPanel({ projectId, target, onFocus }: { projectId?:strin
   const [failure, setFailure] = useState('');
   const lock = useRef(false);
   useEffect(()=>{if(target){select(target.id);setTab('Bảng cáp');}},[target]);
-  function accept(r:C1Review) { setSaved(r); setDraft(inputs(r)); }
+  function accept(r:C1Review) { setSaved(r); setDraft(inputs(r)); setPreview(undefined); }
   useEffect(()=>{
     let alive=true;
     request('get_c1_review',{projectId}).then(r=>{if(alive) accept(r);},e=>{if(alive) setFailure(errorMessage(e));});
     return ()=>{alive=false;};
   },[projectId]);
-  useEffect(()=>{ if(saved)onFocus({saved,selected}); return ()=>onFocus(null); },[saved,selected,onFocus]);
+  useEffect(()=>{ if(saved)onFocus?.({saved,selected}); return ()=>onFocus?.(null); },[saved,selected,onFocus]);
   async function perform(action:()=>Promise<void>) {
     if(lock.current)return;
     lock.current=true;setBusy(true);setFailure('');setMessage('');
@@ -50,8 +51,17 @@ export function C1ReviewPanel({ projectId, target, onFocus }: { projectId?:strin
   }
   if(!saved || !draft)return <section className="c1-review"><h2>Tuyến Rack 05 → PCS</h2>
     {failure?<><p role="alert">{failure}</p><button className="button" disabled={busy} onClick={reload}>Thử lại</button></>:<p role="status">Đang tải hồ sơ C1…</p>}</section>;
-  const analysis=saved.analysis, currentDraft=draft, revision=saved.revision;
-  const dirty=JSON.stringify(inputs(saved))!==JSON.stringify(draft);
+  const currentDraft=draft, revision=saved.revision, draftKey=JSON.stringify(draft);
+  const dirty=JSON.stringify(inputs(saved))!==draftKey;
+  const candidate=dirty&&preview?.key===draftKey?preview.result:undefined;
+  const analysis=candidate?.analysis??saved.analysis;
+  const canReview=!projectId||projectRole==='reviewer'||projectRole==='owner';
+  const canEdit=canReview||projectRole==='editor';
+  const invalid=!Number.isFinite(draft.currentA)||dims.some(([k])=>!Number.isFinite(draft.cad[k]));
+  function previewDraft(){
+    return perform(async()=>{const result=await request('preview_c1_review',{projectId,expectedRevision:revision,...currentDraft});
+      setPreview({key:draftKey,result});setMessage('Viewer đang hiển thị bản nháp. Bản lưu vẫn là r'+revision+'.');});
+  }
   const selectedPort=analysis.ports[selected], obstacle=analysis.obstacles.find(o=>o.id===selected);
   const intersection=analysis.conflicts.find(c=>c.objectId===selected);
   const status=dirty?'Bản nháp chưa lưu':saved.decision?.decision==='approve'?'Đã duyệt concept':saved.decision?.decision==='hold'?'Đang tạm giữ':
@@ -91,7 +101,7 @@ export function C1ReviewPanel({ projectId, target, onFocus }: { projectId?:strin
         <button aria-pressed={selected==='rack-05-dc-plus'} onClick={()=>select('rack-05-dc-plus')}>Rack 05 DC+</button>
         <button className="c1-connection" aria-pressed={selected==='dc-route-01'} onClick={()=>select('dc-route-01')}>dc-route-01</button>
         <div>{Object.entries(analysis.ports).filter(([id])=>id.startsWith('pcs-')).map(([id,p])=><button key={id} aria-pressed={selected===id}
-          data-connected={saved.cad.targetPort===id} onClick={()=>select(id)}>{p.label} {saved.cad.targetPort===id?'●':'○'}</button>)}</div>
+          data-connected={analysis.route.vertexIds.at(-1)===id} onClick={()=>select(id)}>{p.label} {analysis.route.vertexIds.at(-1)===id?'●':'○'}</button>)}</div>
       </div>
       <Plan analysis={analysis} selected={selected} choose={select}/>
       <div className="c1-evidence" aria-live="polite"><strong>{selectedPort?.label||obstacle?.label||selected}</strong>
@@ -100,7 +110,8 @@ export function C1ReviewPanel({ projectId, target, onFocus }: { projectId?:strin
         <small>Hệ {analysis.frameId} · sai số quy đổi tối đa {number(analysis.registration.maxResidualMm)} mm. Các đầu cực được đặt theo mặt thiết bị của mô hình concept.</small></details></div>
     </>}
     {tab==='Bảng cáp'&&<fieldset disabled={busy}><legend>Chỉnh tuyến · dc-route-01</legend>
-      <p>Chiều dài bản lưu <strong>{number(analysis.route.lengthMm)} mm</strong></p>
+      <p>{candidate?'Chiều dài nháp':'Chiều dài bản lưu'} <strong>{number(analysis.route.lengthMm)} mm</strong>
+        {candidate&&<> · bản lưu {number(saved.analysis.route.lengthMm)} mm</>}</p>
       <div className="c1-fields">{dims.map(([key,label,min,max])=><label key={key}>{label} (mm)<input type="number" step="1" min={min} max={key==='p2Y'&&draft.cad.wallOpening?2357:max}
         value={Number.isFinite(draft.cad[key])?draft.cad[key]:''} onChange={e=>setDraft({...draft,cad:{...draft.cad,[key]:e.target.valueAsNumber}})}/></label>)}
         <label>Đầu đích<select value={draft.cad.targetPort??''} onChange={e=>setDraft({...draft,cad:{...draft.cad,targetPort:e.target.value}})}>
@@ -121,13 +132,15 @@ export function C1ReviewPanel({ projectId, target, onFocus }: { projectId?:strin
       <p>Phát hành kỹ thuật chờ đầu cực OEM, số đo công trình và phê duyệt xuyên vách.</p>
       {saved.decision&&<p><strong>{saved.decision.decision==='approve'?'Đã duyệt concept':'Đã tạm giữ'}</strong> · {saved.decision.note}</p>}
       <label>Ghi chú quyết định<textarea value={note} maxLength={1000} onChange={e=>setNote(e.target.value)}/></label>
-      <div className="c1-actions"><button className="button" disabled={dirty||!note.trim()} onClick={()=>decide('hold')}>Tạm giữ</button>
-      <button className="button primary" disabled={dirty||!saved.conceptReady||!note.trim()} onClick={()=>decide('approve')}>Duyệt concept</button></div>
+      {!canReview&&<small>Quyết định do người duyệt hoặc chủ dự án ghi.</small>}
+      <div className="c1-actions"><button className="button" disabled={!canReview||dirty||!note.trim()} onClick={()=>decide('hold')}>Tạm giữ</button>
+      <button className="button primary" disabled={!canReview||dirty||!saved.conceptReady||!note.trim()} onClick={()=>decide('approve')}>Duyệt concept</button></div>
       <div className="c1-actions"><button className="button" disabled={dirty} onClick={()=>download('html')}><Download size={14}/> Báo cáo HTML</button>
         <button className="button" disabled={dirty||!analysis.route.polarityPass||!analysis.route.connected} onClick={()=>download('dxf')}><Download size={14}/> Tuyến DXF</button></div>
       </fieldset>}
     <footer className="c1-actions">{dirty&&<button className="button" disabled={busy} onClick={()=>setDraft(inputs(saved))}>Bỏ sửa nháp</button>}
-      {dirty&&<button className="button primary" disabled={busy||!Number.isFinite(draft.currentA)||dims.some(([k])=>!Number.isFinite(draft.cad[k]))} onClick={save}><Check size={14}/> Lưu thay đổi</button>}
-      {!dirty&&<button className="button" disabled={busy} onClick={check}><RotateCw size={14}/> Chạy kiểm tra r{revision}</button>}</footer>
+      {dirty&&<button className="button" disabled={busy||invalid} onClick={previewDraft}>Xem trước trên CAD</button>}
+      {dirty&&<button className="button primary" disabled={busy||invalid||!canEdit} onClick={save}><Check size={14}/> Lưu thay đổi</button>}
+      {!dirty&&<button className="button" disabled={busy||!canEdit} onClick={check}><RotateCw size={14}/> Chạy kiểm tra r{revision}</button>}</footer>
   </section>;
 }

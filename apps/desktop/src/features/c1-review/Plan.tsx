@@ -1,9 +1,11 @@
 import { useState, type KeyboardEvent } from 'react';
 import type { C1Analysis, Box, Point } from '../../shared/c1Review';
+import { Assembly } from './Assembly';
 
 const names = { 'rack-05':'Rack 05', 'pcs':'PCS 01', 'module-05':'Module 04' };
 export function Plan({ analysis, selected, choose }: { analysis:C1Analysis; selected:string; choose:(id:string)=>void }) {
-  const [section,setSection]=useState(false);
+  const [view,setView]=useState<'xy'|'yz'|'3d'>('xy');
+  const section=view==='yz';
   const scale=section?0.107:0.063;
   // The same scale applies to both axes. Both views are orthographic and expressed in millimetres.
   const x=(p:Point)=>section?65+p[1]*scale:130+(p[0]-4000)*scale;
@@ -18,9 +20,10 @@ export function Plan({ analysis, selected, choose }: { analysis:C1Analysis; sele
   });
   const routePoints=analysis.route.vertices.map(p=>[x(p),y(p)].join(',')).join(' ');
   return <div><div className="c1-diagram" aria-label="Hình chiếu CAD">
-    <button aria-pressed={!section} onClick={()=>setSection(false)}>Mặt bằng XY</button>
-    <button aria-pressed={section} onClick={()=>setSection(true)}>Hình chiếu cạnh YZ</button></div>
-    <svg viewBox="0 0 620 324" className="c1-plan" aria-label={section?'Hình chiếu cạnh YZ':'Mặt bằng XY tại cao độ tuyến'}>
+    <button aria-pressed={view==='xy'} onClick={()=>setView('xy')}>Mặt bằng XY</button>
+    <button aria-pressed={section} onClick={()=>setView('yz')}>Hình chiếu cạnh YZ</button>
+    <button aria-pressed={view==='3d'} onClick={()=>setView('3d')}>Cụm 3D</button></div>
+    {view==='3d'?<Assembly analysis={analysis} selected={selected} choose={choose}/>:<svg viewBox="0 0 620 324" className="c1-plan" aria-label={section?'Hình chiếu cạnh YZ':'Mặt bằng XY tại cao độ tuyến'}>
     <defs><pattern id="c1-grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0 H0 V24" className="c1-grid"/></pattern></defs>
     <rect width="620" height="324" fill="url(#c1-grid)"/>
     {analysis.obstacles.map(obstacle=><g key={obstacle.id} {...role(obstacle.id)}><title>{obstacle.label}</title>
@@ -38,5 +41,5 @@ export function Plan({ analysis, selected, choose }: { analysis:C1Analysis; sele
     {analysis.conflicts.map(c=><g key={c.objectId} {...role(c.objectId)}>
       <circle cx={x(c.point)} cy={y(c.point)} r={selected===c.objectId?10:7} className="c1-hit"/><title>{c.locator}</title></g>)}
     <text x="14" y="19">{section?'YZ':'XY · z = 1.200 mm'}</text><text x="606" y="316" textAnchor="end">C1 / mm</text>
-  </svg></div>;
+  </svg>}</div>;
 }

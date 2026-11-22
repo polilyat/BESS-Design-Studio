@@ -52,3 +52,7 @@
 .c1-sld .c1-connection { flex:1; border-radius:0; background:transparent; border-width:0 0 2px; margin:0 3px; font-family:var(--font-mono); }
 .c1-sld>div { display:grid; gap:3px; }
 .c1-evidence summary { cursor:pointer; color:var(--accent); }
+.c1-assembly { height:clamp(210px,30vh,340px); border:1px solid var(--hairline); background:var(--inset); border-radius:7px; overflow:hidden; }
+.c1-assembly canvas { display:block; width:100%; height:100%; }
+.c1-review label.c1-explode { display:flex; align-items:center; gap:10px; padding:6px 0; }
+.c1-review label.c1-explode input { width:110px; }

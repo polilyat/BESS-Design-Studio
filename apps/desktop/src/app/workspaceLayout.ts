@@ -21,7 +21,7 @@ export type WorkspaceMode = 'study' | 'module';
 
 const layoutKey = 'bess-workbench-layout-v2';
 const compactPanels: PanelId[] = ['explorer', 'scene', 'agent', 'problems'];
-const modulePanels: PanelId[] = ['scene', 'components', 'diagram', 'problems', 'bom', 'simulations', 'explorer', 'agent', 'research', 'knowledge', 'inspector'];
+const modulePanels: PanelId[] = ['scene', 'components', 'diagram', 'problems', 'bom', 'simulations', 'explorer', 'agent', 'research', 'knowledge', 'inspector', 'c1review'];
 const initialModulePanels: PanelId[] = modulePanels.slice(0, 8);
 const defaultsKey = 'bess-workbench-default-regions-v1';
 const regionIds = Object.keys(dockRegions) as RegionId[];
