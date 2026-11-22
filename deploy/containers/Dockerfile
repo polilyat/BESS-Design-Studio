@@ -16,11 +16,11 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev --group 
 FROM python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b AS runtime-base
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1
 WORKDIR /opt/bess
-
-FROM runtime-base AS server-base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgl1 libx11-6 libexpat1 \
     && rm -rf /var/lib/apt/lists/*
+
+FROM runtime-base AS server-base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa \
     && rm -rf /var/lib/apt/lists/*
@@ -45,7 +45,7 @@ COPY packages/bess-core/src/bess_core/pybamm_worker.py ./packages/bess-core/src/
 FROM opencfd/openfoam-default@sha256:33fb575aa9980d2bc42fd58c75ae698c489293ba30c991380fe3f899c622f319 AS foam
 RUN rm /etc/apt/sources.list.d/openfoam.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends python3 \
+    && apt-get install -y --no-install-recommends python3 libgl1 \
     && rm -rf /var/lib/apt/lists/*
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
