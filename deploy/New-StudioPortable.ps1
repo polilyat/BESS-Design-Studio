@@ -29,12 +29,8 @@ foreach ($path in $paths) {
     Copy-Item -LiteralPath $source.FullName -Destination $target -Recurse:$source.PSIsContainer
 }
 
-@'
-@echo off
-setlocal
-set "BESS_STUDIO_DATA_DIR=%~dp0profile"
-set "WEBVIEW2_USER_DATA_FOLDER=%~dp0profile\WebView2"
-start "" "%~dp0bess-design-studio.exe"
-'@ | Set-Content -LiteralPath (Join-Path $output 'Start-Studio.cmd') -Encoding ascii
+foreach ($launcher in @('Start-Studio.cmd', 'Start-Studio.ps1')) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "portable/$launcher") -Destination $output
+}
 
 Write-Output $output
