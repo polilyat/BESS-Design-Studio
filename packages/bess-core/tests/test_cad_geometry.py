@@ -41,9 +41,10 @@ def _step_file(path, shape, unit="MM"):
     ("variant", "expected_state", "expected_volume"),
     [("clash", "clash", 0.004), ("clear", "clear", 0.0), ("contact", "contact", 0.0)],
 )
-def test_40hc_exact_pairs(variant, expected_state, expected_volume):
+def test_40hc_exact_pairs(variant, expected_state, expected_volume, pcs_contact_step):
     aux = load_step(FIXTURES / "40hc-aux.step", AUX_CENTER)
-    pcs = load_step(FIXTURES / f"40hc-pcs-{variant}.step", PCS_CENTER)
+    source = pcs_contact_step if variant == "contact" else FIXTURES / f"40hc-pcs-{variant}.step"
+    pcs = load_step(source, PCS_CENTER)
     low, high = bounds(pcs)
     assert tuple((start + end) / 2 for start, end in zip(low, high)) == pytest.approx(PCS_CENTER)
     aux_low, aux_high = bounds(aux)

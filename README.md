@@ -4,6 +4,8 @@ BESS Design Studio là ứng dụng Windows cho nghiên cứu thiết kế hệ 
 
 ## Chạy từ mã nguồn
 
+[Khôi phục tài nguyên từ bản cài Windows 0.9.7 và dựng lại](docs/STUDIO_WINDOWS_BUILD.md) nếu checkout đến từ ZIP nguồn thiếu tài nguyên.
+
 Cần Windows x64, Python 3.12 qua uv, Node 22.12 trở lên, Rust MSVC, C++ Build Tools và WebView2. Nếu Cargo đã cài nhưng PowerShell chưa tìm thấy, thêm nó vào PATH của phiên.
 
 ```powershell

@@ -14,7 +14,7 @@ Hồ sơ nhận STEP Part 21 tự chứa gồm khối kín đã kiểm tra, tố
 | **Nạp mẫu có giao nhau** | `pcs-01` với `aux-01`, cả hai có STEP | Hai khối giao nhau 0,004 m³ (4 L); bảng Vấn đề mở được hai đối tượng. |
 | **Nạp mẫu không giao nhau** | Cùng cặp, hộp bao vẫn chồng nhau | Hai khối tách nhau, không xuất hiện lỗi giao thể tích. |
 
-Tệp trong `fixtures/cad` là hình học tổng hợp có thể tái tạo bằng `uv run --locked --project packages/bess-core python fixtures/cad/generate.py`. Gói đồ mẫu ưu tiên bảo toàn STEP đã nhập ở hai vị trí. Các vị trí chưa gắn STEP dùng khối hộp minh họa trừ vỏ container, vốn chỉ là đường bao. Bảng trên áp dụng cho bố trí tĩnh. Quỹ đạo lắp và vùng bảo trì có ca kiểm riêng. BOM mô tả các vị trí thiết kế, còn cấu trúc sản xuất nội bộ cần BOM do OEM cung cấp. [Nguồn và công thức đối chứng](../fixtures/cad/README.md) · [Quỹ đạo lắp đặt và vùng bảo trì](CAD_MOTION_40HC.md)
+Các tệp STEP trong bundle 0.9.7 là hình học tổng hợp. [Hướng dẫn dựng Windows](STUDIO_WINDOWS_BUILD.md) chỉ cách khôi phục các tệp đi kèm. Kiểm thử tạo riêng mẫu STEP tiếp xúc từ hình học hộp và gờ để kiểm tra tiếp xúc mặt và xâm phạm vùng bảo trì. Các vị trí chưa gắn STEP dùng khối hộp minh họa, vỏ container dùng đường bao. Bảng trên áp dụng cho bố trí tĩnh. Quỹ đạo lắp và vùng bảo trì có ca kiểm riêng. BOM mô tả các vị trí thiết kế, còn cấu trúc sản xuất nội bộ cần BOM do OEM cung cấp. [Quỹ đạo lắp đặt và vùng bảo trì](CAD_MOTION_40HC.md)
 
 ## Kiểm thử desktop Windows
 

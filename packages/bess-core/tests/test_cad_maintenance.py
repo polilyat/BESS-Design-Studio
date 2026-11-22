@@ -16,13 +16,14 @@ FIXTURES = Path(__file__).resolve().parents[3] / "fixtures"
     ("clash", "clash", 0.0136),
     ("contact", "clash", 0.0136),
 ])
-def test_existing_aux_maintenance_zone_uses_step_solid(variant, expected_state, expected_volume):
+def test_existing_aux_maintenance_zone_uses_step_solid(variant, expected_state, expected_volume, pcs_contact_step):
     design = Fixture.model_validate_json((FIXTURES / "40hc.json").read_bytes())
     mechanical = MechanicalFixture.model_validate_json((FIXTURES / "40hc-mechanical.json").read_bytes())
     parts = {part.id: part for part in design.parts}
     zone = next(zone for zone in mechanical.maintenance if zone.id == "aux-east-clear")
     center = [a + b for a, b in zip(parts[zone.part_id].position, zone.offset, strict=True)]
-    pcs = load_step(FIXTURES / "cad" / f"40hc-pcs-{variant}.step", parts["pcs-01"].position)
+    source = pcs_contact_step if variant == "contact" else FIXTURES / "cad" / f"40hc-pcs-{variant}.step"
+    pcs = load_step(source, parts["pcs-01"].position)
     low, high = bounds(pcs)
     zone_low = [a - b / 2 for a, b in zip(center, zone.size, strict=True)]
     zone_high = [a + b / 2 for a, b in zip(center, zone.size, strict=True)]
@@ -34,10 +35,9 @@ def test_existing_aux_maintenance_zone_uses_step_solid(variant, expected_state, 
     assert volume == pytest.approx(expected_volume, abs=1e-10)
 
 
-def test_zone_face_tangency_has_no_solid_volume():
-    fixture = FIXTURES / "cad" / "40hc-pcs-contact.step"
+def test_zone_face_tangency_has_no_solid_volume(pcs_contact_step):
     # The STEP protrusion begins at X=5.85 m in the default placement; move to the zone's far face.
-    obstacle = load_step(fixture, [6.99, 1.1, 0.73])
+    obstacle = load_step(pcs_contact_step, [6.99, 1.1, 0.73])
     assert maintenance_intersection([6.02, 1, 0.5], [0.34, 1.8, 0.8], obstacle) == ("contact", 0.0)
 
 
