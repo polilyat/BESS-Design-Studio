@@ -364,10 +364,14 @@ def perform(conn, run, job, *, downloads=None):
             if not workflow or workflow["revision_id"] != revision or not workflow["heat_exchange"]:
                 close(conn, run, "failed", error="Cần kết quả Simscape của bản thiết kế hiện hành để kiểm nguồn nhiệt.")
                 return
+            heat = workflow["heat_exchange"]
+            if [part.get("partId") for part in heat.get("parts", [])] != ["cell-1", "cell-2"]:
+                close(conn, run, "failed", error="Kiểm nguồn nhiệt cách nhiệt hiện dùng ca LG M50 2S1P đã đăng ký.")
+                return
             event(conn, run, "stage", {"stage": "solver", "label": "Đã xếp hàng kiểm cân bằng nguồn nhiệt OpenFOAM"})
             conn.execute("UPDATE runs SET status='running' WHERE id=%s", (run["id"],))
             enqueue(conn, run, "openfoam", {"revision": revision, "heatWorkflow": str(workflow["id"]),
-                                             "heat": workflow["heat_exchange"]})
+                                             "heat": heat})
             return
         if name == "module_cooling":
             from . import cooling_jobs
@@ -451,18 +455,23 @@ def long_task(row, *, cancelled=None):
         from pathlib import Path
 
         script = fixtures().parent / "simulation/openfoam/verify_module_heat.py"
+        if not script.is_file():
+            raise DesignError("runtime_missing", "Bộ kiểm nguồn nhiệt LG M50 2S1P chưa có trong ảnh worker OpenFOAM.")
         try:
             with TemporaryDirectory(prefix="studio-heat-") as directory:
                 source = Path(directory) / "heat.json"
                 source.write_text(json.dumps(payload["heat"]), encoding="utf-8")
-                completed = subprocess.run(["bash", "-lc", 'exec "$@"', "openfoam", sys.executable, script, source],
-                                           capture_output=True, text=True, timeout=45, check=True)
+                completed = subprocess.run([sys.executable, script, source], capture_output=True, encoding="utf-8",
+                                           timeout=45, check=True)
         except subprocess.TimeoutExpired as exc:
             raise DesignError("solver_timeout", "OpenFOAM chưa hoàn tất kiểm cân bằng nhiệt sau 45 giây.") from exc
         except subprocess.CalledProcessError as exc:
+            logging.warning("Registered heat closure failed: %s", (exc.stderr or "")[-1600:])
             raise DesignError("solver_failed", "OpenFOAM không hoàn tất kiểm cân bằng nhiệt. Xem nhật ký worker.") from exc
         report = json.loads(completed.stdout)
-        if report["heatSha256"] != payload["heat"]["sha256"]:
+        heat = payload["heat"]
+        if (report.get("heatSha256") != heat["sha256"] or report.get("inputSha256") != heat["inputSha256"]
+                or report.get("baseRevisionId") != heat["baseRevisionId"] or len(report.get("checks", [])) != 4):
             raise DesignError("invalid_result", "Kết quả OpenFOAM không khớp mã băm nguồn nhiệt.")
         return {"type": "simulation", "id": payload["heatWorkflow"], "revisionId": payload["revision"],
                 "label": "Mở kiểm cân bằng nhiệt OpenFOAM"}, report, None

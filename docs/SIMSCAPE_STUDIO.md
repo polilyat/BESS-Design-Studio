@@ -39,7 +39,7 @@ Compiler dựng các module tối đa 96 cell. Mô hình làm mát chuẩn hỗ 
 
 Ca dùng số đo công khai ở cấp cell. Cần số đo module độc lập để kiểm chứng kết quả ở cấp module. [Bộ dữ liệu LG M50](https://zenodo.org/records/4032561)
 
-Sau khi Simscape hoàn tất, nhập `/kiem-nhiet` trong Chat khi worker OpenFOAM đang chạy. OpenFOAM kiểm năng lượng truyền từ từng nguồn nhiệt trên miền cách nhiệt có cùng thể tích với cell tham chiếu, ở bước 1 s và 0,5 s. Báo cáo lưu cùng hash nguồn nhiệt. Các ca đối lưu và dòng chất làm mát cần hình học đường dòng, vật liệu và điều kiện biên.
+Sau khi Simscape hoàn tất, nhập `/kiem-nhiet` trong Chat khi worker OpenFOAM đang chạy. `laplacianFoam` v2512 chạy riêng từng cell trên miền cách nhiệt có cùng thể tích với cell tham chiếu, ở bước 1 s và 0,5 s. Nguồn nhiệt nội suy tuyến tính từ chuỗi Simscape được lấy trung bình trong từng bước. Worker đối chiếu nhiệt tích trữ từ trường nhiệt cuối với năng lượng nguồn tích phân, dùng ngưỡng lớn hơn giữa 1 µJ và 0,001% năng lượng của cell. Báo cáo giữ revision gốc, hash đầu vào Simscape và hash nguồn nhiệt. Ca này kiểm ánh xạ nguồn nhiệt. Các ca đối lưu và dòng chất làm mát cần hình học đường dòng, vật liệu và điều kiện biên.
 
 Gói MATLAB có mô hình điều khiển Simulink rời rạc và bản Structured Text. Lệnh `python simulation/simscape/check_reference_st.py <iec2c> <matiec-lib>` kiểm chuỗi quét trên mã C do MatIEC sinh, khi có trình biên dịch C và `bess_core` trên đường dẫn Python. [MatIEC](https://beremiz.org/doc)
 
