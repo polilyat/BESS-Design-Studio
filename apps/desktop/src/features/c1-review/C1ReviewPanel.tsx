@@ -20,7 +20,7 @@ function inputs(r:C1Review):C1Changes {
 }
 
 export type ReviewFocus = { saved:C1Review; selected:string };
-export function C1ReviewPanel({ projectId, projectRole, target, onFocus }: { projectId?:string; projectRole?:string; target?:{id:string;sequence:number}; onFocus?:(value:ReviewFocus|null)=>void }) {
+export function C1ReviewPanel({ projectId, projectRole, target, onFocus }: { projectId?:string; projectRole?:string; target?:{id:string;sequence:number; step?:typeof tabs[number]}; onFocus?:(value:ReviewFocus|null)=>void }) {
   const [saved, setSaved] = useState<C1Review>();
   const [draft, setDraft] = useState<C1Changes>();
   const [preview,setPreview] = useState<{key:string; result:C1Review}>();
@@ -32,7 +32,7 @@ export function C1ReviewPanel({ projectId, projectRole, target, onFocus }: { pro
   const [message, setMessage] = useState('');
   const [failure, setFailure] = useState('');
   const lock = useRef(false);
-  useEffect(()=>{if(target){select(target.id);setTab('Bảng cáp');}},[target]);
+  useEffect(()=>{if(target){select(target.id);setTab(target.step??'Bảng cáp');}},[target]);
   function accept(r:C1Review) { setSaved(r); setDraft(inputs(r)); setPreview(undefined); }
   useEffect(()=>{
     let alive=true;

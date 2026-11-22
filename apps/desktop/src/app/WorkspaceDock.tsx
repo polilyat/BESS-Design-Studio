@@ -36,7 +36,7 @@ export type Workspace = {
   cad: CadControls;
   focusCad: () => void;
   openC1: (asset:string) => void;
-  c1Target?: { id:string; sequence:number };
+  c1Target?: { id:string; sequence:number; step?:'Khảo sát'|'Bảng cáp'|'Kiểm tra'|'Đề xuất' };
   account: ReturnType<typeof useChatGPTAccount>;
   studio: StudioAccount;
   catalog: ChatGPTCatalog;

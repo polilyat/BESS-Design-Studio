@@ -5,6 +5,7 @@ import { AccountMenu, accountMenuId, useChatGPTAccount, useChatGPTModels, useStu
 import type { CadAction } from '../features/cad/CadPanel';
 import { ChatPanel } from '../features/chat/ChatPanel';
 import { C1ReviewPanel } from '../features/c1-review';
+import { ReferenceAtlas, type Destination } from '../features/reference-atlas';
 import type { ChatArtifact } from '../features/chat/contracts';
 import { installationPathStop, installationProgressLimit } from '../features/engineering/mechanicalScene';
 import type { KnowledgeNode } from '../features/knowledge/contracts';
@@ -64,7 +65,8 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
   const [dossierTarget, setDossierTarget] = useState<{ id: string; sequence: number }>();
   const [simulationTarget, setSimulationTarget] = useState<{ id: string; sequence: number }>();
   const [revisionTarget, setRevisionTarget] = useState<string>();
-  const [c1Target,setC1Target] = useState<{id:string;sequence:number}>();
+  const [c1Target,setC1Target] = useState<{id:string;sequence:number;step?:'Khảo sát'|'Bảng cáp'|'Kiểm tra'|'Đề xuất'}>();
+  const [atlasOpen,setAtlasOpen] = useState(false);
   const [knowledgeTarget, setKnowledgeTarget] = useState<{ id: string; sequence: number }>();
   const [moduleTarget, setModuleTarget] = useState<ModuleTarget>();
   const [moduleRevision, setModuleRevision] = useState<string>();
@@ -445,8 +447,8 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
     openPanel('research');
   }
 
-  function openC1(id:string) {
-    setC1Target(previous=>({id,sequence:(previous?.sequence??0)+1}));
+  function openC1(id:string, step:'Khảo sát'|'Bảng cáp'|'Kiểm tra'|'Đề xuất'='Bảng cáp') {
+    setC1Target(previous=>({id,step,sequence:(previous?.sequence??0)+1}));
     openPanel('c1review');
   }
 
@@ -510,8 +512,17 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
   const status = error || notice;
   const showDemo = useDemoWorkspace && !!study;
   const showDock = showDemo || !!moduleProject;
+  const c1Steps = {cable:'Bảng cáp',checks:'Kiểm tra',survey:'Khảo sát',proposal:'Đề xuất'} as const;
+  const atlasPanels = {scene:'scene',installation:'installation',simulations:'simulations',knowledge:'knowledge',research:'research',chat:'agent'} as const;
+  const destinations:Destination[] = showDock?[...Object.keys(c1Steps),...Object.entries(atlasPanels).filter(([,id])=>panelTitles[id]).map(([dest])=>dest)] as Destination[]:[];
+  function openFromAtlas(dest:Destination) {
+    setAtlasOpen(false);
+    if(dest in c1Steps)openC1('dc-route-01',c1Steps[dest as keyof typeof c1Steps]);
+    else openPanel(atlasPanels[dest as keyof typeof atlasPanels]);
+  }
 
   return <div className="studio" data-skin={theme}>
+    {atlasOpen&&<ReferenceAtlas close={()=>setAtlasOpen(false)} navigate={openFromAtlas} available={destinations}/>}
     <header className="titlebar">
       <div className="brand"><div className="brand-mark" aria-hidden="true"><CircuitBoard size={21} strokeWidth={2.35} /></div><span>BESS Design Studio</span></div>
       {(showDemo || moduleProject) && <><span className="title-divider" aria-hidden="true" /><div className="title-project">
@@ -553,6 +564,7 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
     </header>
     <div className="workspace-shell">
       <nav className="activity-rail" aria-label="Các bảng kỹ thuật">
+        <button className="rail-button" type="button" aria-label="Danh mục 224 chức năng" title="Danh mục 224 chức năng" onClick={()=>setAtlasOpen(true)}><ClipboardList size={20} strokeWidth={1.65}/></button>
         {docks.filter(({ id }) => panelTitles[id] && pinned.has(id)).map(({ id, Icon }) => <button key={id} className="rail-button" aria-label={panelTitles[id]} type="button" title={panelTitles[id]} disabled={!showDock}
           onClick={() => openPanel(id)}><Icon size={20} strokeWidth={1.65} />{id === 'problems' && totalErrors > 0 && <span className="rail-alert" />}</button>)}
         <button className="rail-button" type="button" aria-label="Thêm công cụ" title="Thêm công cụ" popoverTarget="workspace-tools"><Ellipsis size={20} /></button>
@@ -567,7 +579,7 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
         {moduleProject ? <ModuleWorkspace key={moduleProject.id} project={moduleProject} theme={theme} target={moduleTarget}
           onRevision={setModuleRevision} openModel={() => openPanel('scene')} openDiagram={() => openPanel('diagram')} openChat={() => openPanel('agent')}>
           {(panels, knowledgeScope) => <ModuleWorkspaceDock onReady={onReady} panels={{ ...panels,
-            c1review: <C1ReviewPanel projectId={moduleProject.id} projectRole={moduleProject.role}/>,
+            c1review: <C1ReviewPanel projectId={moduleProject.id} projectRole={moduleProject.role} target={c1Target}/>,
             agent: <ChatPanel studio={studio} catalog={catalog} openArtifact={openArtifact} openResearch={() => openPanel('research')}
               focusComposer={moduleProject.kind === 'design'} />,
             research: moduleRevision && <ResearchPanel key={dossierTarget?.sequence} revisionId={moduleRevision} account={account.status}
