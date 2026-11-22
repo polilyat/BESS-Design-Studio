@@ -9,12 +9,15 @@ Gửi `POST /v1/projects/{projectId}/engineering/{method}` với `Content-Type: 
 | `method` | JSON body | Quyền trong dự án |
 |---|---|---|
 | `get_c1_review` | `{}` | Xem trở lên |
+| `preview_c1_review` | `{expectedRevision, cad, currentA, thermalProfile, survey}` | Xem trở lên |
 | `save_c1_review` | `{expectedRevision, cad, currentA, thermalProfile, survey}` | Biên tập trở lên |
 | `check_c1_review` | `{expectedRevision}` | Biên tập trở lên |
 | `decide_c1_review` | `{expectedRevision, decision, note, expectedDecision}` | Người duyệt hoặc chủ dự án |
 | `export_c1_review` | `{expectedRevision, format}` | Xem trở lên |
 
 `thermalProfile` nhận `strict` hoặc `wide`. `survey` nhận các trường chuỗi `site`, `service`, `demand`, `layout`, `equipment`, `pe`, `ambient`. `decision` nhận `approve` hoặc `hold`. Đặt `expectedDecision` bằng `null` khi bản lưu chưa có quyết định, hoặc gửi đúng `{decision, note}` đã đọc khi muốn sửa. Khi nhận `409 revision_conflict`, đọc lại trước khi ghi. `format` nhận `html` hoặc `dxf` và export trả về `{filename, content}`.
+
+`preview_c1_review` dùng cùng đầu vào với lệnh lưu và trả kết quả tính cho bản nháp tại revision nền. Kết quả có `checked: false`, `check: null`, `decision: null`, `conceptReady: false` và `technicalReady: false`. Lệnh xem trước chỉ đọc và trả `409 revision_conflict` nếu revision nền đã thay đổi. MCP cung cấp cùng lệnh dưới dạng công cụ chỉ đọc.
 
 Ví dụ PowerShell đọc, kiểm và lưu báo cáo HTML của cùng revision khi môi trường đã có token Studio. Người chạy cần quyền biên tập để ghi lần kiểm.
 

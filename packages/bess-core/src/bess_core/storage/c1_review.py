@@ -11,6 +11,7 @@ from pydantic import Field, StringConstraints
 from ..c1_route import C1_DEFAULTS, evaluate_c1, export_c1_dxf, export_c1_report
 from ..models import DesignError, Model
 from .database import begin, connect, initialize
+from .postgres import ProjectConnection
 
 
 SCHEMA = """
@@ -55,6 +56,9 @@ class Save(AtRevision):
     thermal_profile: Literal["strict", "wide"]
     survey: Survey
 
+    def design(self):
+        return self.model_dump(by_alias=True, exclude={"expected_revision"})
+
 
 class Decision(Model):
     decision: Literal["approve", "hold"]
@@ -71,6 +75,7 @@ class Export(AtRevision):
 
 PARAMS = {
     "get_c1_review": Model,
+    "preview_c1_review": Save,
     "save_c1_review": Save,
     "check_c1_review": AtRevision,
     "decide_c1_review": Decide,
@@ -116,13 +121,34 @@ def analysis_for(design):
     return evaluate_c1(design["cad"], design["currentA"], design["thermalProfile"])
 
 
+def require_revision(params, revision):
+    if params.expected_revision != revision:
+        raise DesignError("revision_conflict", "Bản CAD đã thay đổi. Tải bản lưu mới để tiếp tục.", actualRevision=revision)
+
+
 class C1Review:
     def __init__(self, database):
         self.database = database
         self.study_id = str(getattr(database, "project_id", "40HC-C1"))
         initialize(database, SCHEMA)
 
+    @staticmethod
+    def preview(database, body):
+        params = Save.model_validate(body)
+        with closing(connect(database)) as conn, conn:
+            begin(conn)
+            # A new server project can be previewed before any engineering tables are provisioned.
+            has_review = not isinstance(conn, ProjectConnection) or conn.execute(
+                "SELECT to_regclass(?)", (f"{conn.schema}.c1_review_revision",)
+            ).fetchone()[0] is not None
+            revision = conn.execute("SELECT COALESCE(MAX(revision), 0) FROM c1_review_revision").fetchone()[0] if has_review else 0
+            require_revision(params, revision)
+        draft = params.design()
+        return snapshot(revision, draft, analysis_for(draft), None, None)
+
     def dispatch(self, method, body, reviewer_id=None):
+        if method == "preview_c1_review":
+            return self.preview(self.database, body)
         params = PARAMS[method].model_validate(body)
         write = method in {"save_c1_review", "check_c1_review", "decide_c1_review"}
         with closing(connect(self.database)) as conn, conn:
@@ -133,11 +159,11 @@ class C1Review:
             design = json.loads(row[1]) if row else defaults()
             check = json.loads(row[2]) if row and row[2] else None
             decision = json.loads(row[3]) if row and row[3] else None
-            if isinstance(params, AtRevision) and params.expected_revision != revision:
-                raise DesignError("revision_conflict", "Bản CAD đã thay đổi. Tải bản lưu mới để tiếp tục.", actualRevision=revision)
+            if isinstance(params, AtRevision):
+                require_revision(params, revision)
 
             if isinstance(params, Save):
-                saved = params.model_dump(by_alias=True, exclude={"expected_revision"})
+                saved = params.design()
                 if saved != design:
                     revision += 1
                     analysis = analysis_for(saved)

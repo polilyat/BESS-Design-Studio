@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO, TextIOWrapper
 from pathlib import Path
 from threading import Barrier
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -45,7 +45,10 @@ def test_sidecar_mcp_lists_tools_without_api_or_token(monkeypatch, capsys):
         stdout.seek(0)
         initialized, listed, called = map(json.loads, stdout)
     assert initialized["result"]["protocolVersion"] == "2025-11-25"
-    assert len(listed["result"]["tools"]) == 5
+    listed_tools = {tool["name"]: tool for tool in listed["result"]["tools"]}
+    assert len(listed_tools) == 6
+    assert listed_tools["preview_c1_review"]["annotations"]["readOnlyHint"]
+    assert listed_tools["preview_c1_review"]["inputSchema"] == listed_tools["save_c1_review"]["inputSchema"]
     assert called["result"]["structuredContent"]["code"] == "unauthorized"
     assert capsys.readouterr().err == ""
 
@@ -80,6 +83,18 @@ def test_native_review_and_exports_are_bound_to_saved_revision(tmp_path):
     assert approved["decision"]["checkAt"] == checked["check"]["at"]
     assert call("save_c1_review", candidate(1)) == approved
     rpc = Rpc(db, FIXTURES)
+    assert call("get_c1_review", {}) == approved
+    draft = {**candidate(1, targetPort=""), "currentA": 25, "thermalProfile": "strict",
+             "survey": {**SURVEY, "site": "Draft survey"}}
+    preview = call("preview_c1_review", draft)
+    assert preview["revision"] == 1 and preview["survey"]["site"] == "Draft survey"
+    assert preview["currentA"] == 25 and preview["thermalProfile"] == "strict"
+    assert preview["cad"]["targetPort"] == "" and not preview["analysis"]["route"]["connected"]
+    assert not preview["checked"] and preview["check"] is None and preview["decision"] is None
+    assert not preview["conceptReady"] and not preview["technicalReady"]
+    assert call("preview_c1_review", candidate(0), "revision_conflict")["actualRevision"] == 1
+    call("preview_c1_review", candidate(1, p1Y="1800"), "invalid_params")
+    call("preview_c1_review", candidate(1, p2Y=2358), "invalid_c1_input")
     assert call("get_c1_review", {}) == approved
     html = call("export_c1_review", {"expectedRevision": 1, "format": "html"})
     dxf = call("export_c1_review", {"expectedRevision": 1, "format": "dxf"})
@@ -137,6 +152,25 @@ def test_cas_between_writers_and_project_isolation(backend, tmp_path, request):
     assert decisions.count("revision_conflict") == 1
     winner = next(reply for reply in decisions if isinstance(reply, dict))
     assert first.dispatch("get_c1_review", {})["decision"] == winner["decision"]
+
+    saved, preview = race([
+        (first, "save_c1_review", candidate(1, p1Y=1840), "editor-a"),
+        (second, "preview_c1_review", candidate(1, p1Y=1900), "viewer"),
+    ])
+    assert saved["revision"] == 2 and saved["cad"]["p1Y"] == 1840
+    if preview != "revision_conflict":
+        assert preview["revision"] == 1 and preview["cad"]["p1Y"] == 1900
+        assert preview["check"] is None and preview["decision"] is None
+    assert second.dispatch("get_c1_review", {}) == saved
+    with pytest.raises(DesignError) as stale:
+        second.dispatch("preview_c1_review", candidate(1), "viewer")
+    assert stale.value.code == "revision_conflict" and stale.value.details["actualRevision"] == 2
+    malformed, valid = race([
+        (first, "preview_c1_review", candidate(2, p2Y=2358), "viewer"),
+        (second, "preview_c1_review", candidate(2, p1Y=1910), "viewer"),
+    ])
+    assert malformed == "invalid_c1_input" and valid["cad"]["p1Y"] == 1910
+    assert first.dispatch("get_c1_review", {}) == saved
     assert C1Review(separate).dispatch("get_c1_review", {})["revision"] == 0
 
 
@@ -173,6 +207,16 @@ def test_membership_api_and_project_bound_mcp(monkeypatch):
     _, editor_token = account("editor")
     _, outsider_token = account(None)
     reviewer_id, reviewer_token = account("reviewer")
+    assert client.post(endpoint + "preview_c1_review", json=candidate(0)).status_code == 401
+    assert client.post(endpoint + "preview_c1_review", json=candidate(0), headers=headers(outsider_token)).status_code == 403
+    viewer_preview = client.post(endpoint + "preview_c1_review", json=candidate(0), headers=headers(viewer_token))
+    assert viewer_preview.status_code == 200
+    assert viewer_preview.json()["revision"] == 0 and viewer_preview.json()["analysis"]["geometryPass"]
+    assert viewer_preview.json()["decision"] is None and not viewer_preview.json()["conceptReady"]
+    with connect() as conn:
+        unpublished_schema = f"project_{UUID(project).hex}"
+        assert conn.execute("SELECT to_regnamespace(%s) AS value", (unpublished_schema,)).fetchone()["value"] is None
+    assert client.post(endpoint + "preview_c1_review", json=candidate(0, p2Y=2358), headers=headers(viewer_token)).status_code == 400
     assert client.post(endpoint + "get_c1_review", json={}, headers=headers(outsider_token)).status_code == 403
     assert client.post(endpoint + "get_c1_review", json={}, headers=headers(viewer_token)).status_code == 200
     assert client.post(endpoint + "save_c1_review", json=candidate(0), headers=headers(viewer_token)).status_code == 403
@@ -188,7 +232,7 @@ def test_membership_api_and_project_bound_mcp(monkeypatch):
     assert mcp("initialize", {"protocolVersion": "2025-11-25"})["result"]["capabilities"] == {"tools": {}}
     assert session.respond('{"jsonrpc":"2.0","method":"notifications/initialized"}') is None
     assert {tool["name"] for tool in mcp("tools/list", {})["result"]["tools"]} == {
-        "get_c1_review", "save_c1_review", "check_c1_review", "decide_c1_review", "export_c1_review",
+        "get_c1_review", "preview_c1_review", "save_c1_review", "check_c1_review", "decide_c1_review", "export_c1_review",
     }
     rejected = mcp("tools/call", {"name": "get_c1_review", "arguments": {"projectId": str(uuid4())}})
     assert rejected["error"]["code"] == -32602
@@ -197,6 +241,16 @@ def test_membership_api_and_project_bound_mcp(monkeypatch):
     check = mcp("tools/call", {"name": "check_c1_review", "arguments": {"expectedRevision": 1}})
     assert check["result"]["structuredContent"]["check"]["reviewerId"] == reviewer_id != viewer_id
     notice = mcp("tools/call", {"name": "decide_c1_review", "arguments": {"expectedRevision": 1, "decision": "approve", "note": "Reviewed concept"}})
-    assert notice["result"]["structuredContent"]["decision"]["reviewerId"] == reviewer_id
+    approved = notice["result"]["structuredContent"]
+    assert approved["decision"]["reviewerId"] == reviewer_id
+    preview = mcp("tools/call", {"name": "preview_c1_review", "arguments": candidate(1, p1Y=1900)})
+    assert preview["result"]["structuredContent"]["cad"]["p1Y"] == 1900
+    assert preview["result"]["structuredContent"]["check"] is None
+    assert preview["result"]["structuredContent"]["decision"] is None
+    rejected = mcp("tools/call", {"name": "preview_c1_review", "arguments": candidate(1, p1Y="1800")})
+    assert rejected["error"]["code"] == -32602
+    outdated = mcp("tools/call", {"name": "preview_c1_review", "arguments": candidate(0)})
+    assert outdated["result"]["isError"] and outdated["result"]["structuredContent"]["actualRevision"] == 1
+    assert mcp("tools/call", {"name": "get_c1_review"})["result"]["structuredContent"] == approved
     stale = mcp("tools/call", {"name": "export_c1_review", "arguments": {"expectedRevision": 0, "format": "html"}})
     assert stale["result"]["isError"] and stale["result"]["structuredContent"]["code"] == "revision_conflict"

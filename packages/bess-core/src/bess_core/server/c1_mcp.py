@@ -19,6 +19,7 @@ from ..storage.c1_review import PARAMS
 PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 DESCRIPTIONS = {
     "get_c1_review": "Read the current saved C1 review, active calculation and approval limits.",
+    "preview_c1_review": "Evaluate draft C1 inputs against the expected saved revision without saving or recording a check.",
     "save_c1_review": "Save concept inputs against the expected project revision and invalidate the previous check and decision.",
     "check_c1_review": "Record the CAD, electrical and thermal reference checks for the saved review revision.",
     "decide_c1_review": "Record or update a concept-only decision with a review note. Reviewer permission is required.",
@@ -29,7 +30,7 @@ DESCRIPTIONS = {
 def tools():
     return [
         {"name": name, "description": description, "inputSchema": PARAMS[name].model_json_schema(by_alias=True),
-         "annotations": {"readOnlyHint": name in {"get_c1_review", "export_c1_review"}, "openWorldHint": False}}
+         "annotations": {"readOnlyHint": name in {"get_c1_review", "preview_c1_review", "export_c1_review"}, "openWorldHint": False}}
         for name, description in DESCRIPTIONS.items()
     ]
 

@@ -14,10 +14,11 @@ from pydantic import BaseModel, Field
 from ..agent_prompts import CAD_LAYOUT_OUTPUT_LIMIT
 from ..models import DesignError, Request
 from ..simulations import SolverResult
-from ..storage.c1_review import PARAMS as C1_METHODS
+from ..storage.c1_review import C1Review, PARAMS as C1_METHODS
+from ..storage.postgres import ProjectDatabase
 from . import auth, chat, host_worker, jobs, module_workflow, powerstack_workflow
 from . import concept_analysis, concept_assembly
-from .database import connect, notify, setting
+from .database import connect, dsn, notify, setting
 from .engineering import project
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -29,7 +30,7 @@ READ_METHODS = {
     "get_study", "get_engineering", "get_cad", "get_standards", "get_research", "get_research_activity",
     "get_simulations", "get_simulation_result", "get_revision", "get_site_rule_context",
     "open_research_source", "get_knowledge", "get_knowledge_document", "open_knowledge_source",
-    "preview_route", "export_cad_report", "export_module_step", "get_c1_review", "export_c1_review",
+    "preview_route", "export_cad_report", "export_module_step", "get_c1_review", "preview_c1_review", "export_c1_review",
 }
 EDIT_METHODS = {"apply_design_change", "start_research", "send_research_message", "start_simulation",
                 "import_step", "remove_step", "load_step_fixture", "save_c1_review", "check_c1_review"}
@@ -492,6 +493,8 @@ def engineering(project_id: UUID, method: str, body: dict, authorization: Author
         raise DesignError("unknown_method", "Phương thức không được hỗ trợ.")
     with connect() as conn:
         user = member(conn, project_id, authorization, EDIT if method in EDIT_METHODS else REVIEW if method in REVIEW_METHODS else None)
+        if method == "preview_c1_review":
+            return invoke_validated(C1Review.preview, ProjectDatabase(dsn(), project_id), body)
         if method in C1_METHODS:
             return invoke_validated(project(project_id).c1_review.dispatch, method, body, str(user["id"]))
         if method == "export_module_step" or (method == "get_cad" and "workflowId" in body):
