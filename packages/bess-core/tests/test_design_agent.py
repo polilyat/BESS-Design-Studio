@@ -21,6 +21,8 @@ def test_vietnamese_reference_brief_requires_missing_input():
     assert extract_reference("Kết quả nhiệt thế nào?", continued.model_dump(by_alias=True)).action == "inspect"
     assert extract_reference("Chuyển sang thiết kế LFP 16S1P", continued.model_dump(by_alias=True)).case == "other"
     assert route({"question": "Thiết kế module", "project_kind": "design"}) == {"design_request": True}
+    assert route({"question": "Thiết kế mẫu 2S1P LG M50", "project_kind": "design"}) == {"design_request": True}
+    assert route({"question": "2S1P là gì?", "project_kind": "design"}) == {}
     assert route({"question": "/kiem-nhiet", "project_kind": "design"})["tool"]["name"] == "module_heat"
 
 

@@ -152,7 +152,7 @@ def route(state: State):
     if command in {"/pybamm", "/openfoam", "/simscape"}:
         return {"tool": Tool(name=command[1:]).model_dump()}
     if state.get("project_kind") == "design" and (
-        (DESIGN_REQUEST.search(text) and re.search(r"\b(?:module|pack|cells?|pin)\b", text))
+        (DESIGN_REQUEST.search(text) and (TOPOLOGY.search(text) or re.search(r"\b(?:module|pack|cells?|pin)\b", text)))
         or (state.get("has_design_brief") and (TOPOLOGY.search(text) or re.search(
             r"\b(?:soc|cell|dung luong|thoi luong|dong xa|\d+(?:[.,]\d+)?\s*(?:mm|cm|amp|amperes?|seconds?|°c))\b", text)))
         or (not state.get("model") and re.search(r"\b(?:opencascade|kiem cad)\b", text))
