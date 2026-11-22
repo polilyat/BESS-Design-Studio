@@ -1,6 +1,8 @@
 import json
 import os
+import sys
 from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO, TextIOWrapper
 from pathlib import Path
 from threading import Barrier
 from uuid import uuid4
@@ -8,6 +10,7 @@ from uuid import uuid4
 import pytest
 
 from bess_core.models import DesignError
+from bess_core.__main__ import main as sidecar_main
 from bess_core.desktop import Desktop
 from bess_core.rpc import Rpc
 from bess_core.server.c1_mcp import Session
@@ -24,6 +27,27 @@ FIXTURES = Path(os.environ.get("BESS_FIXTURES", REPO_FIXTURES))
 def candidate(revision, **cad):
     return {"expectedRevision": revision, "cad": {"wallOpening": True, **cad}, "currentA": 20,
             "thermalProfile": "wide", "survey": SURVEY}
+
+
+def test_sidecar_mcp_lists_tools_without_api_or_token(monkeypatch, capsys):
+    messages = [
+        {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}},
+        {"method": "notifications/initialized"},
+        {"id": 2, "method": "tools/list"},
+        {"id": 3, "method": "tools/call", "params": {"name": "get_c1_review"}},
+    ]
+    lines = "\n".join(json.dumps({"jsonrpc": "2.0", **message}) for message in messages).encode()
+    with TextIOWrapper(BytesIO(lines)) as stdin, TextIOWrapper(BytesIO()) as stdout, monkeypatch.context() as env:
+        env.delenv("BESS_STUDIO_MCP_TOKEN", raising=False)
+        env.setattr(sys, "stdin", stdin)
+        env.setattr(sys, "stdout", stdout)
+        assert sidecar_main(["--c1-mcp", "--server", "http://127.0.0.1:1", "--project", str(uuid4())]) == 0
+        stdout.seek(0)
+        initialized, listed, called = map(json.loads, stdout)
+    assert initialized["result"]["protocolVersion"] == "2025-11-25"
+    assert len(listed["result"]["tools"]) == 5
+    assert called["result"]["structuredContent"]["code"] == "unauthorized"
+    assert capsys.readouterr().err == ""
 
 
 def test_native_review_and_exports_are_bound_to_saved_revision(tmp_path):

@@ -105,15 +105,13 @@ def origin(value):
     return server_url(value)
 
 
-def main():
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--server", required=True, help="Studio HTTPS origin (HTTP is allowed on loopback)")
     parser.add_argument("--project", required=True, type=UUID, help="Studio project ID")
     parser.add_argument("--ca-file", help="PEM CA for an internal Studio HTTPS certificate")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     token = os.environ.get("BESS_STUDIO_MCP_TOKEN", "").strip()
-    if not token:
-        parser.error("Set BESS_STUDIO_MCP_TOKEN to a Studio session token.")
     try:
         server = origin(args.server)
         tls = ssl.create_default_context(cafile=args.ca_file)
@@ -123,12 +121,19 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
     with httpx.Client(verify=tls, trust_env=False, follow_redirects=False) as client:
         endpoint = f"/v1/projects/{args.project}/engineering/"
-        session = Session(lambda method, body: api(client, server, endpoint + method, body, token))
+
+        def invoke(method, body):
+            if not token:
+                raise DesignError("unauthorized", "Set BESS_STUDIO_MCP_TOKEN to a Studio session token.")
+            return api(client, server, endpoint + method, body, token)
+
+        session = Session(invoke)
         for line in sys.stdin:
             response = session.respond(line)
             if response is not None:
                 print(json.dumps(response, ensure_ascii=False, allow_nan=False), flush=True)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
