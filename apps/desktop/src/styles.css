@@ -48,25 +48,27 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 }
 
 .studio[data-skin="daylight"] {
-  --surface: #e9edf3;
-  --panel: #fafbfe;
-  --raised: #e5ebf3;
-  --hover: #dce5f1;
-  --inset: #f2f5f9;
-  --hairline: #c8d1de;
-  --ink: #192438;
-  --ink-muted: #475b72;
-  --ink-soft: #566980;
-  --accent: #205ec4;
+  --surface: #efeee9;
+  --panel: #fff;
+  --raised: #f5f5f1;
+  --hover: #e4e6dd;
+  --inset: #f5f5f1;
+  --hairline: #dce0d6;
+  --ink: #282c29;
+  --ink-muted: #596159;
+  --ink-soft: #596159;
+  --accent: #a44724;
   --accent-on: #fff;
-  --accent-bg: #dce9fc;
-  --warning: #89520b;
-  --danger: #a92e3e;
-  --success: #176e56;
-  --preview: #6545ae;
-  --grid-dot: #cbd4e0;
+  --accent-bg: #f5eae2;
+  --warning: #855023;
+  --danger: #9f402b;
+  --success: #396140;
+  --preview: #884322;
+  --grid-dot: #cbd1c6;
   color-scheme: light;
 }
+
+.studio[data-skin="daylight"] .button.primary { background: #292e29; color: #fff; border-color: #292e29; }
 
 .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .subtle { color: var(--ink-soft); }

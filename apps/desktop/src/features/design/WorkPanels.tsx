@@ -28,14 +28,15 @@ export function Explorer({ study, selection, choose }: PanelProps) {
   </div>;
 }
 
-export function CableTable({ study, selection, choose }: PanelProps) {
+export function CableTable({ study, selection, choose, openC1 }: PanelProps & { openC1?:(asset:string)=>void }) {
   const connection = linkedConnection(study, selection);
   return <div className="panel-scroll">
     <table className="data-table">
       <thead><tr><th>Cáp</th><th>Chiều dài</th><th>Điện trở</th><th>Sụt áp</th><th>Tổn hao</th></tr></thead>
       <tbody>{study.routes.map((route) => <tr key={route.id} className={connection?.id === route.connectionId ? 'selected' : ''}>
         <th scope="row"><button type="button" className="table-button" onClick={() => choose({ kind: 'route', id: route.id })}><Cable size={14} /> {route.label}</button></th>
-        <td>{number(route.lengthM)} m</td><td>{number(route.resistanceOhm, 1000)} mΩ</td><td>{number(route.voltageDropV)} V</td><td>{number(route.lossW)} W</td>
+        <td>{number(route.lengthM)} m</td><td>{number(route.resistanceOhm, 1000)} mΩ</td><td>{number(route.voltageDropV)} V</td><td>{number(route.lossW)} W
+          {route.id==='dc-route-01'&&openC1&&<button className="button" onClick={()=>openC1(route.id)}>Sửa tuyến trên bản C1 →</button>}</td>
       </tr>)}</tbody>
     </table>
     {!study.routes.length && <p className="empty-copy">Phiên bản này chưa có tuyến cáp.</p>}

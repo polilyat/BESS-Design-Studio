@@ -120,6 +120,7 @@ async fn bess_request(
         method.as_str(),
         "get_study" | "get_revision" | "get_engineering" | "preview_route" | "apply_design_change" | "get_standards"
             | "get_cad" | "load_step_fixture" | "remove_step"
+            | "get_c1_review" | "save_c1_review" | "check_c1_review" | "decide_c1_review" | "export_c1_review"
             | "get_knowledge" | "get_knowledge_document" | "open_knowledge_source"
             | "get_simulations" | "get_simulation_result" | "start_simulation"
             | "get_research" | "start_research" | "review_research" | "apply_research"

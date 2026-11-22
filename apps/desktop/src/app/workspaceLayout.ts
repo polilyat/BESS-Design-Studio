@@ -1,6 +1,7 @@
 import { Orientation, type DockviewApi, type SerializedDockview } from 'dockview-react';
 
 export const panelTitles = {
+  c1review: 'Tuyến C1 · Kiểm và duyệt',
   explorer: 'Thiết bị', diagram: 'Sơ đồ điện', scene: 'Mô hình 3D', inspector: 'Thuộc tính',
   problems: 'Vấn đề', cables: 'Bảng cáp', standards: 'Quy chuẩn', simulations: 'Mô phỏng', research: 'Hồ sơ áp dụng',
   drawings: 'Bản vẽ', bom: 'BOM', components: 'Kho linh kiện', installation: 'Lắp đặt', agent: 'Chat', knowledge: 'Tri thức',
@@ -9,7 +10,7 @@ export const panelTitles = {
 export const dockRegions = {
   'explorer-group': { label: 'Thanh bên trái', panels: ['explorer'], direction: 'left', minimumWidth: 130, maximumWidth: 275, initialWidth: 204 },
   'diagram-group': { label: 'Trình chỉnh sửa', panels: ['diagram', 'drawings', 'installation'], direction: 'left', minimumWidth: 170 },
-  'scene-group': { label: 'Vùng xem 3D', panels: ['scene', 'simulations', 'research', 'knowledge', 'components'], direction: 'right', minimumWidth: 220 },
+  'scene-group': { label: 'Vùng xem 3D', panels: ['scene', 'c1review', 'simulations', 'research', 'knowledge', 'components'], direction: 'right', minimumWidth: 220 },
   'inspector-group': { label: 'Thanh bên phải', panels: ['agent', 'inspector', 'standards'], direction: 'right', minimumWidth: 228, maximumWidth: 540, initialWidth: 345 },
   'problems-group': { label: 'Bảng dưới', panels: ['problems', 'cables', 'bom'], direction: 'below', minimumWidth: 300, initialHeight: 178 },
 } as const;

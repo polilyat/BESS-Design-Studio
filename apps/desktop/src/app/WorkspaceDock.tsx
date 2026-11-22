@@ -1,8 +1,9 @@
 import { DockviewReact, themeAbyss, type DockviewReadyEvent, type IWatermarkPanelProps } from 'dockview-react';
-import { createContext, useContext, type ComponentProps } from 'react';
+import { createContext, useContext, useState, type ComponentProps } from 'react';
 import type { ChatGPTCatalog, StudioAccount, useChatGPTAccount } from '../features/account';
 import type { CadControls } from '../features/cad/CadPanel';
 import { ChatPanel } from '../features/chat/ChatPanel';
+import { C1ReviewPanel, ReviewChat, type ReviewFocus } from '../features/c1-review';
 import type { ChatArtifact } from '../features/chat/contracts';
 import { CableTable, Explorer, Problems, Standards } from '../features/design/WorkPanels';
 import { RevisionProblems } from '../features/design/RevisionProblems';
@@ -34,6 +35,8 @@ export type Workspace = {
   focusMechanical: (issue: Issue) => void;
   cad: CadControls;
   focusCad: () => void;
+  openC1: (asset:string) => void;
+  c1Target?: { id:string; sequence:number };
   account: ReturnType<typeof useChatGPTAccount>;
   studio: StudioAccount;
   catalog: ChatGPTCatalog;
@@ -48,6 +51,7 @@ export type Workspace = {
 };
 
 const WorkspaceContext = createContext<Workspace | null>(null);
+const ReviewContext = createContext<{ focus:ReviewFocus|null; setFocus:(next:ReviewFocus|null)=>void }|null>(null);
 
 function useWorkspace() {
   const workspace = useContext(WorkspaceContext);
@@ -62,10 +66,19 @@ function EngineeringDock({ kind }: { kind: 'drawings' | 'bom' | 'installation' }
 }
 
 const panelComponents = {
+  c1review: () => {
+    const { studio, c1Target } = useWorkspace();
+    const review = useContext(ReviewContext)!;
+    const projectId = studio.connection?.projectId ?? undefined;
+    return <C1ReviewPanel projectId={projectId} target={c1Target} onFocus={review.setFocus}/>;
+  },
   explorer: () => <Explorer {...useWorkspace()} />,
   diagram: () => {
     const workspace = useWorkspace();
-    return <ElectricalDiagram {...workspace} study={workspace.candidate ?? workspace.study} provisional={workspace.provisional} />;
+    const current = workspace.selection?.id;
+    const asset = current && ['rack-05-dc-plus','pcs-01-dc-plus','pcs-01-dc-minus'].includes(current) ? current : 'dc-route-01';
+    return <div className="c1-electrical-dock"><div className="c1-dock-action"><button className="button" onClick={()=>workspace.openC1(asset)}>Định vị trong thiết kế C1 →</button></div>
+      <div><ElectricalDiagram {...workspace} study={workspace.candidate ?? workspace.study} provisional={workspace.provisional} /></div></div>;
   },
   scene: () => {
     const workspace = useWorkspace();
@@ -82,7 +95,7 @@ const panelComponents = {
   },
   cables: () => {
     const workspace = useWorkspace();
-    return <CableTable {...workspace} study={workspace.candidate ?? workspace.study} />;
+    return <CableTable {...workspace} study={workspace.candidate ?? workspace.study} openC1={workspace.openC1} />;
   },
   simulations: () => {
     const { simulationTarget } = useWorkspace();
@@ -103,6 +116,8 @@ const panelComponents = {
   },
   agent: () => {
     const { studio, catalog, openArtifact, openResearch } = useWorkspace();
+    const review = useContext(ReviewContext);
+    if (review?.focus && !studio.connection?.serverUrl) return <ReviewChat focus={review.focus}/>;
     return <ChatPanel studio={studio} catalog={catalog} openArtifact={openArtifact} openResearch={openResearch} />;
   },
   standards: () => {
@@ -121,7 +136,10 @@ function DockPlaceholder({ containerApi, group }: IWatermarkPanelProps) {
 }
 
 export function WorkspaceDock({ workspace, onReady }: { workspace: Workspace; onReady: (event: DockviewReadyEvent) => void }) {
-  return <WorkspaceContext.Provider value={workspace}><DockArea components={panelComponents} onReady={onReady} /></WorkspaceContext.Provider>;
+  const [focus,setFocus] = useState<ReviewFocus|null>(null);
+  return <ReviewContext.Provider value={{focus,setFocus}}><WorkspaceContext.Provider value={workspace}>
+    <DockArea components={panelComponents} onReady={onReady} />
+  </WorkspaceContext.Provider></ReviewContext.Provider>;
 }
 
 export function DockArea({ components, onReady }: Pick<ComponentProps<typeof DockviewReact>, 'components' | 'onReady'>) {

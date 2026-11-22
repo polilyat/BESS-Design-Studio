@@ -23,6 +23,7 @@ const toggleRegions = [
 ] as const;
 
 const docks = [
+  { id: 'c1review', Icon: DraftingCompass },
   { id: 'explorer', Icon: LayoutDashboard },
   { id: 'scene', Icon: Box },
   { id: 'diagram', Icon: CircuitBoard },
@@ -39,7 +40,7 @@ const docks = [
   { id: 'components', Icon: Box },
   { id: 'installation', Icon: Layers3 },
 ] as const;
-const pinned = new Set<PanelId>(['explorer', 'scene', 'diagram', 'agent', 'knowledge', 'problems']);
+const pinned = new Set<PanelId>(['explorer', 'scene', 'diagram', 'agent', 'knowledge', 'problems', 'c1review']);
 
 export function App() {
   const studio = useStudioAccount();
@@ -62,6 +63,7 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
   const [dossierTarget, setDossierTarget] = useState<{ id: string; sequence: number }>();
   const [simulationTarget, setSimulationTarget] = useState<{ id: string; sequence: number }>();
   const [revisionTarget, setRevisionTarget] = useState<string>();
+  const [c1Target,setC1Target] = useState<{id:string;sequence:number}>();
   const [knowledgeTarget, setKnowledgeTarget] = useState<{ id: string; sequence: number }>();
   const [moduleTarget, setModuleTarget] = useState<ModuleTarget>();
   const [moduleRevision, setModuleRevision] = useState<string>();
@@ -73,7 +75,7 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
   const [validated, setValidated] = useState<Operation | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [selection, setSelection] = useState<Selection | null>(null);
-  const [theme, setTheme] = useState<Theme>(() => localStorage.getItem('bess-theme') === 'daylight' ? 'daylight' : 'graphite');
+  const [theme, setTheme] = useState<Theme>(() => localStorage.getItem('bess-theme') === 'graphite' ? 'graphite' : 'daylight');
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -432,12 +434,19 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
   }, [layoutMode]);
 
   function openPanel(id: PanelId) {
-    if (api.current) openWorkspacePanel(api.current, id, layoutMode);
+    if (!api.current) return;
+    if (id === 'c1review') openWorkspacePanel(api.current, 'agent', layoutMode);
+    openWorkspacePanel(api.current, id, layoutMode);
   }
 
   function openDossier(id: string) {
     setDossierTarget((previous) => ({ id, sequence: (previous?.sequence ?? 0) + 1 }));
     openPanel('research');
+  }
+
+  function openC1(id:string) {
+    setC1Target(previous=>({id,sequence:(previous?.sequence??0)+1}));
+    openPanel('c1review');
   }
 
   function openArtifact(item: ChatArtifact) {
@@ -582,7 +591,7 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
                 cancelDesignPreview: !cadBusy && (candidate || provisional || previewing) ? cancelPreview : undefined,
                 refresh: () => { void loadCad(); }, act: (action) => { void actOnCad(action); } }, focusCad, account, studio, catalog,
               openResearch: () => openPanel('research'), openArtifact, dossierTarget, simulationTarget, revisionTarget,
-              knowledgeTarget, openKnowledgeTarget,
+              knowledgeTarget, openKnowledgeTarget, openC1, c1Target,
               closeRevisionTarget: () => setRevisionTarget(undefined) }} />
 
             
