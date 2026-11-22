@@ -56,3 +56,15 @@
 .c1-assembly canvas { display:block; width:100%; height:100%; }
 .c1-review label.c1-explode { display:flex; align-items:center; gap:10px; padding:6px 0; }
 .c1-review label.c1-explode input { width:110px; }
+.c1-thermal { background:var(--inset); border:1px solid var(--hairline); border-radius:8px; padding:clamp(12px,2vw,20px); margin-bottom:12px; }
+.c1-thermal header { justify-content:space-between; padding:0; }
+.c1-thermal h3 { margin:0; font-size:17px; }
+.c1-thermal header small { font:11px var(--font-mono); }
+.c1-section-cells { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding:16px 0 8px; }
+.c1-section-cell { display:grid; align-content:center; gap:3px; min-height:86px; border:1px solid var(--hairline); border-radius:4px; text-align:center; background:var(--panel); }
+.c1-section-cell[data-extreme] { border:2px solid var(--accent); background:var(--accent-bg); }
+.c1-section-cell[data-extreme=cold] { border-style:dashed; background:var(--panel); }
+.c1-section-cell strong { font:600 clamp(13px,1.2vw,19px) var(--font-mono); }
+.c1-section-cell span { min-height:1.5em; font-size:11px; color:var(--accent); }
+.c1-thermal p,.c1-thermal details { margin:5px 0; font-size:12px; }
+.c1-thermal details summary { cursor:pointer; }

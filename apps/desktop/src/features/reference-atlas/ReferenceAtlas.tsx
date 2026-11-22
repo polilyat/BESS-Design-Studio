@@ -3,7 +3,7 @@ import { Search, X } from 'lucide-react';
 import atlasUrl from './review06.json?url';
 import './atlas.css';
 
-export type Destination = 'cable'|'checks'|'survey'|'proposal'|'scene'|'installation'|'simulations'|'knowledge'|'research'|'chat';
+export type Destination = 'cable'|'checks'|'thermal'|'survey'|'proposal'|'scene'|'installation'|'simulations'|'knowledge'|'research'|'chat';
 type Mark = ['r',number,number,number,number,string,number,string|null] | ['o',number,number,number,string,string|null]
   | ['l',number,number,number,number,string,number,boolean] | ['i',number,number,number,number,string]
   | ['t',number,number,number,number,string[],number,string,boolean,string];
@@ -15,7 +15,7 @@ let cache:Atlas|undefined;
 const mapped:Record<string,[Destination,string]> = {
   E09:['cable','Mở sơ đồ và tuyến C1'],E10:['cable','Mở Bảng cáp C1'],E11:['cable','Sửa đầu nối C1'],E12:['cable','Sửa điểm dẫn hướng'],
   E13:['cable','Xem thử tuyến C1'],E14:['checks','Mở kiểm tra C1'],E15:['checks','Kiểm hình học tuyến C1'],E16:['checks','Định vị lỗi C1'],
-  E17:['checks','Xem căn cứ tại lỗi C1'],E29:['proposal','Xuất tuyến DXF C1'],E35:['checks','Mở ca nhiệt E38'],E38:['checks','Xem Tmax và ΔT'],
+  E17:['checks','Xem căn cứ tại lỗi C1'],E29:['proposal','Xuất tuyến DXF C1'],E35:['thermal','Mở ca nhiệt E38'],E38:['thermal','Xem Tmax và ΔT'],
   'RG-01':['survey','Mở khảo sát C1'],'WF-04':['proposal','Mở quyết định C1'],
   E01:['scene','Mở mô hình 3D'],E03:['scene','Mở mô hình 3D'],E04:['scene','Mở mô hình 3D'],
   E30:['installation','Mở lắp đặt'],E31:['installation','Mở lắp đặt'],E32:['installation','Mở lắp đặt'],

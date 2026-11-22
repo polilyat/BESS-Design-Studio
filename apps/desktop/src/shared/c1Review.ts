@@ -12,7 +12,7 @@ export type C1Analysis = {
   rules:{id:string;label:string;objectId:string;sourceId?:string;pass:boolean;value?:number;min?:number;unit?:string}[];
   conflicts:{objectId:string;point:Point;segmentIds:string[];locator:string}[];
   electrical:{currentA:number;resistanceMilliOhm:number|null;dropV:number|null;lossW:number|null};
-  thermal:{profile:string;tMaxC:number;deltaTK:number;maxPass:boolean;deltaPass:boolean;source:string;maxCell:string;minCell:string;temperatureC:Record<string,number>;timeS:number};
+  thermal:{profile:string;tMaxC:number;deltaTK:number;maxLimitC:number;deltaLimitK:number;maxPass:boolean;deltaPass:boolean;source:string;maxCell:string;minCell:string;temperatureC:Record<string,number>;timeS:number};
   geometryPass:boolean;conceptEligible:boolean;technicalReady:boolean;
 };
 export type C1Review = C1Changes & { revision:number;analysis:C1Analysis;checked:boolean;decision:Decision|null;conceptReady:boolean;technicalReady:false };

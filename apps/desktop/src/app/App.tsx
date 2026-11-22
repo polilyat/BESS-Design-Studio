@@ -512,12 +512,12 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
   const status = error || notice;
   const showDemo = useDemoWorkspace && !!study;
   const showDock = showDemo || !!moduleProject;
-  const c1Steps = {cable:'Bảng cáp',checks:'Kiểm tra',survey:'Khảo sát',proposal:'Đề xuất'} as const;
+  const c1Steps = {cable:'Bảng cáp',checks:'Kiểm tra',thermal:'Kiểm tra',survey:'Khảo sát',proposal:'Đề xuất'} as const;
   const atlasPanels = {scene:'scene',installation:'installation',simulations:'simulations',knowledge:'knowledge',research:'research',chat:'agent'} as const;
   const destinations:Destination[] = showDock?[...Object.keys(c1Steps),...Object.entries(atlasPanels).filter(([,id])=>panelTitles[id]).map(([dest])=>dest)] as Destination[]:[];
   function openFromAtlas(dest:Destination) {
     setAtlasOpen(false);
-    if(dest in c1Steps)openC1('dc-route-01',c1Steps[dest as keyof typeof c1Steps]);
+    if(dest in c1Steps)openC1(dest==='thermal'?'e38-max':'dc-route-01',c1Steps[dest as keyof typeof c1Steps]);
     else openPanel(atlasPanels[dest as keyof typeof atlasPanels]);
   }
 
@@ -579,7 +579,7 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
         {moduleProject ? <ModuleWorkspace key={moduleProject.id} project={moduleProject} theme={theme} target={moduleTarget}
           onRevision={setModuleRevision} openModel={() => openPanel('scene')} openDiagram={() => openPanel('diagram')} openChat={() => openPanel('agent')}>
           {(panels, knowledgeScope) => <ModuleWorkspaceDock onReady={onReady} panels={{ ...panels,
-            c1review: <C1ReviewPanel projectId={moduleProject.id} projectRole={moduleProject.role} target={c1Target}/>,
+            c1review: <C1ReviewPanel key={moduleProject.id} projectId={moduleProject.id} projectRole={moduleProject.role} target={c1Target}/>,
             agent: <ChatPanel studio={studio} catalog={catalog} openArtifact={openArtifact} openResearch={() => openPanel('research')}
               focusComposer={moduleProject.kind === 'design'} />,
             research: moduleRevision && <ResearchPanel key={dossierTarget?.sequence} revisionId={moduleRevision} account={account.status}

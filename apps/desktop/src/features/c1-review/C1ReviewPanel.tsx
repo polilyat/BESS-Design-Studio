@@ -3,6 +3,7 @@ import { Check, Download, RotateCw } from 'lucide-react';
 import { errorMessage, number, request } from '../../desktop';
 import type { C1Changes, C1Review, Survey } from '../../shared/c1Review';
 import { Plan } from './Plan';
+import { ThermalSection, type ThermalMetric } from './ThermalSection';
 import './review.css';
 
 const surveyFields: [keyof Survey, string][] = [
@@ -26,7 +27,7 @@ export function C1ReviewPanel({ projectId, projectRole, target, onFocus }: { pro
   const [preview,setPreview] = useState<{key:string; result:C1Review}>();
   const [tab, setTab] = useState<(typeof tabs)[number]>('Bảng cáp');
   const [selected, select] = useState('rack-05-dc-plus');
-  const [thermalSelection, setThermalSelection] = useState<'max'|'delta'>('max');
+  const viewer = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -64,6 +65,12 @@ export function C1ReviewPanel({ projectId, projectRole, target, onFocus }: { pro
   }
   const selectedPort=analysis.ports[selected], obstacle=analysis.obstacles.find(o=>o.id===selected);
   const intersection=analysis.conflicts.find(c=>c.objectId===selected);
+  const showThermal=tab==='Kiểm tra'&&(selected==='e38-max'||selected==='e38-delta');
+  function focusViewer(id:string) {
+    select(id);
+    viewer.current?.scrollIntoView({block:'nearest'});
+  }
+  function chooseThermal(metric:ThermalMetric) { focusViewer('e38-'+metric); }
   const status=dirty?'Bản nháp chưa lưu':saved.decision?.decision==='approve'?'Đã duyệt concept':saved.decision?.decision==='hold'?'Đang tạm giữ':
     !saved.checked?'Chưa kiểm':saved.conceptReady?'Có thể duyệt concept':'Cần xử lý';
   function save() {
@@ -96,7 +103,11 @@ export function C1ReviewPanel({ projectId, projectRole, target, onFocus }: { pro
       {surveyFields.map(([key,label])=><label key={key}>{label}<input value={draft.survey[key]??''} maxLength={480}
         onChange={e=>setDraft({...draft,survey:{...draft.survey,[key]:e.target.value}})}/></label>)}</div>
       <button className="button" onClick={()=>{const filled={...draft.survey};for(const [k] of surveyFields)if(!filled[k]?.trim())filled[k]=sample[k];setDraft({...draft,survey:filled});}}>Điền mẫu vào ô trống</button></fieldset>}
-    {(tab==='Bảng cáp'||tab==='Kiểm tra')&&<>
+    {(tab==='Bảng cáp'||tab==='Kiểm tra')&&<div ref={viewer}>
+      {tab==='Kiểm tra'&&<div className="c1-diagram" aria-label="Chọn viewer kiểm tra">
+        <button aria-pressed={!showThermal} onClick={()=>select('dc-route-01')}>Tuyến điện</button>
+        <button aria-pressed={showThermal} onClick={()=>chooseThermal('max')}>Mặt cắt nhiệt E38</button></div>}
+      {showThermal?<ThermalSection thermal={analysis.thermal} metric={selected==='e38-delta'?'delta':'max'} choose={chooseThermal}/>:<>
       <div className="c1-sld" aria-label="Sơ đồ điện một sợi">
         <button aria-pressed={selected==='rack-05-dc-plus'} onClick={()=>select('rack-05-dc-plus')}>Rack 05 DC+</button>
         <button className="c1-connection" aria-pressed={selected==='dc-route-01'} onClick={()=>select('dc-route-01')}>dc-route-01</button>
@@ -108,7 +119,8 @@ export function C1ReviewPanel({ projectId, projectRole, target, onFocus }: { pro
         <span>{selectedPort?selectedPort.point.join(' / ')+' mm · '+selectedPort.provenance:intersection?intersection.point.map(v=>number(v)).join(' / ')+' mm · '+intersection.locator:obstacle?.locator||analysis.registration.locator}</span>
         <details><summary>Căn cứ của đối tượng</summary><p>{analysis.registration.source}</p><p>{obstacle?.locator||selectedPort?.provenance||analysis.registration.locator}</p>
         <small>Hệ {analysis.frameId} · sai số quy đổi tối đa {number(analysis.registration.maxResidualMm)} mm. Các đầu cực được đặt theo mặt thiết bị của mô hình concept.</small></details></div>
-    </>}
+      {tab==='Kiểm tra'&&<button className="button" onClick={()=>setTab('Bảng cáp')}>Sửa tuyến dc-route-01 trong Bảng cáp →</button>}
+      </>}</div>}
     {tab==='Bảng cáp'&&<fieldset disabled={busy}><legend>Chỉnh tuyến · dc-route-01</legend>
       <p>{candidate?'Chiều dài nháp':'Chiều dài bản lưu'} <strong>{number(analysis.route.lengthMm)} mm</strong>
         {candidate&&<> · bản lưu {number(saved.analysis.route.lengthMm)} mm</>}</p>
@@ -122,10 +134,9 @@ export function C1ReviewPanel({ projectId, projectRole, target, onFocus }: { pro
     </fieldset>}
     {tab==='Kiểm tra'&&<><fieldset disabled={busy}><legend>Điện và hình học</legend>
       <p>{analysis.route.connected?(analysis.route.polarityPass?'Đúng cực tính DC':'Sai cực tính DC'):'Thiếu cổng đích'} · {number(analysis.electrical.resistanceMilliOhm)} mΩ · {number(analysis.electrical.dropV)} V · {number(analysis.electrical.lossW)} W</p>
-      {analysis.rules.map(r=><button className="c1-rule" aria-pressed={selected===r.objectId} key={r.id} onClick={()=>select(r.objectId)}><span>{r.label}</span><b className={r.pass?'c1-ok':'c1-warn'}>{r.pass?'Đạt':'Cần xử lý →'}</b></button>)}</fieldset>
+      {analysis.rules.map(r=><button className="c1-rule" aria-pressed={selected===r.objectId} key={r.id} onClick={()=>focusViewer(r.objectId)}><span>{r.label}</span><b className={r.pass?'c1-ok':'c1-warn'}>{r.pass?'Đạt':'Cần xử lý →'}</b></button>)}</fieldset>
       <fieldset disabled={busy}><legend>Ca nhiệt · E38 / 120 s</legend><label>Bộ ngưỡng<select value={draft.thermalProfile} onChange={e=>setDraft({...draft,thermalProfile:e.target.value as C1Changes['thermalProfile']})}><option value="strict">Chặt · 33 °C / 8 K</option><option value="wide">Rộng · 36 °C / 10 K</option></select></label>
-      <div className="c1-diagram">{(['max','delta'] as const).map(k=><button key={k} aria-pressed={thermalSelection===k} onClick={()=>setThermalSelection(k)}>{k==='max'?'Tmax '+number(analysis.thermal.tMaxC)+' °C':'ΔT '+number(analysis.thermal.deltaTK)+' K'} · {(k==='max'?analysis.thermal.maxPass:analysis.thermal.deltaPass)?'Đạt':'Cảnh báo'}</button>)}</div>
-      <div className="c1-pouches" aria-label="Các cell của ca nhiệt">{Object.entries(analysis.thermal.temperatureC).map(([id,temp])=><span key={id} data-selected={id===analysis.thermal.maxCell||(thermalSelection==='delta'&&id===analysis.thermal.minCell)}>{id.replace('pouch-','Pouch ')} · {number(temp)} °C</span>)}</div>
+      <div className="c1-diagram">{(['max','delta'] as const).map(k=><button key={k} aria-pressed={selected==='e38-'+k} onClick={()=>chooseThermal(k)}>{k==='max'?'Tmax '+number(analysis.thermal.tMaxC)+' °C':'ΔT '+number(analysis.thermal.deltaTK)+' K'} · {(k==='max'?analysis.thermal.maxPass:analysis.thermal.deltaPass)?'Đạt':'Cảnh báo'}</button>)}</div>
       <small>{analysis.thermal.source}</small></fieldset></>}
     {tab==='Đề xuất'&&<fieldset disabled={busy}><legend>Quyết định sơ bộ · r{revision}</legend>
       <p>{saved.conceptReady?'Đủ điều kiện duyệt concept.':'Cần đủ hồ sơ khảo sát và một lần kiểm đạt trên bản đã lưu.'}</p>

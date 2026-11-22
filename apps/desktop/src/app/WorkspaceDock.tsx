@@ -71,7 +71,7 @@ const panelComponents = {
     const review = useContext(ReviewContext)!;
     const projectId = studio.connection?.projectId ?? undefined;
     const role=studio.projects.find(p=>p.id===projectId)?.role;
-    return <C1ReviewPanel projectId={projectId} projectRole={role} target={c1Target} onFocus={review.setFocus}/>;
+    return <C1ReviewPanel key={projectId??'local'} projectId={projectId} projectRole={role} target={c1Target} onFocus={review.setFocus}/>;
   },
   explorer: () => <Explorer {...useWorkspace()} />,
   diagram: () => {
