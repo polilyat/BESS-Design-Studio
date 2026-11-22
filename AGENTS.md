@@ -2,6 +2,9 @@
 
 For structural codebase exploration, use the installed `codebase-memory` skill.
 
+- Give each coding agent a separate, clean Git worktree.
+- When data or builds change, stop the superseded test run before starting its replacement. After verifying the new run, release its predecessor's temporary dataset, build copies, containers and volumes. Check ownership and preserve project databases, source data and review history.
+
 - Keep desktop composition and Dockview registrations in `apps/desktop/src/app`. Put behavior, components and tests with their feature. Put reusable view primitives and typed native IPC in `shared`; feature internals are private.
 - Cross-feature callers use each feature's public entry point. Shared UI and IPC must stay independent of features and application composition.
 - Put engineering validation with its Python domain and persistence adapters in `bess_core/storage`. Dependencies point from desktop/server adapters toward engineering. Keep the existing `bess_core` sidecar entry point operational.
