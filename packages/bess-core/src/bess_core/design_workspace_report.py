@@ -11,6 +11,7 @@ STATES = {"draft": ("Bản dự thảo", "Lưu và kiểm lại phiên bản hi�
           "declined": ("Chủ đầu tư đã từ chối", "Xem lý do của chủ đầu tư trước khi lập phiên bản đề xuất mới.")}
 VERDICTS = {"pass": "Đạt", "fail": "Không đạt", "missing": "Thiếu dữ liệu", "stale": "Khác ca dữ liệu nguồn",
             "modeled": "Giá trị mô hình"}
+THERMAL_ASSESSMENTS = {"insufficient": "Chưa đủ cơ sở", "unchecked": "Chưa kiểm", "pass": "Đạt", "fail": "Không đạt"}
 ACTIONS = {"approve": "Duyệt kỹ thuật", "return": "Trả về bước 7", "accept": "Chấp thuận phương án",
            "decline": "Từ chối phương án"}
 
@@ -92,14 +93,22 @@ def report(snapshot, data):
                         for label, r in electric_rows])
     sources = table(("Phương án", "Tuyến", "Nguồn và vị trí tra cứu"),
                     [(label, r["routeId"], r["source"]) for label, r in electric_rows])
-    thermals = [r for r in analysis["results"] if r["domain"] == "thermal"]
+    thermal_assessment = analysis["thermal"]
+    assessment = thermal_assessment["assessment"]
+    thermal_summary = f"<p><strong>Kết luận nhiệt · {THERMAL_ASSESSMENTS[assessment]}</strong></p>"
+    if thermal_assessment["reasons"]:
+        thermal_summary += "<ul>" + "".join("<li>" + escape(reason) + "</li>"
+                                            for reason in thermal_assessment["reasons"]) + "</ul>"
     therm_rows = []
-    for r in thermals:
+    for r in analysis["results"]:
+        if r["domain"] != "thermal":
+            continue
         is_peak = r["unit"] == "°C"
         cells = r.get("cellId") if is_peak else " / ".join(v for v in (r.get("hotCellId"), r.get("coldCellId")) if v)
         therm_rows.append(("Tmax" if is_peak else "ΔT cùng nhóm", r.get("groupId"), cells, r.get("time"), r["value"],
                            r["unit"], "≤ " + display(r["threshold"]) if r["threshold"] is not None else None,
-                           VERDICTS[r["status"]]))
+                           VERDICTS[r["status"]] if assessment in {"pass", "fail"} or r["status"] == "stale"
+                           else "Chưa ghi kết luận"))
     thermal = table(("Đại lượng", "Nhóm", "Cell (nóng / lạnh)", "Thời điểm", "Giá trị", "Đơn vị", "Ngưỡng", "So tiêu chí"), therm_rows)
     criteria = table(("ID tiêu chí", "Phiên bản", "Căn cứ ngưỡng"),
                      [(p["id"], p["version"], p["source"]) for p in design["profiles"] if p["id"] == design["profileId"]])
@@ -143,7 +152,7 @@ details{display:none}table{font-size:8.5pt}td,th{padding:4px}body{print-color-ad
 <h2>Phương án trình duyệt</h2><p>Các tuyến dưới đây xác định kết nối và phạm vi của phương án trình duyệt.</p>{proposal}{assistant}
 <h2>Kiểm tra sơ đồ và mạch điện</h2>{erc}{electrical}
 <p>Điện trở, sụt áp và tổn hao vòng được tính tại dòng và nhiệt độ lõi ghi trong bảng.</p>{sources}
-<h2>Nhiệt độ cell và tiêu chí</h2><p>{kind} {coverage} {counts}</p>
+<h2>Nhiệt độ cell và tiêu chí</h2>{thermal_summary}<p>{kind} {coverage} {counts}</p>
 <p>Ranh giới đo · {escape(design["thermalBoundary"])}<br>Múi giờ của dự án · {escape(design["timeZone"])}<br>
 Nguồn giá trị cell · {escape(display(design["thermalSource"]))}</p>{thermal}{criteria}
 <h2>Bằng chứng và việc cần xử lý</h2>{evidence}{blockers}

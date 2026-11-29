@@ -202,7 +202,8 @@ class WorkspaceDesign(Model):
 
 
 def evaluate(design):
-    results, erc, electrical, blockers = [], [], [], design.time_axis_errors()
+    results, erc, electrical, blockers = [], [], [], []
+    thermal_gaps, thermal_breaches = design.time_axis_errors(), []
     ports = {p.id: p for eq in design.equipment for p in eq.ports}
     profile = next((p for p in design.profiles if p.id == design.profile_id), None)
 
@@ -262,7 +263,17 @@ def evaluate(design):
             if len(values) > 1 and (delta is None or spread > delta["value"]):
                 delta = {"hotCellId": hot, "coldCellId": cold, "groupId": group_id, "time": f.time, "value": spread}
     if missing_frames:
-        blockers.append("Thiếu độ phủ cell trong khung " + ", ".join(missing_frames))
+        thermal_gaps.append("Thiếu độ phủ cell trong khung " + ", ".join(missing_frames))
+    if not design.frames:
+        thermal_gaps.append("Chưa có khung nhiệt.")
+    if not design.thermal_source:
+        thermal_gaps.append("Chưa khai báo nguồn dữ liệu nhiệt.")
+    if not design.thermal_boundary:
+        thermal_gaps.append("Chưa khai báo ranh giới đo nhiệt.")
+    if profile is None:
+        thermal_gaps.append("Chưa chọn tiêu chí nhiệt có ngưỡng Tmax và ΔT.")
+    elif not profile.source:
+        thermal_gaps.append("Thiếu căn cứ ngưỡng của tiêu chí nhiệt.")
     for metric, extreme, limit, unit in (("tmax", tmax, profile.max_c if profile else None, "°C"),
                                           ("delta", delta, profile.max_delta_k if profile else None, "K")):
         value = extreme["value"] if extreme else None
@@ -272,11 +283,13 @@ def evaluate(design):
             ruleSource=profile.source if profile else None, timeZone=design.time_zone, coverage=design.frame_coverage,
             incompleteFrames=missing_frames,
             **{k: v for k, v in (extreme or {}).items() if k != "value"})
-        if status != "pass":
-            blockers.append(f"{'Tmax' if metric == 'tmax' else 'ΔT'} · " +
-                            ("thiếu dữ liệu hoặc tiêu chí" if status == "missing" else f"{value} {unit} > {limit} {unit}"))
-    if not design.thermal_source or not design.thermal_boundary or not profile or not profile.source:
-        blockers.append("Thiếu nguồn nhiệt, ranh giới hoặc căn cứ tiêu chí.")
+        label = "Tmax" if metric == "tmax" else "ΔT"
+        if value is None and design.frames:
+            thermal_gaps.append(f"{label} · thiếu dữ liệu để tính.")
+        if status == "fail":
+            thermal_breaches.append(f"{label} · {value} {unit} > {limit} {unit}")
+    thermal_reasons = thermal_gaps + thermal_breaches
+    blockers.extend(thermal_reasons)
     for item in design.evidence:
         valid = item.available and bool(item.source)
         row("evidence", item.id, "available", item.source, item.label, item.available, "boolean",
@@ -292,6 +305,8 @@ def evaluate(design):
     references = []
     for base in design.reference_circuits:
         references.append({**base.model_dump(by_alias=True), **base.series_results(base.length_m + base.return_length_m)})
-    return {"erc": erc, "electrical": electrical, "referenceCircuits": references, "thermal": {"tmax": tmax, "delta": delta},
+    thermal = {"tmax": tmax, "delta": delta, "assessment": "insufficient" if thermal_gaps else "unchecked",
+               "reasons": thermal_reasons}
+    return {"erc": erc, "electrical": electrical, "referenceCircuits": references, "thermal": thermal,
             "results": results, "blockers": blockers, "sampleCount": sum(len(f.temperatures) for f in design.frames),
             "frameCount": len(design.frames)}

@@ -240,10 +240,13 @@ def snapshot(project_id, workspace, latest):
     source_basis = workspace["thermalBasis"]
     current_basis = thermal_basis(workspace["design"]) if design.frames else None
     stale_frames = bool(design.frames and source_basis != current_basis)
-    analysis["thermal"].update(sourceCaseBasis=source_basis, designCaseBasis=current_basis,
-                               sourceMatchesCase=bool(source_basis and not stale_frames))
+    thermal = analysis["thermal"]
+    thermal.update(sourceCaseBasis=source_basis, designCaseBasis=current_basis,
+                   sourceMatchesCase=bool(source_basis and not stale_frames))
     if stale_frames:
-        analysis["blockers"].append("Cơ sở tính đã đổi. Cần nguồn hoặc khung nhiệt của ca tính hiện tại.")
+        reason = "Cơ sở tính đã đổi. Cần nguồn hoặc khung nhiệt của ca tính hiện tại."
+        thermal["reasons"].append(reason)
+        analysis["blockers"].append(reason)
     check = workspace["check"]
     version = workspace["designRevision"]
     active = bool(check and check["designRevision"] == version)
@@ -280,9 +283,19 @@ def snapshot(project_id, workspace, latest):
     if active:
         for row in analysis["results"]:
             row["validity"] = "current" if latest else "historical"
+    if not latest:
+        thermal["reasons"].append("Kết quả nhiệt thuộc phiên bản chưa hiện hành.")
+    if stale_frames or not latest:
+        thermal["assessment"] = "insufficient"
+    elif thermal["assessment"] == "unchecked":
+        if active:
+            exceeded = any(row["domain"] == "thermal" and row["status"] == "fail" for row in analysis["results"])
+            thermal["assessment"] = "fail" if exceeded else "pass"
+        else:
+            thermal["reasons"].append("Chưa kiểm nhiệt trên phiên bản hiện hành.")
     analysis["affectedResultIds"] = changes
     analysis["checkedCount"] = len(analysis["results"]) if active else 0
-    analysis["checkedSampleCount"] = analysis["sampleCount"] if active and design.thermal_source and not stale_frames else 0
+    analysis["checkedSampleCount"] = analysis["sampleCount"] if thermal["assessment"] in {"pass", "fail"} else 0
     analysis["independentlyVerifiedSampleCount"] = 0
     analysis["resultCount"] = len(analysis["results"])
     decisions = workspace["decisions"]
