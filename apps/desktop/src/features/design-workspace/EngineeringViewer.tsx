@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import type { Analysis, CadGeometry, CadPlaced, CadVector, Design, PointMm, Route } from './contracts';
+import type { Analysis, CadGeometry, CadInstance, CadPlaced, CadVector, Design, PointMm, Route } from './contracts';
+import { cadPlanPlacement, type CadPlacement } from './cadPlanPlacement';
 import './viewer.css';
 
 export type ViewerSelection = {
@@ -23,6 +24,8 @@ type ViewerProps = {
   cadGeometry?: CadGeometry;
   cadDraft?: boolean;
   savedCadGeometry?: CadGeometry;
+  canMoveCad?: boolean;
+  onMoveCad?: (id: string, positionMm: CadVector, expectedDesign: Design) => void;
 };
 
 const width = 748;
@@ -34,6 +37,9 @@ const planPoint = ([x, y]: CadVector) => point(x, y);
 const finitePoint = (p: PointMm) => Number.isFinite(p.xMm) && Number.isFinite(p.yMm);
 const coordinateList = (points: PointMm[]) => points.map(({ xMm, yMm }) => xMm + ',' + yMm).join(' ');
 const noCadInstances: CadPlaced[] = [];
+const arrowDirections: Record<string, readonly [number, number]> = {
+  ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1],
+};
 
 function planLabel(anchor: PointMm, label: string, sceneWidth: number, fontSize: number) {
   const towardLeft = anchor.xMm > sceneWidth / 2;
@@ -96,8 +102,16 @@ type PointDrag = {
 };
 
 type ViewPan = { pointerId: number; clientX: number; clientY: number; left: number; top: number };
+type CadPointerFrame = { inverse: DOMMatrix; unproject: (point: PointMm) => PointMm };
+type CadMoveTarget = { placed: CadPlaced; instance: CadInstance; parentYaw: number };
+type CadDrag = CadMoveTarget & {
+  design: Design; pointerId: number; frame: CadPointerFrame;
+  clientX: number; clientY: number; grab: PointMm; gridMm?: number;
+  movingIds: Set<string>; next?: CadPlacement;
+};
 
-function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, proposedRoute, cadGeometry, cadDraft, savedCadGeometry }: ViewerProps) {
+function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, proposedRoute, cadGeometry, cadDraft,
+  savedCadGeometry, canMoveCad, onMoveCad }: ViewerProps) {
   const plan = mode === 'plan';
   const cadInstances = plan ? cadGeometry?.instances ?? noCadInstances : noCadInstances;
   const hasDrawing = cadInstances.length > 0 || design.equipment.length > 0 || design.routes.length > 0;
@@ -105,7 +119,12 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<PointDrag | null>(null);
   const pan = useRef<ViewPan | null>(null);
+  const cadDrag = useRef<CadDrag | null>(null);
   const [draft, setMoving] = useState<PointDrag | null>(null);
+  const [cadGesture, setCadGesture] = useState<CadDrag | null>(null);
+  const [cadMoveMode, setCadMoveMode] = useState(false);
+  const [snap, setSnap] = useState(false);
+  const [gridText, setGridText] = useState('25');
   const [viewport, setViewport] = useState({ width, height: planHeight });
   const [zoomIndex, setZoomIndex] = useState(0);
   const [panning, setPanning] = useState(false);
@@ -113,6 +132,12 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
   const gridId = useId();
   const sceneWidth = plan ? viewport.width : width;
   const zoom = zoomSteps[zoomIndex];
+  const gridValue = Number(gridText);
+  const validGrid = Number.isFinite(gridValue) && gridValue > 0 && gridValue <= 1e9;
+  const gridMm = snap && validGrid ? gridValue : undefined;
+  const cadMoveReady = plan && cadMoveMode && canMoveCad && (!snap || validGrid);
+  const activeCad = cadMoveReady && cadGesture?.design === design && cadGesture.gridMm === gridMm
+    ? cadGesture : undefined;
   const oldFootprints = useMemo(() => {
     if (!plan || !cadGeometry || !savedCadGeometry) return noCadInstances;
     const current = new Map(cadInstances.map(item => [item.id, item]));
@@ -204,10 +229,14 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
   const labelFontSize = Math.min(20, 11 / labelScale);
   const selectedInstance = selection?.kind === 'cad' ? cadInstances.find(item => item.id === selection.id) : undefined;
   const clashes = new Set(cadGeometry?.clashes.flatMap(({ firstId, secondId }) => [firstId, secondId]) ?? []);
+  const modelInstances = new Map(design.cadModel?.instances.map(item => [item.id, item]));
+  const worldInstances = new Map(cadInstances.map(item => [item.id, item]));
+  const snapPixels = cadMoveMode && gridMm !== undefined ? layout.coordinates.scale * gridMm : undefined;
+  const snapOrigin = layout.coordinates.project(point(0, 0));
 
   function startPan(event: PointerEvent<SVGSVGElement>) {
     const element = stage.current;
-    if (!element || zoom === 1 || event.button !== 0 || drag.current || pan.current ||
+    if (!element || zoom === 1 || event.button !== 0 || drag.current || pan.current || cadDrag.current ||
         !(event.target === event.currentTarget || (event.target as Element).hasAttribute('data-canvas-background'))) return;
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
@@ -226,16 +255,88 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
     if (svg.current?.hasPointerCapture(current.pointerId)) svg.current.releasePointerCapture(current.pointerId);
   }
 
-  function pointerPoint(event: PointerEvent<SVGElement>) {
-    const matrix = svg.current?.getScreenCTM();
-    if (!matrix) return null;
-    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+  function pointerPoint(event: PointerEvent<SVGElement>, frame?: CadPointerFrame) {
+    const inverse = frame?.inverse ?? svg.current?.getScreenCTM()?.inverse();
+    if (!inverse) return null;
+    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(inverse);
     if (!Number.isFinite(local.x) || !Number.isFinite(local.y)) return null;
-    return layout.coordinates.unproject(point(local.x, local.y));
+    return (frame?.unproject ?? layout.coordinates.unproject)(point(local.x, local.y));
+  }
+
+  function cadMoveTarget(placed: CadPlaced): CadMoveTarget | undefined {
+    const instance = modelInstances.get(placed.id);
+    if (!cadMoveReady || !instance || instance.anchorPortId) return;
+    const parent = instance.parentId ? worldInstances.get(instance.parentId) : undefined;
+    if (instance.parentId && !parent) return;
+    return { placed, instance, parentYaw: parent?.worldYawDeg ?? 0 };
+  }
+
+  function startCadDrag(event: PointerEvent<SVGGElement>, target: CadMoveTarget) {
+    if (event.button !== 0 || drag.current || pan.current || cadDrag.current || !svg.current) return;
+    const screen = svg.current.getScreenCTM();
+    if (!screen) return;
+    const frame = { inverse: screen.inverse(), unproject: layout.coordinates.unproject };
+    const grab = pointerPoint(event, frame);
+    if (!grab) return;
+    event.preventDefault();
+    event.currentTarget.focus({ preventScroll: true });
+    onSelect({ kind: 'cad', id: target.instance.id });
+    svg.current.setPointerCapture(event.pointerId);
+    const movingIds = new Set([target.instance.id]);
+    for (const movable of cadInstances) {
+      let ancestor = movable.parentId;
+      while (ancestor) {
+        if (movingIds.has(ancestor)) {
+          movingIds.add(movable.id);
+          break;
+        }
+        ancestor = worldInstances.get(ancestor)?.parentId;
+      }
+    }
+    cadDrag.current = { ...target, design, pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY,
+      frame, grab, gridMm, movingIds };
+  }
+
+  function moveCadDrag(event: PointerEvent<SVGSVGElement>, current: CadDrag) {
+    if (!cadMoveReady || current.design !== design || current.gridMm !== gridMm || current.frame.unproject !== layout.coordinates.unproject) {
+      endCadDrag(false, event.pointerId);
+      return;
+    }
+    if (!current.next && Math.hypot(event.clientX - current.clientX, event.clientY - current.clientY) < 4) return;
+    const cursor = pointerPoint(event, current.frame);
+    if (!cursor) return;
+    const delta = point(cursor.xMm - current.grab.xMm, cursor.yMm - current.grab.yMm);
+    const next = cadPlanPlacement(current.instance.positionMm, current.placed.worldOriginMm, delta, current.parentYaw, current.gridMm);
+    cadDrag.current = { ...current, next };
+    setCadGesture(cadDrag.current);
+  }
+
+  function endCadDrag(commit: boolean, pointerId?: number) {
+    const current = cadDrag.current;
+    if (!current || (pointerId !== undefined && current.pointerId !== pointerId)) return;
+    cadDrag.current = null;
+    setCadGesture(null);
+    if (svg.current?.hasPointerCapture(current.pointerId)) svg.current.releasePointerCapture(current.pointerId);
+    if (commit && cadMoveReady && current.design === design && current.gridMm === gridMm
+      && current.frame.unproject === layout.coordinates.unproject && current.next
+      && (current.next.worldDelta.xMm !== 0 || current.next.worldDelta.yMm !== 0)) {
+      onMoveCad?.(current.instance.id, current.next.positionMm, current.design);
+    }
+  }
+
+  function nudgeCad(event: KeyboardEvent<SVGGElement>, target: CadMoveTarget) {
+    const direction = arrowDirections[event.key];
+    if (!direction || cadDrag.current || drag.current || pan.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const step = (gridMm ?? 1) * (event.shiftKey ? 10 : 1);
+    const delta = point(direction[0] * step, direction[1] * step);
+    const next = cadPlanPlacement(target.instance.positionMm, target.placed.worldOriginMm, delta, target.parentYaw, gridMm);
+    if (next.worldDelta.xMm !== 0 || next.worldDelta.yMm !== 0) onMoveCad?.(target.instance.id, next.positionMm, design);
   }
 
   function startDrag(event: PointerEvent<SVGCircleElement>, routeId: string, index: number, p: PointMm) {
-    if (!plan || event.button !== 0 || drag.current || !svg.current) return;
+    if (!plan || event.button !== 0 || drag.current || cadDrag.current || !svg.current) return;
     const grab = pointerPoint(event);
     if (!grab) return;
     event.preventDefault();
@@ -252,6 +353,11 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
     if (activePan?.pointerId === event.pointerId) {
       stage.current?.scrollTo(activePan.left - (event.clientX - activePan.clientX),
         activePan.top - (event.clientY - activePan.clientY));
+      return;
+    }
+    const currentCad = cadDrag.current;
+    if (currentCad?.pointerId === event.pointerId) {
+      moveCadDrag(event, currentCad);
       return;
     }
     const current = drag.current;
@@ -281,7 +387,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
   }
 
   function moveWithKey(event: KeyboardEvent<SVGCircleElement>, routeId: string, index: number, p: PointMm) {
-    const direction = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, number[]>)[event.key];
+    const direction = arrowDirections[event.key];
     if (!direction || drag.current) return;
     event.preventDefault();
     const step = event.shiftKey ? 10 : 1;
@@ -293,7 +399,9 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
   }
 
   const selectedWire = design.routes.find(({ id }) => id === selectedRoute);
+  const cadWorldDelta = activeCad?.next?.worldDelta;
   const frameCaption = moving ? `P${moving.index} · X ${screenNumber.format(moving.next.xMm)} mm · Y ${screenNumber.format(moving.next.yMm)} mm`
+    : cadWorldDelta && activeCad ? 'Đang di chuyển '+activeCad.instance.id+' · ΔX '+screenNumber.format(cadWorldDelta.xMm)+' mm · ΔY '+screenNumber.format(cadWorldDelta.yMm)+' mm'
     : selectedInstance ? selectedInstance.id + ' · X/Y/Z ' + selectedInstance.worldOriginMm.map(value => screenNumber.format(value)).join(' / ') + ' mm · Z ' + screenNumber.format(selectedInstance.worldYawDeg) + '°'
     : zoom > 1 ? 'Kéo vùng trống hoặc dùng phím mũi tên trên bản vẽ để dịch khung.'
       : plan && selectedWire?.points.length ? 'Phím mũi tên dịch điểm 1 mm. Giữ Shift để dịch 10 mm. Escape hủy kéo.'
@@ -306,6 +414,21 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
       {plan && !!cadInstances.length && cadDraft && <span className="engineering-viewer-drag-hint">Bản xem trước CAD</span>}
       {plan && !!oldFootprints.length && <span>Nét đứt xám · vị trí đã lưu</span>}
       {plan && selectedWire?.points.length ? <span className="engineering-viewer-drag-hint">Kéo điểm neo tròn</span> : null}
+      {plan && !!cadInstances.length && <div className="engineering-viewer-cad-tools" role="group" aria-label="Đặt cấu kiện bằng chuột và bàn phím">
+        <button type="button" disabled={!canMoveCad} aria-pressed={cadMoveMode} onClick={() => {
+          endCadDrag(false);
+          setCadMoveMode(value => !value);
+        }}>Di chuyển cấu kiện</button>
+        {cadMoveMode && <>
+          <label className="engineering-viewer-cad-snap"><input type="checkbox" disabled={!canMoveCad} checked={snap}
+            onChange={event => setSnap(event.target.checked)} />Bắt lưới</label>
+          {snap && <label>Bước lưới (mm)<input type="number" step="any" max={1e9} disabled={!canMoveCad}
+            value={gridText} aria-invalid={!validGrid} onChange={event => setGridText(event.target.value)} /></label>}
+          {snap && !validGrid && <span role="status">Bước lưới phải lớn hơn 0 và tối đa 1.000.000.000 mm.</span>}
+          {selectedInstance?.anchorPortId && <span>XY khóa tại cổng {selectedInstance.anchorPortId}</span>}
+          {!selectedInstance?.anchorPortId && <span>Kéo hoặc dùng phím mũi tên · Shift ×10 · Esc hủy kéo</span>}
+        </>}
+      </div>}
       <div className="engineering-viewer-zoom" role="group" aria-label="Tỷ lệ hiển thị">
         <button type="button" disabled={zoomIndex === 0} aria-label="Thu nhỏ bản vẽ" title="Thu nhỏ bản vẽ"
           onClick={() => setZoomIndex((current) => Math.max(0, current - 1))}>−</button>
@@ -323,23 +446,28 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
       onPointerDown={startPan}
       onPointerMove={moveDrag}
       onPointerUp={(event) => {
+        if (cadDrag.current?.pointerId === event.pointerId) moveCadDrag(event, cadDrag.current);
+        endCadDrag(true, event.pointerId);
         endPan(false, event.pointerId);
         endDrag(true, event.pointerId);
       }}
       onPointerCancel={(event) => {
+        endCadDrag(false, event.pointerId);
         endPan(true, event.pointerId);
         endDrag(false, event.pointerId);
       }}
       onLostPointerCapture={(event) => {
+        endCadDrag(false, event.pointerId);
         endPan(false, event.pointerId);
         endDrag(false, event.pointerId);
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && (drag.current || pan.current)) {
+        if (event.key === 'Escape' && (drag.current || pan.current || cadDrag.current)) {
           event.preventDefault();
           event.stopPropagation();
           endDrag(false);
           endPan(true);
+          endCadDrag(false);
         } else if (event.target === event.currentTarget && zoom > 1) {
           const dx = event.key === 'ArrowLeft' ? -30 : event.key === 'ArrowRight' ? 30 : 0;
           const dy = event.key === 'ArrowUp' ? -30 : event.key === 'ArrowDown' ? 30 : 0;
@@ -349,8 +477,9 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
           }
         }
       }}>
-      <defs><pattern id={gridId} width="20" height="20" patternUnits="userSpaceOnUse">
-        <circle cx="1" cy="1" r="1" className="engineering-viewer-dot" />
+      <defs><pattern id={gridId} width={snapPixels ?? 20} height={snapPixels ?? 20} patternUnits="userSpaceOnUse"
+        x={snapPixels === undefined ? 0 : snapOrigin.xMm - 1} y={snapPixels === undefined ? 0 : snapOrigin.yMm - 1}>
+        {(snapPixels === undefined || snapPixels >= 6) && <circle cx="1" cy="1" r="1" className="engineering-viewer-dot" />}
       </pattern></defs>
       <rect width={sceneWidth} height={sceneHeight} fill={`url(#${gridId})`} data-canvas-background="" />
       {oldFootprints.map(item => <polygon key={item.id} className="engineering-viewer-cad-previous"
@@ -359,9 +488,19 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
         const origin = layout.coordinates.project(planPoint(item.worldOriginMm));
         const selected = item.id === selectedInstance?.id;
         const label = planLabel(origin, item.id, sceneWidth, labelFontSize);
-        return <g key={item.id} className="engineering-viewer-cad" data-clash={clashes.has(item.id)} data-kind={item.kind}
-          {...selectable('Cấu kiện CAD ' + item.id, selected, () => onSelect({ kind: 'cad', id: item.id }))}>
-          <title>{item.id + ' · ' + item.label + (clashes.has(item.id) ? ' · Va chạm' : '')}</title>
+        const target = cadMoveTarget(item);
+        const moving = !!cadWorldDelta && !!activeCad?.movingIds.has(item.id);
+        const selectProps = selectable('Cấu kiện CAD ' + item.id, selected, () => onSelect({ kind: 'cad', id: item.id }));
+        return <g key={item.id} className="engineering-viewer-cad" data-clash={!moving && clashes.has(item.id)} data-kind={item.kind}
+          data-movable={!!target} data-moving={moving}
+          transform={moving ? `translate(${cadWorldDelta.xMm * layout.coordinates.scale} ${-cadWorldDelta.yMm * layout.coordinates.scale})` : undefined}
+          {...selectProps} aria-keyshortcuts={target ? 'ArrowUp ArrowDown ArrowLeft ArrowRight' : undefined}
+          onPointerDown={target ? event => startCadDrag(event, target) : undefined}
+          onKeyDown={event => {
+            selectProps.onKeyDown(event);
+            if (target) nudgeCad(event, target);
+          }}>
+          <title>{item.id + ' · ' + item.label + (!moving && clashes.has(item.id) ? ' · Va chạm' : '')}</title>
           {item.outlineMm.length
             ? <polygon points={coordinateList(item.outlineMm.map(vertex => layout.coordinates.project(planPoint(vertex))))} />
             : <><circle cx={origin.xMm} cy={origin.yMm} r="7" />

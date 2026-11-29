@@ -190,6 +190,38 @@
 .engineering-viewer-cad[data-clash="true"] polygon { stroke: var(--danger); stroke-dasharray: 5 3; }
 .engineering-viewer-cad[aria-pressed="true"] :is(polygon, circle, path) { fill: var(--accent-bg); stroke: var(--accent); stroke-width: 2.5; }
 .engineering-viewer-cad[aria-pressed="true"][data-clash="true"] polygon { stroke: var(--danger); }
+.engineering-viewer-cad[data-movable="true"] { cursor: grab; touch-action: none; }
+.engineering-viewer-cad[data-moving="true"] { cursor: grabbing; }
+.engineering-viewer-cad[data-moving="true"] :is(polygon, circle) { stroke-dasharray: 4 3; }
+
+.engineering-viewer-cad-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.engineering-viewer-cad-tools button {
+  padding: 3px 7px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.engineering-viewer-cad-tools button[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border-color: var(--accent);
+}
+
+.dw-workspace .engineering-viewer-cad-tools label {
+  flex-direction: row;
+  align-items: center;
+}
+
+.engineering-viewer-cad-tools input[type="number"] { width: 7em; }
 
 .engineering-viewer-thermal {
   border: 1px solid var(--hairline);

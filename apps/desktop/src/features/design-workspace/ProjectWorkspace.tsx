@@ -11,7 +11,7 @@ import { EquipmentEditor, PointsEditor, RouteEditor } from './ModelEditor';
 import { SurveyImport } from './SurveyImport';
 import { Results, Review, display, verdict } from './Results';
 import { problem, workspaceCall } from './transport';
-import type { CadGeometry, CadModel, Design, ExportFormat, PointMm, Project, Snapshot, SurveyInput, WaypointProposal } from './contracts';
+import type { CadGeometry, CadModel, CadVector, Design, ExportFormat, PointMm, Project, Snapshot, SurveyInput, WaypointProposal } from './contracts';
 import './workspace.css';
 
 const tabs=[['survey','Khảo sát',FolderInput],['cad','Bố trí CAD',Box],['equipment','Thiết bị',Layers3],['cables','Bảng cáp',Cable],['conditions','Điều kiện',SlidersHorizontal],['checks','Kiểm tra',CircuitBoard],['review','Phê duyệt',ClipboardCheck]] as const;
@@ -119,6 +119,13 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
     });
     return staged;
   }
+  function moveCad(id:string,positionMm:CadVector,expectedDesign:Design){
+    if(design!==expectedDesign||!editAllowed||busy||pending.current||!design.cadModel)return;
+    const model=design.cadModel;
+    const instance=model.instances.find(item=>item.id===id);
+    if(!instance||instance.anchorPortId||instance.positionMm.every((value,index)=>value===positionMm[index]))return;
+    void stageCad({...model,instances:model.instances.map(item=>item.id===id?{...item,positionMm}:item)},id);
+  }
   async function commitSurvey(input:SurveyInput){
     if(!surveyWriteAllowed||dirty||busy||pending.current||!snapshot||snapshot.revision!==input.expectedRevision)return false;
     let applied=false;
@@ -205,6 +212,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
       <span className="mono">{design.caseId}</span></header>
       <EngineeringViewer design={design} analysis={analysis??null} selection={displayedSelection} mode={mode} onSelect={choose} onMoveRoutePoint={move}
         cadGeometry={cadGeometry} cadDraft={dirty&&cadGeometry!==snapshot.cadGeometry} savedCadGeometry={dirty?snapshot.cadGeometry:undefined}
+        canMoveCad={editAllowed&&!busy} onMoveCad={moveCad}
         proposedRoute={activeProposal?.preview.design.routes.find(r=>r.id===activeProposal.routeId)}/>
       </section>
       <div className="dw-detail"><nav className="dw-tabs" aria-label="Bảng kỹ thuật">{tabs.map(([id,title,Icon])=><button key={id} aria-pressed={tab===id} onClick={()=>{
