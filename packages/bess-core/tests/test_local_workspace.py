@@ -66,4 +66,8 @@ class LocalWorkspaceTest(unittest.TestCase):
             saved = rpc(a, "confirm_design_assistant_waypoint", **request, token=proposal["token"])
             self.assertEqual(saved["assistantChange"]["actorId"], "local:engineer")
             self.assertEqual(rpc(a, "get_design_workspace"), saved)
+            logged = rpc(a, "record_design_assistant_waypoint_input", expectedRevision=saved["revision"],
+                         routeId=route["id"], waypointIndex=2, missingDimensions=["xMm"])
+            self.assertEqual(logged["assistantInputRequests"][0]["missingDimensions"], ["xMm"])
+            self.assertEqual(rpc(a, "get_design_workspace"), logged)
             self.assertEqual(rpc(b, "get_design_workspace"), sb)

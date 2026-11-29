@@ -52,15 +52,28 @@ class Export(AtRevision):
     format: Literal["json", "html", "dxf"]
 
 
-class WaypointProposal(AtRevision):
+class WaypointTarget(AtRevision):
     route_id: Key
     waypoint_index: Annotated[int, Field(ge=0)]
+
+
+class WaypointProposal(WaypointTarget):
     x_mm: Dimension
     y_mm: Dimension
 
 
 class ConfirmWaypointProposal(WaypointProposal):
     token: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
+class RecordWaypointInput(WaypointTarget):
+    missing_dimensions: list[Literal["xMm", "yMm"]] = Field(min_length=1, max_length=2)
+
+    @model_validator(mode="after")
+    def distinct_dimensions(self):
+        if len(set(self.missing_dimensions)) != len(self.missing_dimensions):
+            raise ValueError("Các trục cần bổ sung phải khác nhau.")
+        return self
 
 
 ASSISTANT_PREVIEW = "preview_design_assistant_waypoint"
@@ -70,7 +83,8 @@ _ASSISTANT_KEY = token_bytes(32)
 PARAMS = {"get_design_workspace": Read, "preview_design_workspace": Save, "save_design_workspace": Save,
           "import_design_fixture": Import, "check_design_workspace": AtRevision, "decide_design_workspace": Decide,
           "export_design_workspace": Export, ASSISTANT_PREVIEW: WaypointProposal,
-          "confirm_design_assistant_waypoint": ConfirmWaypointProposal}
+          "confirm_design_assistant_waypoint": ConfirmWaypointProposal,
+          "record_design_assistant_waypoint_input": RecordWaypointInput}
 READ = {"get_design_workspace", "preview_design_workspace", "export_design_workspace"}
 
 
@@ -163,22 +177,26 @@ def revised(old, design):
     return result
 
 
-def waypoint_change(saved, params, actor_id):
-    design = saved["design"]
-    routes = design["routes"]
-    route = next((route for route in routes if route["id"] == params.route_id), None)
+def waypoint_route(design, params):
+    route = next((route for route in design["routes"] if route["id"] == params.route_id), None)
     if route is None:
         raise DesignError("unknown_route", "Không tìm thấy tuyến cáp trong dự án hiện hành.")
-    index = params.waypoint_index
-    if not 0 < index < len(route["points"]) - 1:
+    if not 0 < params.waypoint_index < len(route["points"]) - 1:
         raise DesignError("invalid_waypoint", "Hãy chọn một điểm uốn bên trong tuyến cáp.")
+    return route
+
+
+def waypoint_change(saved, params, actor_id):
+    design = saved["design"]
+    route = waypoint_route(design, params)
+    index = params.waypoint_index
     before = route["points"][index]
     after = {"xMm": params.x_mm, "yMm": params.y_mm}
     if before == after:
         raise DesignError("unchanged_waypoint", "Điểm uốn đã ở tọa độ này.")
     points = list(route["points"])
     points[index] = after
-    new_routes = [r if r is not route else {**r, "points": points} for r in routes]
+    new_routes = [r if r is not route else {**r, "points": points} for r in design["routes"]]
     change = {"source": "assistant_waypoint", "actorId": actor_id, "baseRevision": saved["revision"],
               "routeId": params.route_id, "waypointIndex": index, "before": before, "after": after}
     return change, {**design, "routes": new_routes}
@@ -307,9 +325,17 @@ class DesignWorkspace:
                 updated = revised(saved, params.design)
                 if method == "preview_design_workspace":
                     return snapshot(self.project_id, updated, updated is saved) | {"preview": True}
+            elif isinstance(params, RecordWaypointInput):
+                waypoint_route(saved["design"], params)
+                request = {"source": "assistant_waypoint", "actorId": str(actor_id), "at": now(),
+                           "baseRevision": revision, "revision": revision + 1, "designRevision": saved["designRevision"],
+                           "cadRevision": saved["cadRevision"], "routeId": params.route_id,
+                           "waypointIndex": params.waypoint_index, "missingDimensions": sorted(params.missing_dimensions)}
+                updated = {**saved, "assistantInputRequests": [*saved.get("assistantInputRequests", []), request]}
             elif isinstance(params, WaypointProposal):
                 change, design = waypoint_change(saved, params, str(actor_id))
-                token = hmac.digest(_ASSISTANT_KEY, encoded([self.project_id, change, digest(saved)]).encode("utf-8"), "sha256").hex()
+                payload = encoded([self.project_id, change, digest(saved)]).encode("utf-8")
+                token = hmac.digest(_ASSISTANT_KEY, payload, "sha256").hex()
                 if isinstance(params, ConfirmWaypointProposal) and not hmac.compare_digest(params.token, token):
                     raise DesignError("proposal_conflict", "Đề xuất không còn khớp. Hãy xem trước lại để xác nhận.")
                 validated = Save.model_validate({"expectedRevision": revision, "design": design})

@@ -45,6 +45,13 @@ def report(snapshot, data):
             [(change["routeId"], change["waypointIndex"] + 1, before["xMm"], before["yMm"], after["xMm"],
               after["yMm"], change["actorId"], change["at"], f'R{change["baseRevision"]} → R{change["revision"]}',
               f'{change["designRevision"]} / {change["cadRevision"]}')])
+    if requests := snapshot.get("assistantInputRequests"):
+        axes = {"xMm": "X (mm)", "yMm": "Y (mm)"}
+        assistant += "<h3>Yêu cầu bổ sung tọa độ</h3>" + table(
+            ("Tuyến", "Điểm uốn", "Tọa độ cần bổ sung", "Người ghi", "Thời điểm", "Hồ sơ nền → ghi", "Thiết kế / CAD"),
+            [(r["routeId"], r["waypointIndex"] + 1, ", ".join(axes[d] for d in r["missingDimensions"]), r["actorId"],
+              r["at"], f'R{r["baseRevision"]} → R{r["revision"]}', f'{r["designRevision"]} / {r["cadRevision"]}')
+             for r in requests])
     erc = table(("Tuyến", "Đầu", "Cổng yêu cầu", "Cổng đang nối", "Kết quả ERC"),
                 [(r["routeId"], "Đi" if r["end"] == "from" else "Đến", r["portId"], r["actualPortId"],
                   VERDICTS[r["status"]]) for r in analysis["erc"]])

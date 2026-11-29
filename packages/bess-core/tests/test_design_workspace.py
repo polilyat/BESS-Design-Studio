@@ -176,6 +176,44 @@ def test_assistant_waypoint_confirmation_is_bound_to_project_actor_revision_and_
     assert reopened("get_design_workspace", {"revision": 3})["assistantChange"] == change
 
 
+def test_missing_waypoint_coordinates_recorded_without_changing_approved_design(tmp_path):
+    database = tmp_path / "airport.db"
+    call = DesignWorkspace(database, "airport").dispatch
+    initial = call("import_design_fixture", {"expectedRevision": 0, "fixture": "an-phu-ready"})
+    route = initial["design"]["routes"][0]
+    route["toPortId"] = route["expectedToPortId"]
+    call("save_design_workspace", {"expectedRevision": 1, "design": initial["design"]})
+    call("check_design_workspace", {"expectedRevision": 2})
+    approved = call("decide_design_workspace", {"expectedRevision": 3, "action": "approve", "note": "Approved basis"},
+                    "chief", "reviewer")
+    assert approved["state"] == "approved"
+    method = "record_design_assistant_waypoint_input"
+    body = {"expectedRevision": 4, "routeId": route["id"], "waypointIndex": 2, "missingDimensions": ["yMm"]}
+    with pytest.raises(DesignError, match="quyền chỉnh sửa"):
+        call(method, body, "reader", "viewer")
+    with pytest.raises(DesignError) as stale:
+        call(method, body | {"expectedRevision": 3}, "engineer")
+    assert stale.value.code == "revision_conflict"
+    with pytest.raises(ValidationError):
+        call(method, body | {"missingDimensions": ["yMm", "yMm"]}, "engineer")
+    assert call("get_design_workspace", {}) == approved
+    recorded = call(method, body, "engineer")
+    assert recorded["revision"] == 5
+    for key in ("state", "design", "designRevision", "cadRevision", "check", "decisions", "analysis"):
+        assert recorded[key] == approved[key]
+    row, = recorded["assistantInputRequests"]
+    assert (row["actorId"], row["baseRevision"], row["revision"]) == ("engineer", 4, 5)
+    assert row["at"] and row["routeId"] == route["id"] and row["waypointIndex"] == 2
+    assert row["missingDimensions"] == ["yMm"] and row["source"] == "assistant_waypoint"
+    reopened = DesignWorkspace(database, "airport").dispatch
+    assert reopened("get_design_workspace", {})["assistantInputRequests"] == [row]
+    assert "assistantInputRequests" not in reopened("get_design_workspace", {"revision": 4})
+    exported = reopened("export_design_workspace", {"expectedRevision": 5, "format": "json"})
+    assert json.loads(exported["content"])["assistantInputRequests"] == [row]
+    html = reopened("export_design_workspace", {"expectedRevision": 5, "format": "html"})["content"]
+    assert "Yêu cầu bổ sung tọa độ" in html and "Y (mm)" in html and "R4 → R5" in html
+
+
 def test_temperature_basis_and_evidence_kind(tmp_path):
     call = DesignWorkspace(tmp_path / "new.db").dispatch
     fixture = call("import_design_fixture", {"fixture": "an-phu-ready", "expectedRevision": 0})

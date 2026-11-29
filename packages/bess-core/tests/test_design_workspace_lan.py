@@ -90,3 +90,9 @@ def test_authenticated_workspace_review_and_separate_signatures(monkeypatch):
     assert saved["decisions"] == []
     assert saved["assistantChange"]["actorId"] == editor_id
     assert rpc("get_design_workspace", {}, viewer) == saved
+    request = {"expectedRevision": saved["revision"], "routeId": route["id"], "waypointIndex": 2,
+               "missingDimensions": ["xMm", "yMm"]}
+    rpc("record_design_assistant_waypoint_input", request, viewer, 403)
+    logged = rpc("record_design_assistant_waypoint_input", request, editor)
+    assert logged["assistantInputRequests"][0]["actorId"] == editor_id
+    assert logged["cadRevision"] == saved["cadRevision"] and logged["designRevision"] == saved["designRevision"]
