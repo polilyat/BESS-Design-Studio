@@ -23,6 +23,7 @@ from ..design_result_study import STUDIES, demonstration
 from ..models import DesignError, Model
 from .c1_review import AtRevision, encoded, now, require_revision
 from .database import begin, connect, initialize
+from .design_evidence import DesignEvidence, METHODS as EVIDENCE_METHODS, READS as EVIDENCE_READS, SCHEMA as EVIDENCE_SCHEMA
 from .survey_draft import METHODS as DRAFT_METHODS, SCHEMA as DRAFT_SCHEMA, SurveyDraft
 
 
@@ -31,7 +32,7 @@ CREATE TABLE IF NOT EXISTS design_workspace_revision (
     revision INTEGER PRIMARY KEY,
     workspace_json TEXT NOT NULL
 );
-""" + DRAFT_SCHEMA
+""" + DRAFT_SCHEMA + EVIDENCE_SCHEMA
 
 
 class Read(Model):
@@ -111,13 +112,13 @@ ASSISTANT_PREVIEW = "preview_design_assistant_waypoint"
 # Pending proposals expire when the serving process restarts.
 _ASSISTANT_KEY = token_bytes(32)
 
-PARAMS = {"get_design_workspace": Read, "preview_design_workspace": Save, "save_design_workspace": Save,
+PARAMS = {**EVIDENCE_METHODS, "get_design_workspace": Read, "preview_design_workspace": Save, "save_design_workspace": Save,
           "preview_design_survey": SurveyImport, "commit_design_survey": CommitSurvey, **DRAFT_METHODS,
           "import_design_fixture": Import, "check_design_workspace": AtRevision, "decide_design_workspace": Decide,
           "export_design_workspace": Export, ASSISTANT_PREVIEW: WaypointProposal,
           "confirm_design_assistant_waypoint": ConfirmWaypointProposal,
           "record_design_assistant_waypoint_input": RecordWaypointInput, "measure_design_cad_clearance": Clearance}
-READ = {"get_design_workspace", "preview_design_workspace", "preview_design_survey", "export_design_workspace",
+READ = {*EVIDENCE_READS, "get_design_workspace", "preview_design_workspace", "preview_design_survey", "export_design_workspace",
         "measure_design_cad_clearance", "get_design_survey_draft"}
 
 
@@ -589,6 +590,8 @@ class DesignWorkspace:
             restore_assistant_history(conn, saved)
             restore_basis(conn, saved)
             revision = saved["revision"]
+            if method in EVIDENCE_METHODS:
+                return DesignEvidence(conn, self.project_id, saved, str(actor_id), role).dispatch(params)
             if method in DRAFT_METHODS:
                 return SurveyDraft(conn, self.project_id, str(actor_id), revision).dispatch(params)
             if isinstance(params, Read):

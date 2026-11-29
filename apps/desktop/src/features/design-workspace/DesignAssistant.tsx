@@ -3,6 +3,7 @@ import type { ViewerSelection } from './EngineeringViewer';
 import type { CadPlaced, MissingDimensions, Snapshot, WaypointProposal, WorkspaceCall } from './contracts';
 import { display, ThermalConclusion, verdict } from './Results';
 import { waypointCoordinates } from './waypointCoordinates';
+import { SourcesViewer } from './evidence/SourcesViewer';
 
 type Props = {
   snapshot: Snapshot;
@@ -24,7 +25,7 @@ const pointLabel = (p:{xMm:number;yMm:number}) => '('+display(p.xMm)+', '+displa
 const changedValues = [['lengthM','Chiều dài','m'],['voltageDropV','Sụt áp','V'],['lossW','Tổn hao','W']] as const;
 
 export function DesignAssistant({snapshot,selection,cadObject,proposal,disabled,canEdit,dirty,call,onPreview,onSave,onFocus,onRun,onCheck}:Props) {
-  const [intent,setIntent]=useState<'move'|'erc'|'thermal'|'help'|null>(null);
+  const [intent,setIntent]=useState<'move'|'erc'|'thermal'|'sources'|'help'|null>(null);
   const [request,setRequest]=useState('');
   const [x,setX]=useState(''), [y,setY]=useState('');
   const {design,analysis}=snapshot;
@@ -47,6 +48,7 @@ export function DesignAssistant({snapshot,selection,cadObject,proposal,disabled,
   function ask(text:string) {
     reset();setRequest('');
     const q=normalize(text);
+    if (/\b(nguon|tai lieu|trich dan|citation)\b/.test(q)) {setIntent('sources');return;}
     if (cadObject && /\b(cad|cum|chi tiet|cau kien|rack|vi tri|toa do)\b/.test(q)) {
       setIntent('help');
       const frame=cadObject.parentId ? 'Cụm cha '+cadObject.parentId
@@ -127,8 +129,10 @@ export function DesignAssistant({snapshot,selection,cadObject,proposal,disabled,
         <button onClick={()=>ask('Dời điểm neo')} aria-pressed={intent==='move'}>Dời điểm neo</button>
         <button onClick={()=>ask('ERC')} aria-pressed={intent==='erc'}>Tra ERC</button>
         <button onClick={()=>ask('nhiệt')} aria-pressed={intent==='thermal'}>Tra nhiệt</button>
+        <button onClick={()=>ask('Nguồn')} aria-pressed={intent==='sources'}>Mở nguồn</button>
       </div>
       {message&&<p role="status">{message}</p>}
+      {intent==='sources'&&<SourcesViewer snapshot={snapshot} call={call} assetIds={selection?[selection.id]:[]} canEdit={false}/>}
       {intent==='move'&&<div className="dw-assistant-panel">
         <h3>Đề xuất dời điểm neo</h3>
         {!design.routes.length?<p>Thêm tuyến trong Bảng cáp để chọn điểm neo.</p>:<>

@@ -141,6 +141,11 @@ export type CadClearance = {
   horizontalMm: number; verticalMm: number; distanceMm: number; clash: boolean; unit: 'mm'; method: string;
 };
 export type WorkspaceCalls = {
+  get_design_twin: {params:{replayId?:string};result:import("./evidence/contracts").TwinResponse};
+  import_design_twin: {params:import("./evidence/contracts").ReplayInput & {expectedRevision:number};result:import("./evidence/contracts").TwinResponse};
+  find_design_sources: {params:{assetIds:string[];includeHistorical?:boolean};result:import("./evidence/contracts").SourceList};
+  open_design_source: {params:{versionId:string;export?:boolean};result:import("./evidence/contracts").OpenedSource};
+  save_design_source: {params:import("./evidence/contracts").SourceInput & {expectedRevision:number};result:import("./evidence/contracts").OpenedSource};
   get_design_survey_draft: {params:Record<string,never>;result:SavedSurveyDraft};
   save_design_survey_draft: {params:SurveyDraftContent & {expectedRevision:number;expectedDraftVersion:number};result:SurveyDraftState};
   discard_design_survey_draft: {params:{expectedDraftVersion:number};result:SurveyDraftState};

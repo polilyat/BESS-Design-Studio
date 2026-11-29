@@ -2,6 +2,10 @@ import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } fro
 import { MessageSquare, Send } from 'lucide-react';
 import type { CaseId, StudySelection, WorkspaceStudy } from './studyTypes';
 import { frameThermal, thermalSample } from './thermalStudyMath';
+import type { Snapshot, WorkspaceCall } from '../contracts';
+import { SourcesViewer } from '../evidence/SourcesViewer';
+import { TwinViewer } from '../evidence/TwinViewer';
+import '../evidence/evidence.css';
 
 const signals = {currentA:'I',sourceV:'U nguồn',dropV:'ΔV',lossW:'P_loss'};
 const units = {currentA:'A',sourceV:'V',dropV:'V',lossW:'W'};
@@ -10,19 +14,30 @@ const caption = (s:StudySelection) => s?.signal ? signals[s.signal] + ' · '+s.i
 type Turn = {question:string;answer:string};
 type Preview = {value:number; metric:''|'maxC'|'deltaK';scope:''|CaseId;unit:''|'°C'|'K'; ready:boolean};
 
-export function StudyChat({study,frameIndex,caseId,selection,mode,stale,chat}:{
-  study:WorkspaceStudy;frameIndex:number;caseId:CaseId;selection:StudySelection;mode:'thermal'|'electrical';stale:boolean;chat:ReactNode
+export function StudyChat({study,frameIndex,caseId,selection,mode,stale,chat,snapshot,call,onOpenCable,onOpenCad}:{
+  study:WorkspaceStudy;frameIndex:number;caseId:CaseId;selection:StudySelection;mode:'thermal'|'electrical';stale:boolean;chat:ReactNode;
+  snapshot:Snapshot;call:WorkspaceCall;onOpenCable:(id:string)=>void;onOpenCad:()=>void;
 }){
-  const [active,setActive]=useState<'results'|'notes'>('results');
+  const [active,setActive]=useState<'results'|'notes'|'sources'|'replay'>('results');
   const [text,setText]=useState(''),[turns,setTurns]=useState<Turn[]>([]),[preview,setPreview]=useState<Preview|null>(null);
   const conversation=useRef<HTMLDivElement>(null);
   const data=study.data, seconds=data.frameSeconds[frameIndex];
+  const evidenceIds=selection?.ids.length?selection.ids:mode==='thermal'?[]:[data.electrical.routeId];
+  const correlationTime=new Date(Date.parse(data.timeOrigin)+seconds*1000).toISOString();
   useLayoutEffect(()=>{
     const log=conversation.current;
     if(log)log.scrollTop=log.scrollHeight;
   },[active,turns.length,preview?.ready]);
   function answer(question:string){
     const query=fold(question);
+    if (/\b(nguon|tai lieu|trich dan|citation)\b/.test(query)) {
+      setActive('sources');
+      return 'Đã mở nguồn dự án'+(evidenceIds.length?' cho '+evidenceIds.join(' / '):'')+'. Chọn ấn bản để đọc đúng vị trí.';
+    }
+    if (/\b(replay|twin|cam bien)\b/.test(query)) {
+      setActive('replay');
+      return 'Đã mở replay tại '+seconds+' s để đối chiếu cảm biến và mô phỏng.';
+    }
     if (/nguong|gioi han/.test(query)&&/nang|doi|tang|ha|giam|dat|sua/.test(query)){
       const values=query.match(/[-+]?\d+(?:[.,]\d+)?/g)??[];
       const destination=query.match(/(?:\blen|\bxuong|\bsang|\bthanh|\bve|\bden|\bbang)\s+([-+]?\d+(?:[.,]\d+)?)/);
@@ -76,7 +91,12 @@ export function StudyChat({study,frameIndex,caseId,selection,mode,stale,chat}:{
     <header><MessageSquare size={17}/><h2>Chat</h2><div className="rs-chat-tabs"><button aria-pressed={active==='results'} onClick={()=>setActive('results')}>Kết quả</button><button aria-pressed={active==='notes'} onClick={()=>setActive('notes')}>Dự án</button></div></header>
     <div className="rs-chat-context" aria-live="polite"><strong>{caption(selection)|| (mode==='thermal'?data.rackId:data.electrical.routeId)}</strong><span>Ca {selection?.caseId??caseId} · {seconds} s</span></div>
     <small className="rs-provenance">{study.sourceLabel}</small>
-    {active==='notes'?chat:<><div className="rs-conversation" role="log" ref={conversation}>{turns.map((t,i)=><article key={i}><p className="rs-question">{t.question}</p><p>{t.answer}</p></article>)}
+    <div className="ev-chat-tools" role="group" aria-label="Ngữ cảnh nghiên cứu"><button className="button" aria-pressed={active==='sources'} onClick={()=>setActive('sources')}>Mở nguồn</button>
+      <button className="button" aria-pressed={active==='replay'} onClick={()=>setActive('replay')}>Replay</button>
+      <button className="button" onClick={()=>mode==='electrical'&&snapshot.design.routes.some(item=>item.id===data.electrical.routeId)?onOpenCable(data.electrical.routeId):onOpenCad()}>Mở để sửa CAD</button></div>
+    {active==='sources'?<div className="ev-chat-panel"><SourcesViewer snapshot={snapshot} call={call} assetIds={evidenceIds} canEdit={false}/></div>:
+     active==='replay'?<div className="ev-chat-panel"><TwinViewer snapshot={snapshot} call={call} selection={{kind:selection?.kind??'study',id:evidenceIds[0]??'',time:correlationTime}} canEdit={false}/></div>:
+     active==='notes'?chat:<><div className="rs-conversation" role="log" ref={conversation}>{turns.map((t,i)=><article key={i}><p className="rs-question">{t.question}</p><p>{t.answer}</p></article>)}
       {!turns.length&&<button className="rs-prompt" onClick={()=>send(mode==='thermal'?'Vì sao A bị chặn ở phút đầu?':'Đọc tín hiệu đang chọn')}>{mode==='thermal'?'Vì sao A bị chặn ở phút đầu?':'Đọc tín hiệu đang chọn'}</button>}
       {preview&&<form className="rs-preview" onSubmit={e=>{e.preventDefault();setPreview({...preview,ready:true});}}>
         <strong>Đề xuất ngưỡng so thử</strong>

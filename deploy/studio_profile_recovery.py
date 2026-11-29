@@ -31,6 +31,8 @@ SURVEY_DRAFT_SCHEMA = (
 )
 PROJECT_TABLES = {
     "design_workspace_revision": ("revision", "workspace_json"),
+    "design_twin_replay": ("id", "payload", "supersedes"),
+    "design_source_version": ("id", "document_id", "payload", "replaced_by"),
     SURVEY_DRAFT_TABLE: tuple(column[0] for column in SURVEY_DRAFT_SCHEMA),
 }
 # Legacy desktop stores can initialize these engineering schemas independently.

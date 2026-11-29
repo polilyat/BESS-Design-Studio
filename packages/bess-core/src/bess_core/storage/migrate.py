@@ -35,6 +35,8 @@ TABLES = {
     "simulation_history": ("id", "solver", "started_at", "run_json"),
     "c1_review_revision": ("revision", "design_json", "check_json", "decision_json"),
     "design_workspace_revision": ("revision", "workspace_json"),
+    "design_twin_replay": ("id", "payload", "supersedes"),
+    "design_source_version": ("id", "document_id", "payload", "replaced_by"),
 }
 SINGLETON_SEEDS = {"cad_workspace": [(1, 0)], "site_rule_settings": [(1, None, None, 0)]}
 
@@ -51,8 +53,8 @@ def _manifest(conn: sqlite3.Connection, source_tables: set[str]) -> tuple[str, d
     for table, columns in TABLES.items():
         if table not in source_tables:
             continue
-        # Opening a pre-C1 study can create this optional table without any review.
-        if table in {"c1_review_revision", "design_workspace_revision"} and not conn.execute(
+        # Optional empty tables leave the imported engineering snapshot unchanged.
+        if table in {"c1_review_revision", "design_workspace_revision", "design_twin_replay", "design_source_version"} and not conn.execute(
                 f"SELECT 1 FROM {table} LIMIT 1").fetchone():
             continue
         digest.update(f"{table}\n".encode())

@@ -126,6 +126,6 @@ export function StudyWorkbench({project,initial,mode,onMode,onBack,onOpenCable,c
         onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)}
         onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))setChatWidth(Math.min(430,Math.max(220,e.currentTarget.parentElement!.getBoundingClientRect().right-e.clientX)));}}
         onKeyDown={e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();setChatWidth(w=>Math.max(220,Math.min(430,w+(e.key==='ArrowRight'?-12:12))));}}}/>
-      <StudyChat key={study.runId} study={study} frameIndex={view.frame} caseId={view.caseId} selection={view.selection} mode={mode} stale={stale} chat={chat}/></div></>}
+      <StudyChat key={study.runId} snapshot={saved} call={call} onOpenCable={onOpenCable} onOpenCad={onBack} study={study} frameIndex={view.frame} caseId={view.caseId} selection={view.selection} mode={mode} stale={stale} chat={chat}/></div></>}
   </main>;
 }
