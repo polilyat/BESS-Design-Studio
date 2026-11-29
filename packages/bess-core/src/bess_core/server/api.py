@@ -15,6 +15,7 @@ from ..agent_prompts import CAD_LAYOUT_OUTPUT_LIMIT
 from ..models import DesignError, Request
 from ..simulations import SolverResult
 from ..storage.c1_review import C1Review, PARAMS as C1_METHODS
+from ..storage.design_workspace import PARAMS as WORKSPACE_METHODS, READ as WORKSPACE_READ
 from ..storage.postgres import ProjectDatabase
 from . import auth, chat, host_worker, jobs, module_workflow, powerstack_workflow
 from . import concept_analysis, concept_assembly
@@ -36,6 +37,9 @@ EDIT_METHODS = {"apply_design_change", "start_research", "send_research_message"
                 "import_step", "remove_step", "load_step_fixture", "save_c1_review", "check_c1_review"}
 REVIEW_METHODS = {"review_research", "apply_research", "set_site_rule_dossier", "set_site_rule_enabled",
                   "record_site_rule_packet", "decide_c1_review"}
+READ_METHODS.update(WORKSPACE_READ)
+EDIT_METHODS.update(WORKSPACE_METHODS.keys() - WORKSPACE_READ - {"decide_design_workspace"})
+REVIEW_METHODS.add("decide_design_workspace")
 
 
 class Invite(BaseModel):
@@ -108,7 +112,7 @@ def member(conn, project_id, authorization, roles=None):
                        (project_id, user["id"])).fetchone()
     if not row or (roles and row["role"] not in roles):
         raise DesignError("forbidden", "Bạn không có quyền cho thao tác này trong dự án.")
-    return user
+    return {**user, "projectRole": row["role"]}
 
 
 def administrator(conn, authorization):
@@ -497,6 +501,9 @@ def engineering(project_id: UUID, method: str, body: dict, authorization: Author
             return invoke_validated(C1Review.preview, ProjectDatabase(dsn(), project_id), body)
         if method in C1_METHODS:
             return invoke_validated(project(project_id).c1_review.dispatch, method, body, str(user["id"]))
+        if method in WORKSPACE_METHODS:
+            return invoke_validated(project(project_id).design_workspace.dispatch, method, body,
+                                    str(user["id"]), user["projectRole"])
         if method == "export_module_step" or (method == "get_cad" and "workflowId" in body):
             try:
                 workflow_id = UUID(body["workflowId"])

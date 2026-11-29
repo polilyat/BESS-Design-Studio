@@ -1,0 +1,236 @@
+"""Project-owned route, ERC and cell-temperature study. Canonical units are mm, m, A, °C and mΩ."""
+from math import dist
+from typing import Annotated, Literal
+
+from pydantic import Field, FiniteFloat, StringConstraints, model_validator
+
+from .models import Model
+
+Key = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+Ref = Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
+Description = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1200)]
+Dimension = Annotated[FiniteFloat, Field(ge=-1e9, le=1e9)]
+Nonnegative = Annotated[FiniteFloat, Field(ge=0, le=1e9)]
+Temperature = Annotated[FiniteFloat, Field(ge=-273.15, le=2000)]
+
+
+class Point(Model):
+    x_mm: Dimension
+    y_mm: Dimension
+
+
+class Port(Point):
+    id: Key
+
+
+class Equipment(Model):
+    id: Key
+    ports: list[Port] = Field(default_factory=list, max_length=128)
+
+
+class Route(Model):
+    id: Key
+    expected_from_port_id: Key
+    expected_to_port_id: Key
+    from_port_id: Ref = ""
+    to_port_id: Ref = ""
+    points: list[Point] = Field(min_length=2, max_length=1024)
+    base_length_m: Nonnegative
+    return_length_m: Nonnegative = 0
+    reference_geometry_mm: Nonnegative
+    tail_mm: Nonnegative = 0
+    current_a: Nonnegative
+    temperature_c: Temperature
+    conductor_milliohm_per_m: Nonnegative
+    fixed_milliohm: Nonnegative
+    source: Description
+    boundary: Description = "Mạch đi và về, kể cả điện trở tiếp xúc đã khai báo"
+
+
+class Cell(Model):
+    id: Key
+    group_id: Key = "default"
+
+
+class Frame(Model):
+    time: Key
+    temperatures: dict[Key, Temperature] = Field(min_length=1, max_length=4096)
+
+
+class Profile(Model):
+    id: Key
+    max_c: Temperature
+    max_delta_k: Nonnegative
+    source: Description
+    version: Key = "1"
+
+
+class Evidence(Model):
+    id: Key
+    label: Key
+    available: bool
+    source: Description
+
+
+class ReferenceCircuit(Model):
+    id: Key
+    route_id: Key
+    length_m: Nonnegative
+    return_length_m: Nonnegative
+    current_a: Nonnegative
+    temperature_c: Temperature
+    conductor_milliohm_per_m: Nonnegative
+    fixed_milliohm: Nonnegative
+    source: Description
+
+
+def unique(values, kind):
+    items = list(values)
+    if len(set(items)) != len(items):
+        raise ValueError(f"{kind}: duplicate ID or timestamp")
+    return set(items)
+
+
+def route_values(r, ports):
+    xy = [(p.x_mm, p.y_mm) for p in r.points]
+    geometry = sum(dist(a, b) for a, b in zip(xy, xy[1:]))
+    leads = sum(dist(point, (ports[port].x_mm, ports[port].y_mm))
+                for point, port in ((xy[0], r.from_port_id), (xy[-1], r.to_port_id)) if port)
+    length = r.base_length_m + (geometry + leads - r.reference_geometry_mm - r.tail_mm) / 1000
+    resistance = (length + r.return_length_m) * r.conductor_milliohm_per_m + r.fixed_milliohm
+    return {"routeId": r.id, "lengthM": round(length, 8), "returnLengthM": r.return_length_m,
+            "geometryMm": round(geometry, 6), "resistanceMilliohm": round(resistance, 9),
+            "voltageDropV": round(r.current_a * resistance / 1000, 9),
+            "lossW": round(r.current_a ** 2 * resistance / 1000, 8),
+            "temperatureC": r.temperature_c, "currentA": r.current_a, "boundary": r.boundary, "source": r.source}
+
+
+class WorkspaceDesign(Model):
+    name: Key = "Thiết kế mới"
+    case_id: Key = "CASE-01"
+    time_zone: Key = "UTC"
+    equipment: list[Equipment] = Field(default_factory=list, max_length=512)
+    routes: list[Route] = Field(default_factory=list, max_length=1024)
+    cells: list[Cell] = Field(default_factory=list, max_length=4096)
+    frames: list[Frame] = Field(default_factory=list, max_length=2048)
+    profiles: list[Profile] = Field(default_factory=list, max_length=128)
+    profile_id: Ref = ""
+    evidence: list[Evidence] = Field(default_factory=list, max_length=512)
+    reference_circuits: list[ReferenceCircuit] = Field(default_factory=list, max_length=256)
+    thermal_source: Description = ""
+    frame_coverage: Literal["all-cells", "reported-group-extrema"] = "all-cells"
+    thermal_boundary: Description = "Các cell đã cung cấp trong từng khung cùng thời điểm"
+    scope: Description = "Kiểm tra mô hình theo đầu vào và tiêu chí của dự án"
+
+    @model_validator(mode="after")
+    def references(self):
+        for rows in (self.equipment, self.routes, self.cells, self.profiles, self.evidence, self.reference_circuits):
+            unique((row.id for row in rows), "object")
+        unique((f.time for f in self.frames), "frame")
+        ports = unique((p.id for eq in self.equipment for p in eq.ports), "port")
+        positions = {p.id: p for eq in self.equipment for p in eq.ports}
+        for r in self.routes:
+            if (r.expected_from_port_id == r.expected_to_port_id
+                    or not {r.expected_from_port_id, r.expected_to_port_id} <= ports
+                    or not {r.from_port_id, r.to_port_id} <= (ports | {""})):
+                raise ValueError("Unknown or identical planned route endpoints")
+            if route_values(r, positions)["lengthM"] < 0:
+                raise ValueError("Effective route length is negative")
+        cells = {c.id for c in self.cells}
+        if any(c.route_id not in {r.id for r in self.routes} for c in self.reference_circuits):
+            raise ValueError("Unknown reference circuit route")
+        if any(not f.temperatures.keys() <= cells for f in self.frames):
+            raise ValueError("Temperature frame refers to an unknown cell")
+        if self.profile_id and self.profile_id not in {p.id for p in self.profiles}:
+            raise ValueError("Unknown selected thermal profile")
+        return self
+
+
+def evaluate(design):
+    results, erc, electrical, blockers = [], [], [], []
+    ports = {p.id: p for eq in design.equipment for p in eq.ports}
+    profile = next((p for p in design.profiles if p.id == design.profile_id), None)
+
+    def row(domain, obj, metric, source, boundary, value, unit, rule, version, threshold, status, **extra):
+        results.append({"id": f"{domain}/{len(obj)}:{obj}/{metric}", "domain": domain, "objectId": obj,
+                        "caseId": design.case_id, "source": source, "boundary": boundary, "value": value,
+                        "unit": unit, "ruleId": rule, "ruleVersion": version, "threshold": threshold,
+                        "status": status, **extra})
+
+    for r in design.routes:
+        for end, expected, actual in (("from", r.expected_from_port_id, r.from_port_id),
+                                      ("to", r.expected_to_port_id, r.to_port_id)):
+            valid = actual == expected
+            label = "Đầu đi" if end == "from" else "Đầu đến"
+            message = f"{label} nối đúng cổng" if valid else f"{label} {'sai cổng' if actual else 'chưa nối'} · {expected}"
+            row("erc", r.id, end, r.source, f"{r.expected_from_port_id} → {r.expected_to_port_id}",
+                actual or None, "port ID", "endpoint-match", "1", expected, "pass" if valid else "fail",
+                portId=expected, actualPortId=actual, end=end, routeId=r.id, message=message)
+            erc.append(results[-1])
+            if not valid:
+                blockers.append(f"{r.id} · {message}")
+        values = route_values(r, ports)
+        electrical.append(values)
+        for field, unit in (("lengthM", "m"), ("resistanceMilliohm", "mΩ"), ("voltageDropV", "V"), ("lossW", "W")):
+            boundary = f"{r.expected_from_port_id} → {r.expected_to_port_id} (một chiều)" if field == "lengthM" else r.boundary
+            row("electrical", r.id, field, r.source, boundary, values[field], unit, "fixed-current-series", "1",
+                None, "modeled", currentA=r.current_a, temperatureC=r.temperature_c)
+        if not r.source or not r.boundary or r.conductor_milliohm_per_m <= 0 or values["lengthM"] <= 0:
+            blockers.append(f"{r.id} · thiếu nguồn hoặc thông số tính điện")
+    if not design.routes:
+        blockers.append("Chưa có tuyến để kiểm tra ERC và điện.")
+
+    tmax, delta = None, None
+    groups = {c.id: c.group_id for c in design.cells}
+    missing_frames = []
+    for f in design.frames:
+        values_by_group = {}
+        for cell, temperature in f.temperatures.items():
+            values_by_group.setdefault(groups[cell], {})[cell] = temperature
+        if design.frame_coverage == "all-cells" and f.temperatures.keys() != groups.keys():
+            missing_frames.append(f.time)
+        if design.frame_coverage == "reported-group-extrema" and (
+                values_by_group.keys() != set(groups.values()) or any(len(v) < 2 for v in values_by_group.values())):
+            missing_frames.append(f.time)
+        for group_id, values in values_by_group.items():
+            hot = max(values, key=values.get)
+            cold = min(values, key=values.get)
+            peak = values[hot]
+            if tmax is None or peak > tmax["value"]:
+                tmax = {"cellId": hot, "groupId": group_id, "time": f.time, "value": peak}
+            spread = round(peak - values[cold], 9)
+            if len(values) > 1 and (delta is None or spread > delta["value"]):
+                delta = {"hotCellId": hot, "coldCellId": cold, "groupId": group_id, "time": f.time, "value": spread}
+    if missing_frames:
+        blockers.append("Thiếu độ phủ cell trong khung " + ", ".join(missing_frames))
+    for metric, extreme, limit, unit in (("tmax", tmax, profile.max_c if profile else None, "°C"),
+                                          ("delta", delta, profile.max_delta_k if profile else None, "K")):
+        value = extreme["value"] if extreme else None
+        status = "missing" if limit is None or value is None else ("pass" if value <= limit else "fail")
+        row("thermal", design.case_id, metric, design.thermal_source, design.thermal_boundary, value, unit,
+            profile.id if profile else None, profile.version if profile else None, limit, status,
+            ruleSource=profile.source if profile else None, timeZone=design.time_zone, coverage=design.frame_coverage,
+            incompleteFrames=missing_frames,
+            **{k: v for k, v in (extreme or {}).items() if k != "value"})
+        if status != "pass":
+            blockers.append(f"{'Tmax' if metric == 'tmax' else 'ΔT'} · " +
+                            ("thiếu dữ liệu hoặc tiêu chí" if status == "missing" else f"{value} {unit} > {limit} {unit}"))
+    if not design.thermal_source or not design.thermal_boundary or not profile or not profile.source:
+        blockers.append("Thiếu nguồn nhiệt, ranh giới hoặc căn cứ tiêu chí.")
+    for item in design.evidence:
+        valid = item.available and bool(item.source)
+        row("evidence", item.id, "available", item.source, item.label, item.available, "boolean",
+            "required-source", "1", True, "pass" if valid else "missing")
+        if not valid:
+            blockers.append(f"{item.id} · {item.label} · thiếu bằng chứng")
+    if not design.evidence:
+        blockers.append("Chưa khai báo bằng chứng bắt buộc của ca tính.")
+    references = []
+    for base in design.reference_circuits:
+        resistance = (base.length_m + base.return_length_m) * base.conductor_milliohm_per_m + base.fixed_milliohm
+        references.append({**base.model_dump(by_alias=True), "resistanceMilliohm": round(resistance, 9),
+                           "voltageDropV": round(base.current_a * resistance / 1000, 9),
+                           "lossW": round(base.current_a ** 2 * resistance / 1000, 8)})
+    return {"erc": erc, "electrical": electrical, "referenceCircuits": references, "thermal": {"tmax": tmax, "delta": delta},
+            "results": results, "blockers": blockers, "sampleCount": sum(len(f.temperatures) for f in design.frames),
+            "frameCount": len(design.frames)}

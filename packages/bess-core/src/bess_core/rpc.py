@@ -17,6 +17,7 @@ from .repository import Repository
 from .simulations import Simulations, StartSimulation
 from .site_rules import SiteRules
 from .storage.c1_review import C1Review, PARAMS as C1_METHODS
+from .storage.design_workspace import DesignWorkspace, PARAMS as WORKSPACE_METHODS
 
 
 PREVIEW_PARAMS = TypeAdapter(PreviewParams)
@@ -68,6 +69,8 @@ class Rpc:
         self.site_rules = SiteRules(db)
         self.repository = Repository(db, fixture, self.site_rules)
         self.c1_review = C1Review(db)
+        self.design_workspace = DesignWorkspace(db, project_id=getattr(db, "project_id", fixture.study_id),
+                                                project_name=fixture.title)
         self.mechanical = Mechanical(fixtures / ("module-mechanical.json" if module_seed else "40hc-mechanical.json"))
         self.cad = Cad(db, fixtures, self.mechanical)
         self.simulations = Simulations(db, fixtures)
@@ -92,6 +95,8 @@ class Rpc:
                 return self.desktop.dispatch(request.method, request.params)
         if request.method in C1_METHODS:
             return self.c1_review.dispatch(request.method, request.params)
+        if request.method in WORKSPACE_METHODS:
+            return self.design_workspace.dispatch(request.method, request.params)
         match request.method:
             case ("get_study" | "get_knowledge" | "get_standards" | "get_simulations" | "get_research" | "get_site_rule_context" |
                   "get_chatgpt" | "list_chatgpt_models") if request.params:

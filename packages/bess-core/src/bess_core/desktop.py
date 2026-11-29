@@ -17,6 +17,7 @@ from .chatgpt import ChatGPT, ChatGPTError
 from .chatgpt_storage import CredentialError, CredentialStore
 from .models import DesignError
 from .storage.c1_review import PARAMS as C1_METHODS
+from .storage.design_workspace import PARAMS as WORKSPACE_METHODS
 
 ACCOUNT = {"get_chatgpt", "start_chatgpt", "sign_out_chatgpt", "select_chatgpt_account", "list_chatgpt_models"}
 
@@ -323,7 +324,7 @@ class Desktop:
         return self.engineering(path, method, params)
 
     def engineering(self, path, method, params):
-        if "projectId" in params and (method in {"get_revision", "get_cad"} or method in C1_METHODS):
+        if "projectId" in params and (method in {"get_revision", "get_cad"} or method in C1_METHODS or method in WORKSPACE_METHODS):
             if identifier(params["projectId"]) != self.binding.get("projectId"):
                 raise DesignError("project_changed", "Dự án đang mở đã thay đổi.")
             params = {key: value for key, value in params.items() if key != "projectId"}
