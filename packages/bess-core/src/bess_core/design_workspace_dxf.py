@@ -1,4 +1,4 @@
-"""ASCII AutoCAD 2000 plan (mm). Saved centerlines and connected leads use XY model space.
+"""ASCII AutoCAD 2000 drawing (mm). Fully elevated routes use 3D polylines.
 
 Each entity's BESS_STUDIO XDATA contains an ASCII JSON object split into consecutive 1000
 strings. CABLE_ROUTE follows actual bindings. INTENDED_PORT locates planned terminals without
@@ -59,6 +59,9 @@ def export_workspace_dxf(snapshot):
 
     instances = (snapshot.get("cadGeometry") or {}).get("instances", [])
     layers = {**LAYERS, "CAD_PART": 3, "CAD_ASSEMBLY": 4} if instances else LAYERS
+    route_results = {row["routeId"]: row for row in snapshot["analysis"]["electrical"]}
+    if any(row.get("geometryMode") == "incomplete-xyz" for row in route_results.values()):
+        layers = {**layers, "ROUTE_PROJECTION": 2}
     add((0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1015"), (9, "$INSUNITS"), (70, 4),
         (9, "$MEASUREMENT"), (70, 1), (0, "ENDSEC"), (0, "SECTION"), (2, "TABLES"),
         (0, "TABLE"), (2, "APPID"), (70, 1), (0, "APPID"), (100, "AcDbSymbolTableRecord"),
@@ -70,6 +73,7 @@ def export_workspace_dxf(snapshot):
     add((0, "ENDTAB"), (0, "ENDSEC"), (0, "SECTION"), (2, "ENTITIES"))
 
     ports = {p["id"]: (p["xMm"], p["yMm"]) for eq in design["equipment"] for p in eq["ports"]}
+    elevations = {p["id"]: p.get("zMm") for eq in design["equipment"] for p in eq["ports"]}
     coords = list(ports.values()) + [(p["xMm"], p["yMm"]) for r in design["routes"] for p in r["points"]]
     for instance in instances:
         coords.extend(p[:2] for p in instance["outlineMm"] or [instance["worldOriginMm"]])
@@ -77,6 +81,10 @@ def export_workspace_dxf(snapshot):
     size = max(1, max(max(xs) - min(xs), max(ys) - min(ys)) / 125)
     meta = {k: snapshot[k] for k in ("projectId", "revision", "designRevision", "cadRevision", "state")}
     meta.update(caseId=design["caseId"], name=design["name"], units="mm", plane="XY", coordinateScope="project-local")
+    has_z = bool(instances or any(z is not None for z in elevations.values())
+                 or any(row.get("geometryMode") for row in route_results.values()))
+    if has_z:
+        meta.update(plane="XYZ", projectionLayer="ROUTE_PROJECTION")
     survey_ports = {}
     if (site := design.get("siteSurvey")) and site.get("coordinateBasis"):
         meta["coordinateBasis"] = site["coordinateBasis"]
@@ -90,7 +98,8 @@ def export_workspace_dxf(snapshot):
     text("PROJECT_INFO", (min(xs), max(ys) + size * 7), size, design["name"], meta)
     text("PROJECT_INFO", (min(xs), max(ys) + size * 5), size,
          f'{snapshot["projectId"]} | R{snapshot["revision"]} | DESIGN {snapshot["designRevision"]} | CAD {snapshot["cadRevision"]}')
-    text("PROJECT_INFO", (min(xs), max(ys) + size * 3), size, f'{design["caseId"]} | XY PLAN | mm')
+    text("PROJECT_INFO", (min(xs), max(ys) + size * 3), size,
+         f'{design["caseId"]} | {"XYZ MODEL" if has_z else "XY PLAN"} | mm')
     for instance in instances:
         info = {key: instance[key] for key in ("id", "definitionId", "kind", "parentId", "anchorPortId",
                                                 "worldOriginMm", "worldYawDeg", "sizeMm")}
@@ -111,31 +120,58 @@ def export_workspace_dxf(snapshot):
             info = {"equipmentId": eq["id"], "portId": p["id"]}
             if acquisition := survey_ports.get((eq["id"], p["id"])):
                 info["lastSurveyObservation"] = acquisition
-            point("EQUIPMENT_PORT", xy, info)
+            if has_z:
+                info["zMm"] = p.get("zMm")
+            point("EQUIPMENT_PORT", xy, info, p.get("zMm") or 0)
             text("LABEL", (xy[0] + size / 2, xy[1] + size / 2), size, f'{eq["id"]} / {p["id"]}')
     for r in design["routes"]:
         anchors = [(p["xMm"], p["yMm"]) for p in r["points"]]
+        result = route_results.get(r["id"], {})
+        mode = result.get("geometryMode")
+        z_values = [p.get("zMm") for p in r["points"]]
         vertices = ([ports[r["fromPortId"]]] if r["fromPortId"] else []) + anchors
+        if r["fromPortId"]:
+            z_values.insert(0, elevations[r["fromPortId"]])
         if r["toPortId"]:
             vertices.append(ports[r["toPortId"]])
+            z_values.append(elevations[r["toPortId"]])
+        if mode == "xyz":
+            vertices = [(*xy, z) for xy, z in zip(vertices, z_values, strict=True)]
         path = [p for i, p in enumerate(vertices) if i == 0 or p != vertices[i - 1]]
         route = {k: r[k] for k in ("id", "expectedFromPortId", "expectedToPortId", "fromPortId", "toPortId")}
+        layer = "ROUTE_PROJECTION" if mode == "incomplete-xyz" else "CABLE_ROUTE"
+        if mode:
+            route.update(geometryMode=mode, missingElevations=result["missingElevations"])
         if len(path) == 1:
-            point("CABLE_ROUTE", path[0], route)
+            point(layer, path[0], route, path[0][2] if mode == "xyz" else 0)
+        elif mode == "xyz":
+            start("POLYLINE", layer, "AcDb3dPolyline")
+            add((66, 1), (10, 0), (20, 0), (30, 0), (70, 8))
+            attach(route)
+            for x, y, z in path:
+                start("VERTEX", layer, "AcDbVertex")
+                add((100, "AcDb3dPolylineVertex"), (10, x), (20, y), (30, z), (70, 32))
+            add((0, "SEQEND"), (5, f"{handle:X}"), (100, "AcDbEntity"), (8, layer))
+            handle += 1
         else:
-            start("LWPOLYLINE", "CABLE_ROUTE", "AcDbPolyline")
+            start("LWPOLYLINE", layer, "AcDbPolyline")
             add((90, len(path)), (70, 0))
             for x, y in path:
                 add((10, x), (20, y))
             attach(route)
         for index, xy in enumerate(anchors):
-            point("ROUTE_ANCHOR", xy, {"routeId": r["id"], "index": index})
-        text("LABEL", (anchors[0][0], anchors[0][1] - size * 1.5), size, r["id"])
+            info = {"routeId": r["id"], "index": index}
+            z = r["points"][index].get("zMm")
+            if has_z:
+                info["zMm"] = z
+            point("ROUTE_ANCHOR", xy, info, z or 0)
+        caption = r["id"] + (" | XY PROJECTION - INCOMPLETE Z" if mode == "incomplete-xyz" else "")
+        text("LABEL", (anchors[0][0], anchors[0][1] - size * 1.5), size, caption)
         for end, key, expected_key, anchor in (("from", "fromPortId", "expectedFromPortId", anchors[0]),
                                                ("to", "toPortId", "expectedToPortId", anchors[-1])):
             actual, expected = r[key], r[expected_key]
             info = {"routeId": r["id"], "end": end, "expectedPortId": expected, "actualPortId": actual}
-            point("INTENDED_PORT", ports[expected], info)
+            point("INTENDED_PORT", ports[expected], info, elevations[expected] or 0)
             if actual != expected:
                 issue = ports[actual] if actual else anchor
                 point("ERC_ISSUE", issue, info)

@@ -96,7 +96,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
     setSelection(s);if(s.kind==='cell')setMode('thermal');else{setMode('sld');setTab('cables');}
   }
   function move(id:string,index:number,point:PointMm){
-    if(!design)return;edit({...design,routes:design.routes.map(r=>r.id===id?{...r,points:r.points.map((p,i)=>i===index?point:p)}:r)});
+    if(!design)return;edit({...design,routes:design.routes.map(r=>r.id===id?{...r,points:r.points.map((p,i)=>i===index?{...p,...point}:p)}:r)});
     setSelection({kind:'route',id,routeId:id,waypointIndex:index});setTab('cables');
   }
   function recheck(){

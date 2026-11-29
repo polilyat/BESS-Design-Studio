@@ -7,6 +7,7 @@ type Edit = (design: Design) => void;
 type FormProps = {design:Design;edit:Edit};
 const val = (form:FormData,name:string) => String(form.get(name)??'').trim();
 const num = (form:FormData,name:string) => Number(val(form,name));
+const elevation = (form:FormData) => ({zMm:val(form,'z') === '' ? null : num(form,'z')});
 function entry(event:FormEvent<HTMLFormElement>){event.preventDefault();return new FormData(event.currentTarget);}
 function unique(id:string, ids:string[]){if(!id || ids.includes(id)) throw Error('Mã trống hoặc trùng: '+id);}
 function Field({label,name,number,initial,required=true}:{label:string;name:string;number?:boolean;initial?:string|number;required?:boolean}){
@@ -29,16 +30,17 @@ export function EquipmentEditor({design,edit,select}:{select:(s:ViewerSelection)
       const id=val(form,'id');unique(id,design.equipment.map(e=>e.id));
       edit({...design,equipment:[...design.equipment,{id,ports:[]}]});setTarget(id);select({kind:'equipment',id});
     }}><Field name="id" label="Mã thiết bị"/></AddForm></div>
-    <div><AddForm key={(selectedPort?.id??'new')+'-'+target} label={selectedPort?'Cập nhật cổng':'Thêm cổng'} submit={form=>{
+    <div><AddForm key={JSON.stringify([target,selectedPort])} label={selectedPort?'Cập nhật cổng':'Thêm cổng'} submit={form=>{
       const id=val(form,'port');if(id!==selectedPort?.id)unique(id,design.equipment.flatMap(e=>e.ports.map(p=>p.id)));
       if(!current)throw Error('Chọn thiết bị trước khi thêm cổng.');
-      const point={id,xMm:num(form,'x'),yMm:num(form,'y')};
+      const point={id,xMm:num(form,'x'),yMm:num(form,'y'),...elevation(form)};
       edit({...design,equipment:design.equipment.map(e=>e.id===current?{...e,ports:selectedPort?e.ports.map(p=>p.id===selectedPort.id?point:p):[...e.ports,point]}:e)});select({kind:'port',id});
     }}><label>Thiết bị<select value={current} onChange={e=>{setTarget(e.target.value);setPortId('');}} required>{!current&&<option value="">Chọn thiết bị</option>}{design.equipment.map(e=><option key={e.id}>{e.id}</option>)}</select></label>
     <label>Cổng đang sửa<select value={selectedPort?.id??''} onChange={e=>{setTarget(current);setPortId(e.target.value);}}><option value="">Cổng mới</option>{design.equipment.find(eq=>eq.id===current)?.ports.map(p=><option key={p.id}>{p.id}</option>)}</select></label>
-    <label>Mã cổng<input name="port" required readOnly={!!selectedPort} defaultValue={selectedPort?.id}/></label><Field name="x" label="X cổng (mm)" number initial={selectedPort?.xMm??0}/><Field name="y" label="Y cổng (mm)" number initial={selectedPort?.yMm??0}/></AddForm></div></div>
+    <label>Mã cổng<input name="port" required readOnly={!!selectedPort} defaultValue={selectedPort?.id}/></label><Field name="x" label="X cổng (mm)" number initial={selectedPort?.xMm??0}/><Field name="y" label="Y cổng (mm)" number initial={selectedPort?.yMm??0}/>
+    <Field name="z" label="Z cổng (mm, nếu biết)" number required={false} initial={selectedPort?.zMm??undefined}/></AddForm></div></div>
     <div className="dw-tags">{design.equipment.map(eq=><div key={eq.id}><button onClick={()=>{setTarget(eq.id);select({kind:'equipment',id:eq.id});}}>{eq.id}</button>
-    {eq.ports.map(p=><button key={p.id} onClick={()=>{setTarget(eq.id);setPortId(p.id);select({kind:'port',id:p.id});}}>{p.id} · {p.xMm}, {p.yMm} mm</button>)}</div>)}</div>
+    {eq.ports.map(p=><button key={p.id} onClick={()=>{setTarget(eq.id);setPortId(p.id);select({kind:'port',id:p.id});}}>{p.id} · {p.xMm}, {p.yMm}{p.zMm!=null&&', '+p.zMm} mm</button>)}</div>)}</div>
   </section>;
 }
 
@@ -60,7 +62,7 @@ export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:
         const ef=val(form,'expectedFromPortId'),et=val(form,'expectedToPortId');
         const endpoints=[ef,et].map(id=>ports.find(p=>p.id===id));
         if(endpoints.some(p=>!p))throw Error('Cần chọn hai cổng thiết kế.');
-        const points=chosen?.points??endpoints.map(p=>({xMm:p!.xMm,yMm:p!.yMm}));
+        const points=chosen?.points??endpoints.map(p=>({xMm:p!.xMm,yMm:p!.yMm,...(p!.zMm!=null?{zMm:p!.zMm}:{})}));
         const numbers = Object.fromEntries(routeNumbers.map(([key])=>[key,num(form,key)])) as Pick<Route,typeof routeNumbers[number][0]>;
         const reference = val(form,'referenceTemperatureC'), coefficient=val(form,'temperatureCoefficientPerK');
         const next:Route={...chosen,...numbers,id,fromPortId:from,toPortId:to,expectedFromPortId:ef,expectedToPortId:et,points,source:val(form,'source'),boundary:val(form,'boundary'),
@@ -84,9 +86,10 @@ export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:
 }
 export function PointsEditor({design,edit,route}:{route:Route}&FormProps){
   function modify(points:Route['points']){edit({...design,routes:design.routes.map(r=>r.id===route.id?{...r,points}:r)});}
-  return <div className="dw-editor"><h3>Điểm neo · {route.id}</h3><div className="dw-points">{route.points.map((p,i)=><form key={i+'-'+p.xMm+'-'+p.yMm} onSubmit={event=>{
-    const data=entry(event); modify(route.points.map((point,n)=>n===i?{xMm:num(data,'x'),yMm:num(data,'y')}:point));
-  }}><strong>P{i}</strong><Field name="x" label={'X P'+i+' (mm)'} number initial={p.xMm}/><Field name="y" label={'Y P'+i+' (mm)'} number initial={p.yMm}/><button className="button" type="submit">Đặt P{i}</button></form>)}</div>
-    {route.points.length>=2&&<button className="button" onClick={()=>{const [a,b]=route.points.slice(-2);modify([...route.points.slice(0,-1),{xMm:(a.xMm+b.xMm)/2,yMm:(a.yMm+b.yMm)/2},b]);}}><Plus size={13}/>Chèn điểm neo</button>}
+  return <div className="dw-editor"><h3>Điểm neo · {route.id}</h3><div className="dw-points">{route.points.map((p,i)=><form key={i+'-'+JSON.stringify(p)} onSubmit={event=>{
+    const data=entry(event); modify(route.points.map((point,n)=>n===i?{xMm:num(data,'x'),yMm:num(data,'y'),...elevation(data)}:point));
+  }}><strong>P{i}</strong><Field name="x" label={'X P'+i+' (mm)'} number initial={p.xMm}/><Field name="y" label={'Y P'+i+' (mm)'} number initial={p.yMm}/>
+    <Field name="z" label={'Z P'+i+' (mm)'} number required={false} initial={p.zMm??undefined}/><button className="button" type="submit">Đặt P{i}</button></form>)}</div>
+    {route.points.length>=2&&<button className="button" onClick={()=>{const [a,b]=route.points.slice(-2);modify([...route.points.slice(0,-1),{xMm:(a.xMm+b.xMm)/2,yMm:(a.yMm+b.yMm)/2,...(a.zMm!=null&&b.zMm!=null?{zMm:(a.zMm+b.zMm)/2}:{})},b]);}}><Plus size={13}/>Chèn điểm neo</button>}
   </div>;
 }

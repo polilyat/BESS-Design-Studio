@@ -1,3 +1,5 @@
+import csv
+from io import StringIO
 import json
 from pathlib import Path
 import re
@@ -43,6 +45,46 @@ def one(rows, layer):
     result = [r for r in rows if r["layer"] == layer]
     assert len(result) == 1
     return result[0]
+
+
+def test_surveyed_prism_drawing_bom_clearance_and_source_match_saved_revision(tmp_path):
+    call = DesignWorkspace(tmp_path/"layout.db", "workshop").dispatch
+    sheet = {"filename":"field.csv", "sourceVersion":"QA1", "csvText":"e,p,x,y,u\nCabinet,Ref,30,40,cm",
+             "siteSurvey":{"coordinateBasis":"G1"}, "expectedRevision":0,
+             "mapping":dict(zip(("equipmentId","portId","x","y","unit"),"epxyu"))}
+    imported = call("commit_design_survey", sheet)
+    design = imported["design"]
+    design["equipment"][0]["ports"][0]["xMm"] = 350
+    design["cadModel"] = {"definitions":[{"id":"unit","kind":"part","label":"=QA enclosure",
+                              "source":"Drawing Rev 2","sizeMm":[100,200,50]}],
+                          "instances":[{"id":"cab-a","definitionId":"unit","positionMm":[0,0,10],"yawDeg":90,"anchorPortId":"Ref"},
+                                       {"id":"cab-b","definitionId":"unit","positionMm":[380,400,100],"yawDeg":0}]}
+    saved = call("save_design_workspace", {"expectedRevision":1, "design":design})
+    rev = saved["revision"]
+    rows = export(call, rev, tmp_path/"cad.dxf")
+    port = one(rows, "EQUIPMENT_PORT")
+    history = port["data"]["lastSurveyObservation"]
+    assert port["xy"] == [(350,400)] and history["xMm"] == 300 and history["unit"] == "cm"
+    assert history["sha256"] == imported["surveyImports"][0]["sha256"]
+    assert history["sha256"] in call("export_design_workspace",{"expectedRevision":rev,"format":"html"})["content"]
+    shape = next(r for r in rows if r["layer"] == "CAD_PART" and r["data"]["id"] == "cab-a")
+    assert shape["xy"] == [(350,400),(350,500),(150,500),(150,400)]
+    assert shape[70] == ["1"] and list(map(float, shape[38] + shape[39])) == [10,50]
+    assert shape["data"]["worldYawDeg"] == 90 and shape["data"]["anchorPortId"] == "Ref"
+    pair = {"expectedRevision":rev,"firstId":"cab-a","secondId":"cab-b"}
+    gap = call("measure_design_cad_clearance", pair, "reader", "viewer")
+    assert (gap["horizontalMm"],gap["verticalMm"],gap["distanceMm"],gap["clash"]) == (30,40,50,False)
+    assert gap["cadRevision"] == saved["cadRevision"] and call("get_design_workspace",{}) == saved
+    with pytest.raises(DesignError, match="hai cấu kiện"):
+        call("measure_design_cad_clearance", pair | {"secondId":"cab-a"})
+    with pytest.raises(DesignError):
+        call("measure_design_cad_clearance", pair | {"expectedRevision":1})
+    bill = call("export_design_workspace", {"expectedRevision":rev,"format":"bom-csv"})
+    assert bill["filename"].endswith("-r2-BOM.csv")
+    item, = csv.DictReader(StringIO(bill["content"]))
+    assert item["projectId"] == "workshop" and int(item["cadRevision"]) == saved["cadRevision"]
+    assert item["label"] == "'=QA enclosure" and item["source"] == "Drawing Rev 2"
+    assert int(item["quantity"]) == 2 and json.loads(item["instanceIdsJson"]) == ["cab-a","cab-b"]
 
 
 def test_generic_plan_export_matches_actual_endpoints_and_revision(tmp_path):

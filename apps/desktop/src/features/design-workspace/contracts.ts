@@ -1,4 +1,4 @@
-export type PointMm = { xMm: number; yMm: number };
+export type PointMm = { xMm: number; yMm: number; zMm?: number | null };
 export type SurveyMapping = { equipmentId: string; portId: string; x: string; y: string; unit: string };
 export type SurveySite = {
   coordinateBasis?: string; timeZone?: string; measurementBoundary?: string;
