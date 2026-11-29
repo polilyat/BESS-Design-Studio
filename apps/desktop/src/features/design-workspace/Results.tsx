@@ -6,7 +6,7 @@ import type { ViewerSelection } from './EngineeringViewer';
 type Focus=(selection:ViewerSelection)=>void;
 const numberFormat = new Intl.NumberFormat('vi-VN', {maximumFractionDigits:4, useGrouping:false});
 export const display=(value:unknown):string=>value==null?'—':typeof value==='number'?numberFormat.format(value):typeof value==='object'?JSON.stringify(value):String(value);
-export const verdict=(state:string)=>({current:'Còn hiệu lực',unchanged:'Đầu vào còn nguyên',unchecked:'Chưa kiểm',stale:'Đã cũ',historical:'Lịch sử',modeled:'Đã tính',declared:'Đã khai báo',missing:'Thiếu dữ liệu',pass:'Đạt',fail:'Không đạt',insufficient:'Thiếu dữ liệu',unverified:'Chưa kiểm',blocked:'Bị chặn','blocked-erc':'Chặn bởi ERC',ready:'Đủ điều kiện',draft:'Bản thiết kế',approved:'Đã duyệt kỹ thuật',step7:'Trả về bước 7',accepted:'Đã chấp thuận',declined:'Đã từ chối'}[state]??state);
+export const verdict=(state:string)=>({current:'Còn hiệu lực',unchanged:'Đầu vào còn nguyên',unchecked:'Chưa kiểm',stale:'Đã cũ',historical:'Lịch sử',modeled:'Đã tính',declared:'Đã khai báo',missing:'Thiếu dữ liệu',pass:'Đạt',fail:'Không đạt',insufficient:'Thiếu dữ liệu',unverified:'Chưa kiểm',blocked:'Bị chặn','blocked-erc':'Chặn bởi ERC','out-of-scope':'Ngoài phạm vi',ready:'Đủ điều kiện',draft:'Bản thiết kế',approved:'Đã duyệt kỹ thuật',step7:'Trả về bước 7',accepted:'Đã chấp thuận',declined:'Đã từ chối'}[state]??state);
 export function ThermalConclusion({thermal}:{thermal:Thermal}) {
   const status=thermal.assessment??'unchecked';
   const label={pass:'Đạt tiêu chí nhiệt của ca hiện tại.',fail:'Không đạt tiêu chí nhiệt của ca hiện tại.',

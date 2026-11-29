@@ -19,6 +19,7 @@ def an_phu(fixture):
                     "baseLengthM": 28, "referenceGeometryMm": 4720, "returnLengthM": 27, "tailMm": 120,
                     "currentA": 400, "temperatureC": 60, "conductorMilliohmPerM": .075, "referenceTemperatureC": 20,
                     "temperatureCoefficientPerK": .004, "fixedMilliohm": .280,
+                    "ampacityExclusion": "Phạm vi diễn tập P02 chỉ đối chiếu sụt áp và tổn hao. Chọn tiết diện cáp cần hồ sơ lắp đặt riêng.",
                     "source": electrical, "boundary": "Vòng R3 → PCS-01 → R3, 2 dây lõi 60 °C + 4 tiếp xúc"}],
         "cells": [{"id": c, "groupId": "R3"} for c in ("C04", "C07", "C10", "C12")],
         "referenceCircuits": [{"id": "A", "routeId": "AP-CBL-017", "lengthM": 18, "returnLengthM": 17,

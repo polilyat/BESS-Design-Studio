@@ -12,7 +12,7 @@ STATES = {"draft": ("Bản dự thảo", "Lưu và kiểm lại phiên bản hi�
           "accepted": ("Chủ đầu tư đã chấp thuận", "Ghi nhận phương án đã chấp thuận trong phạm vi và ca tính dưới đây."),
           "declined": ("Chủ đầu tư đã từ chối", "Xem lý do của chủ đầu tư trước khi lập phiên bản đề xuất mới.")}
 VERDICTS = {"pass": "Đạt", "fail": "Không đạt", "missing": "Thiếu dữ liệu", "stale": "Khác ca dữ liệu nguồn",
-            "modeled": "Giá trị mô hình", "declared": "Đã khai báo", "blocked-erc": "Chặn bởi ERC"}
+            "modeled": "Giá trị mô hình", "declared": "Đã khai báo", "blocked-erc": "Chặn bởi ERC", "out-of-scope": "Ngoài phạm vi"}
 THERMAL_ASSESSMENTS = {"insufficient": "Chưa đủ cơ sở", "unchecked": "Chưa kiểm", "pass": "Đạt", "fail": "Không đạt"}
 ACTIONS = {"approve": "Duyệt kỹ thuật", "return": "Trả về bước 7", "accept": "Chấp thuận phương án",
            "decline": "Từ chối phương án"}
@@ -170,7 +170,7 @@ def report(snapshot, data):
                     [(label, r["routeId"], r["source"]) for label, r in electric_rows])
     ampacity = table(("Tuyến", "|I| (A)", "Giới hạn (A)", "Điều kiện lắp đặt", "Nguồn giới hạn", "So giới hạn"),
                      [(r["routeId"], a["demandA"], a.get("allowedA"), a.get("installationConditions"), a.get("source"),
-                       VERDICTS[a["status"]] + (" · " + a["reason"] if a["status"] == "missing" else ""))
+                       VERDICTS[a["status"]] + (" · " + a["reason"] if a["status"] in {"missing", "out-of-scope"} else ""))
                       for r in analysis["electrical"] for a in (r["ampacity"],)])
     previous_rows = [(r["objectId"], r["id"], f'{display(p["value"])} {p["unit"]}',
                       f'{p["revision"]} / {p["designRevision"]} / {p["cadRevision"]}', p["at"])

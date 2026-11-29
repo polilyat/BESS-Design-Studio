@@ -63,6 +63,7 @@ export type Route = {
   tailMm: number; currentA: number; temperatureC: number; conductorMilliohmPerM: number; fixedMilliohm: number; source: string; boundary?:string;
   referenceTemperatureC?:number|null; temperatureCoefficientPerK?:number|null;
   ampacityProfile?:AmpacityProfile|null;
+  ampacityExclusion?:string|null;
 };
 export type StandardReference = {
   standardId: string;
@@ -117,7 +118,7 @@ export type Design = {
 };
 export type Electrical = {routeId:string;lengthM:number|null;resistanceMilliohm:number|null;voltageDropV:number|null;lossW:number|null;
   currentA:number;currentConvention:string;source:string;boundary:string;circuitStatus:'connected'|'blocked-erc';
-  ampacity:Partial<AmpacityProfile> & {demandA:number;unit:'A';status:'pass'|'fail'|'missing'|'blocked-erc';source?:string;reason:string};
+  ampacity:Partial<AmpacityProfile> & {demandA:number;unit:'A';status:'pass'|'fail'|'missing'|'blocked-erc'|'out-of-scope';source?:string;reason:string};
   geometryMode?:'xyz'|'incomplete-xyz';geometryMm?:number|null;leadLengthMm?:number|null;
   missingElevations?:Array<{kind:'port';portId:string}|{kind:'waypoint';pointIndex:number}>;
 };

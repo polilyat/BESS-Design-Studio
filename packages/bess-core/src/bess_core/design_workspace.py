@@ -103,12 +103,19 @@ class Route(Conductor):
     points: list[RoutePoint] = Field(min_length=2, max_length=1024)
     bend_requirement: BendRequirement | None = Field(default=None, exclude_if=lambda value: value is None)
     ampacity_profile: AmpacityProfile | None = Field(default=None, exclude_if=lambda value: value is None)
+    ampacity_exclusion: Annotated[Description, StringConstraints(min_length=1)] | None = Field(default=None, exclude_if=lambda value: value is None)
     base_length_m: Nonnegative
     return_length_m: Nonnegative = 0
     reference_geometry_mm: Nonnegative
     tail_mm: Nonnegative = 0
     source: Description
     boundary: Description = "Mạch đi và về, kể cả điện trở tiếp xúc đã khai báo"
+
+    @model_validator(mode="after")
+    def unambiguous_ampacity_scope(self):
+        if self.ampacity_profile and self.ampacity_exclusion:
+            raise ValueError("Tuyến đã có căn cứ dòng cho phép và lý do loại trừ cùng phép kiểm.")
+        return self
 
 
 class Cell(Model):
@@ -273,7 +280,7 @@ class WorkspaceDesign(Model):
         return self
 
 
-def evaluate(design):
+def evaluate(design, *, original_ampacity_rules=False):
     results, erc, electrical, blockers = [], [], [], []
     bends = []
     thermal_gaps, thermal_breaches = design.time_axis_errors(), []
@@ -323,6 +330,14 @@ def evaluate(design):
                 installationConditions=profile_ampacity.installation_conditions)
             if status == "fail":
                 blockers.append(f"{r.id} · {demand_a:g} A vượt dòng cho phép {allowed:g} A · {source}")
+        elif not original_ampacity_rules:
+            if r.ampacity_exclusion:
+                ampacity.update(status="out-of-scope", reason=r.ampacity_exclusion)
+            else:
+                blockers.append(f"{r.id} · {ampacity['reason']}")
+            row("electrical", r.id, "ampacity", r.source, r.boundary, None, "A",
+                "declared-cable-ampacity", "2", None, ampacity["status"],
+                scopeReason=ampacity["reason"])
         values["ampacity"] = ampacity
         electrical.append(values)
         bend = evaluate_bends(r, values.get("geometryMode", "xy"))

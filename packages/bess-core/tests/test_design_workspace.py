@@ -36,6 +36,9 @@ def test_signed_ohmic_route_and_ampacity_receipts(tmp_path):
     connected = check(save(opened["revision"])["revision"])
     forward = connected["analysis"]["electrical"][0]
     assert (forward["resistanceMilliohm"], forward["voltageDropV"], forward["lossW"], forward["ampacity"]["status"]) == (5, 1, 200, "missing")
+    assert not connected["technicalReady"] and any("giới hạn dòng" in b for b in connected["analysis"]["blockers"])
+    gap = next(r for r in connected["analysis"]["results"] if r["id"].endswith("/ampacity"))
+    assert gap["status"] == "missing" and gap["threshold"] is None and gap["value"] is None
     route["currentA"] = -200
     route["ampacityProfile"] = {"documentId": "QA-CBL", "edition": "R1", "locator": "table 2, row Q17",
                                  "allowedA": 180, "installationConditions": "QA fixture, free air at 25 °C"}
@@ -123,7 +126,8 @@ def test_user_workspace_and_group_coverage(tmp_path):
         "routes": [{"id": "WIRE", "fromPortId": "s", "toPortId": "l", "expectedFromPortId": "s",
                     "expectedToPortId": "l", "points": [{"xMm": 0, "yMm": 0}, {"xMm": 3000, "yMm": 0}],
                     "baseLengthM": 3, "referenceGeometryMm": 3000, "currentA": 2, "temperatureC": 20,
-                    "conductorMilliohmPerM": 1, "fixedMilliohm": 0, "source": "DWG 1"}],
+                    "conductorMilliohmPerM": 1, "fixedMilliohm": 0, "source": "DWG 1",
+                    "ampacityExclusion": "This fixture exercises geometry and thermal coverage only."}],
         "cells": [{"id": c, "groupId": g} for c, g in (("A", "X"), ("B", "X"), ("J", "Y"), ("K", "Y"))],
         "frames": [{"time": "10:01", "temperatures": {"A": 10, "B": 12, "J": 25, "K": 26}}],
         "profiles": [{"id": "limits", "maxC": 30, "maxDeltaK": 4, "source": "Brief §2"}], "profileId": "limits",

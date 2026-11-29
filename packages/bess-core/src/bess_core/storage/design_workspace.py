@@ -394,8 +394,11 @@ def retain_route_declarations(draft, previous):
         prior = routes.get(route.id, {})
         if prior.get("bendRequirement") is not None and "bend_requirement" not in route.model_fields_set:
             route.bend_requirement = BendRequirement.model_validate(prior["bendRequirement"])
-        if prior.get("ampacityProfile") is not None and "ampacity_profile" not in route.model_fields_set:
-            route.ampacity_profile = AmpacityProfile.model_validate(prior["ampacityProfile"])
+        if route.model_fields_set.isdisjoint({"ampacity_profile", "ampacity_exclusion"}):
+            if prior.get("ampacityProfile"):
+                route.ampacity_profile = AmpacityProfile.model_validate(prior["ampacityProfile"])
+            elif prior.get("ampacityExclusion"):
+                route.ampacity_exclusion = prior["ampacityExclusion"]
         old = prior.get("points", [])
         fields = [(key, attr, code) for key, attr, code in (("zMm", "z_mm", "ambiguous_route_elevation"),
                   ("bendRadiusMm", "bend_radius_mm", "ambiguous_bend_radius")) if any(p.get(key) is not None for p in old)]
@@ -427,10 +430,14 @@ def bind_reference_temperatures(design, previous):
                     r["referenceTemperatureC"] = old["temperatureC"]
 
 
-def snapshot(project_id, workspace, latest):
+def snapshot(project_id, workspace, latest, *, archived=False):
     bind_reference_temperatures(workspace["design"], workspace["design"])
     design = WorkspaceDesign.model_validate(workspace["design"])
-    analysis = evaluate(design)
+    check = workspace["check"]
+    # Reconstruct the rule set actually used on pre-upgrade signed or archived checks.
+    original_rules = bool(check and not check.get("ampacityScopeVersion") and
+                          (workspace["decisions"] or archived))
+    analysis = evaluate(design, original_ampacity_rules=original_rules)
     cad_geometry = evaluate_cad_model(design.cad_model, {p.id: p for eq in design.equipment for p in eq.ports})
     for clash in cad_geometry["clashes"]:
         analysis["blockers"].append(f"Va chạm CAD · {clash['firstId']} / {clash['secondId']}")
@@ -455,7 +462,6 @@ def snapshot(project_id, workspace, latest):
             reason = "Nguồn hoặc khung đã sửa khi dữ liệu bị cũ. Hãy thay bộ dữ liệu nhiệt cho ca hiện tại."
         thermal["reasons"].append(reason)
         analysis["blockers"].append(reason)
-    check = workspace["check"]
     version = workspace["designRevision"]
     active = bool(check and check["designRevision"] == version)
     # Dependency fingerprints include the actual inputs, even if a changed input has the same rounded output.
@@ -471,7 +477,7 @@ def snapshot(project_id, workspace, latest):
         domain = row["domain"]
         if domain in {"electrical", "erc"}:
             r = routes[row["objectId"]]
-            path = {k: v for k, v in r.items() if k != "ampacityProfile"}
+            path = {k: v for k, v in r.items() if k not in {"ampacityProfile", "ampacityExclusion"}}
             if r["id"] in bend_by_route:
                 # Declared tangent lengths do not change the electrical polyline solver.
                 path.pop("bendRequirement", None)
@@ -535,6 +541,9 @@ def snapshot(project_id, workspace, latest):
     analysis["independentlyVerifiedSampleCount"] = 0
     analysis["resultCount"] = len(analysis["results"])
     decisions = workspace["decisions"]
+    pending_owner = workspace["decisions"] and workspace["decisions"][-1]["action"] == "approve"
+    if original_rules and pending_owner and not archived and any(r["ampacity"]["status"] == "missing" for r in analysis["electrical"]):
+        analysis["blockers"].append("Lượt kiểm đã lưu dùng quy tắc cũ. Bổ sung phạm vi hoặc căn cứ dòng cho phép trước quyết định tiếp theo.")
     ready = active and not analysis["blockers"]
     state = ({"approve": "approved", "return": "step7", "accept": "accepted", "decline": "declined"}[decisions[-1]["action"]]
              if decisions and (active or decisions[-1]["action"] == "return") else "ready" if ready else "blocked" if active else "draft")
@@ -704,7 +713,7 @@ class DesignWorkspace:
                                for r in analysis["results"]}
                     check = {"revision": revision + 1, "designRevision": saved["designRevision"],
                              "cadRevision": saved["cadRevision"], "caseId": saved["design"]["caseId"],
-                             "at": timestamp, "actorId": str(actor_id), "records": records,
+                             "at": timestamp, "actorId": str(actor_id), "records": records, "ampacityScopeVersion": 2,
                              "recheckedResultIds": analysis["affectedResultIds"]}
                     updated = {**saved, "check": check,
                                "decisions": [d for d in saved["decisions"] if d["action"] == "return"]}
