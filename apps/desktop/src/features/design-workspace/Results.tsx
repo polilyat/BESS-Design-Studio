@@ -66,6 +66,7 @@ export function Review({snapshot,role,locked,decide,download,readReport,actorId}
   const [note,setNote]=useState('');
   const {state,checked,technicalReady,decisions}=snapshot;
   const canReview=role==='reviewer'||role==='owner', canDecide=role==='owner'&&(!actorId||decisions.at(-1)?.actorId!==actorId);
+  const ownerDecisionLocked=locked||!canDecide||state!=='approved'||!technicalReady||!note.trim();
   return <section className="dw-editor"><h3>Phê duyệt và hồ sơ</h3>
     <p><strong>{verdict(state)}</strong> · {checked?'Kết quả còn hiệu lực':snapshot.check?'Kết quả phiên bản trước':'Chưa có kết quả đã kiểm'}</p>
     {snapshot.analysis.blockers.length>0&&<ul className="dw-blockers">{snapshot.analysis.blockers.map((s,i)=><li key={i}>{display(s)}</li>)}</ul>}
@@ -74,8 +75,8 @@ export function Review({snapshot,role,locked,decide,download,readReport,actorId}
     <div className="dw-subgrid"><div><h4>Kỹ sư trưởng</h4>
     <button className="button" disabled={locked||!canReview||!checked||!technicalReady||!note.trim()||decisions.length>0} onClick={()=>decide('approve',note)}>Duyệt kỹ thuật</button>
     <button className="button" disabled={locked||!canReview||!note.trim()||decisions.length>0} onClick={()=>decide('return',note)}>Trả về bước 7</button></div>
-    <div><h4>Chủ đầu tư</h4><button className="button" disabled={locked||!canDecide||state!=='approved'||!note.trim()} onClick={()=>decide('accept',note)}>Chấp thuận</button>
-    <button className="button" disabled={locked||!canDecide||state!=='approved'||!note.trim()} onClick={()=>decide('decline',note)}>Từ chối</button></div></div>
+    <div><h4>Chủ đầu tư</h4><button className="button" disabled={ownerDecisionLocked} onClick={()=>decide('accept',note)}>Chấp thuận</button>
+    <button className="button" disabled={ownerDecisionLocked} onClick={()=>decide('decline',note)}>Từ chối</button></div></div>
     {decisions.length>0&&<details open><summary>Lịch sử quyết định</summary>{decisions.map((r,i)=><p key={i}><strong>{{approve:'Duyệt kỹ thuật',return:'Trả về bước 7',accept:'Chấp thuận',decline:'Từ chối'}[r.action]??r.action}</strong> · {r.actorId} · {r.at} · {r.note}</p>)}</details>}
     <div className="dw-download"><button className="button" disabled={locked} onClick={()=>download('pdf')}><FileDown size={14}/>Xuất báo cáo PDF</button>
     <button className="button" disabled={locked} onClick={()=>download('html')}><FileDown size={14}/>Xuất báo cáo HTML</button>
