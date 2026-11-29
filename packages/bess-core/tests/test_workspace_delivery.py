@@ -1,11 +1,15 @@
 from base64 import b64decode
+import ctypes
 from hashlib import sha256
 from io import BytesIO
 import json
+import sys
+from types import SimpleNamespace
 
 from pypdf import PdfReader
 import pytest
 
+from bess_core import design_workspace_pdf
 from bess_core.design_workspace_pdf import converter
 from bess_core.models import DesignError
 from bess_core.storage.design_workspace import DesignWorkspace
@@ -39,6 +43,27 @@ def test_real_pdf_report_preserves_unicode_id_and_revision(tmp_path):
     text = " ".join(p.extract_text() for p in PdfReader(BytesIO(raw)).pages)
     assert result["byteLength"] == len(raw) and sha256(raw).hexdigest() == result["sha256"]
     assert all(label in text for label in ("QA-PDF-013","Công trình thử","Thẩm tra","Hồ sơ R0"))
+
+
+def test_frozen_windows_pdf_restores_dll_path_after_spawn_error(monkeypatch):
+    calls = []
+
+    def set_dll_directory(path):
+        calls.append(path)
+        return 1
+
+    bundled = r"C:\qa\_MEI123"
+    monkeypatch.setattr(sys, "_MEIPASS", bundled, raising=False)
+    monkeypatch.setattr(design_workspace_pdf, "os", SimpleNamespace(name="nt"))
+    monkeypatch.setattr(ctypes, "WinDLL", lambda *args, **kwargs: SimpleNamespace(
+        SetDllDirectoryW=set_dll_directory), raising=False)
+
+    with pytest.raises(OSError, match="launch failed"):
+        with design_workspace_pdf._system_dll_search():
+            assert calls == [None]
+            raise OSError("launch failed")
+
+    assert calls == [None, bundled]
 
 
 def test_checkpoint_restores_isolated_history_and_detects_corruption(tmp_path):

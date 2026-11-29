@@ -1,18 +1,21 @@
 """Render the Studio-authored proposal with an isolated LibreOffice profile."""
+from contextlib import contextmanager
 from pathlib import Path
 from html import escape
 import os
 import re
 import shutil
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Lock
 from xml.etree.ElementTree import fromstring
 
 from .models import DesignError
 
 
 _slots = BoundedSemaphore(2)
+_windows_dll_search = Lock()
 
 
 def converter():
@@ -44,6 +47,30 @@ def print_layout(html):
     return re.sub(r"<style>.*?</style>", "<style>" + style + "</style>", html, flags=re.DOTALL)
 
 
+@contextmanager
+def _system_dll_search():
+    bundled = getattr(sys, "_MEIPASS", None)
+    if os.name != "nt" or bundled is None:
+        yield
+        return
+
+    # LibreOffice must use its installed runtime instead of inheriting the
+    # PyInstaller DLL search directory from the Windows sidecar.
+    import ctypes
+
+    set_directory = ctypes.WinDLL("kernel32", use_last_error=True).SetDllDirectoryW
+    set_directory.argtypes = (ctypes.c_wchar_p,)
+    set_directory.restype = ctypes.c_int
+    with _windows_dll_search:
+        if not set_directory(None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            yield
+        finally:
+            if not set_directory(bundled):
+                raise ctypes.WinError(ctypes.get_last_error())
+
+
 def render_proposal(html):
     program = converter()
     if not program:
@@ -58,9 +85,19 @@ def render_proposal(html):
             command = [program, "-env:UserInstallation=" + (folder / "profile").as_uri(), "--headless",
                        "--convert-to", "pdf:writer_web_pdf_Export", "--outdir", str(folder), str(source)]
             try:
-                subprocess.run(command, cwd=folder, timeout=45, check=True, stdin=subprocess.DEVNULL,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                with _system_dll_search():
+                    process = subprocess.Popen(command, cwd=folder, stdin=subprocess.DEVNULL,
+                                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                with process:
+                    try:
+                        exit_code = process.wait(timeout=45)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                        raise
+                if exit_code:
+                    raise subprocess.CalledProcessError(exit_code, command)
                 pdf = source.with_suffix(".pdf").read_bytes()
             except subprocess.TimeoutExpired:
                 raise DesignError("pdf_timeout", "Kết xuất PDF quá 45 giây. Có thể tải bản HTML.") from None
