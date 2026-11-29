@@ -85,6 +85,7 @@ def test_revisions_historical_evidence_and_legacy_client(tmp_path):
     call = DesignWorkspace(tmp_path / "bends.db", "Pilot").dispatch
     design = an_phu("an-phu-ready").model_dump(by_alias=True)
     design.update(drawing([(0, 0), (200, 0), (200, 200)], {1: 100}), referenceCircuits=[])
+    design["routes"][0]["ampacityExclusion"] = "Bend geometry fixture only."
     call("save_design_workspace", {"expectedRevision": 0, "design": design})
     checked = call("check_design_workspace", {"expectedRevision": 1})
     assert checked["technicalReady"]

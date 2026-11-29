@@ -58,6 +58,30 @@ def test_signed_ohmic_route_and_ampacity_receipts(tmp_path):
     assert save(amended["revision"])["design"]["routes"][0]["ampacityProfile"]["allowedA"] == 200
 
 
+def test_ampacity_scope_alone_gates_signatures_and_preserves_ohmic_results(tmp_path):
+    call = DesignWorkspace(tmp_path / "scope.sqlite", "scope").dispatch
+    sample = call("import_design_fixture", {"fixture": "an-phu-ready", "expectedRevision": 0})
+    design = sample["design"]
+    route = design["routes"][0]
+    route["toPortId"] = route["expectedToPortId"]
+    route["ampacityExclusion"] = None
+    call("save_design_workspace", {"design": design, "expectedRevision": 1})
+    blocked = call("check_design_workspace", {"expectedRevision": 2})
+    assert len(blocked["analysis"]["blockers"]) == 1 and not blocked["technicalReady"]
+    assert blocked["analysis"]["thermal"]["assessment"] == "pass"
+    assert blocked["analysis"]["electrical"][0]["lossW"] == 810.4
+    with pytest.raises(DesignError) as rejected:
+        call("decide_design_workspace", {"action":"approve", "note":"review", "expectedRevision":3}, "chief", "reviewer")
+    assert rejected.value.code == "review_blocked"
+    route["ampacityExclusion"] = "Study of loop losses only; conductor sizing is separately reviewed."
+    call("save_design_workspace", {"design":design, "expectedRevision":3})
+    qualified = call("check_design_workspace", {"expectedRevision":4})
+    assert qualified["technicalReady"]
+    assert qualified["analysis"]["electrical"][0]["ampacity"]["status"] == "out-of-scope"
+    report = call("export_design_workspace", {"format":"html", "expectedRevision":5})["content"]
+    assert "Ngoài phạm vi" in report and route["ampacityExclusion"] in report
+
+
 @pytest.mark.parametrize("fixture", ["an-phu-hold", "an-phu-ready"])
 def test_revision_check_gate_and_report(tmp_path, fixture):
     store = DesignWorkspace(tmp_path / "study.sqlite", project_id="p1", project_name="Hồ sơ")

@@ -74,7 +74,9 @@ def test_incomplete_z_save_check_and_thermal_validity(tmp_path):
         assert electrical[key] is None
     checked = call("check_design_workspace", {"expectedRevision": 3})
     assert not checked["technicalReady"] and checked["analysis"]["checkedSampleCount"] == 0
-    assert [r["status"] for r in checked["analysis"]["results"] if r["domain"] == "electrical"] == ["missing"] * 4
+    rows = [r for r in checked["analysis"]["results"] if r["domain"] == "electrical"]
+    assert [r["status"] for r in rows if not r["id"].endswith("/ampacity")] == ["missing"] * 4
+    assert [r["status"] for r in rows if r["id"].endswith("/ampacity")] == ["out-of-scope"]
     assert all(r["status"] == "pass" for r in checked["analysis"]["erc"])
     assert checked["analysis"]["thermal"]["assessment"] == "insufficient"
     assert call("get_design_workspace", {"revision": 2})["analysis"]["electrical"][0] == full["analysis"]["electrical"][0]
