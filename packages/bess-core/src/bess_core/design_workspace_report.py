@@ -107,6 +107,20 @@ def cad_section(snapshot):
             + "<p>Phạm vi kiểm là hình hộp tham số theo kích thước khai báo.</p>" + collisions)
 
 
+def bends_section(snapshot):
+    checks = snapshot["analysis"].get("bends") or []
+    if not checks:
+        return ""
+    labels = {"pass":"Đạt", "fail":"Không đạt", "insufficient":"Thiếu dữ liệu", "straight":"Thẳng"}
+    cases = table(("Tuyến", "R tối thiểu theo tim (mm)", "Tài liệu / ấn bản / vị trí", "Phạm vi", "Kết quả"),
+                  [(b["routeId"], b["minimumRadiusMm"], " · ".join(filter(None,(b.get("documentId"),b.get("edition"),b.get("locator")))),
+                    b["scope"], labels[b["status"]]) for b in checks])
+    corners = table(("Tuyến", "Điểm uốn", "Góc đổi hướng (°)", "R khai báo (mm)", "Tiếp tuyến (mm)", "Kết quả"),
+                    [(b["routeId"], f'P{c["pointIndex"]}', c["turnDeg"], c["declaredRadiusMm"], c["tangentMm"],
+                      labels[c["status"]]) for b in checks for c in b["corners"]])
+    return "<h2>Bán kính uốn cáp</h2>" + cases + corners
+
+
 def report(snapshot, data):
     design, analysis = snapshot["design"], snapshot["analysis"]
     title, scope = escape(design["name"]), escape(design["scope"])
@@ -201,7 +215,7 @@ details{display:none}table{font-size:8.5pt}td,th{padding:4px}body{print-color-ad
 <title>Hồ sơ đề xuất · {title}</title><style>{css}</style></head><body>
 <header>Hồ sơ đề xuất kỹ thuật BESS<h1>{title}</h1><p>{scope}</p></header>
 <div class="summary"><strong>{state}</strong><p>{action}</p></div>{metadata}
-{design_basis_section(design.get("designBasis"))}{survey_section(snapshot)}{cad_section(snapshot)}
+{design_basis_section(design.get("designBasis"))}{survey_section(snapshot)}{cad_section(snapshot)}{bends_section(snapshot)}
 <h2>Phương án trình duyệt</h2><p>Các tuyến dưới đây xác định kết nối và phạm vi của phương án trình duyệt.</p>{proposal}{assistant}
 <h2>Kiểm tra sơ đồ và mạch điện</h2>{erc}{electrical}
 <p>Điện trở, sụt áp và tổn hao vòng được tính tại dòng và nhiệt độ lõi ghi trong bảng.</p>{sources}

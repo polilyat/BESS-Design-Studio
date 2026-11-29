@@ -87,7 +87,7 @@ export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:
 export function PointsEditor({design,edit,route}:{route:Route}&FormProps){
   function modify(points:Route['points']){edit({...design,routes:design.routes.map(r=>r.id===route.id?{...r,points}:r)});}
   return <div className="dw-editor"><h3>Điểm neo · {route.id}</h3><div className="dw-points">{route.points.map((p,i)=><form key={i+'-'+JSON.stringify(p)} onSubmit={event=>{
-    const data=entry(event); modify(route.points.map((point,n)=>n===i?{xMm:num(data,'x'),yMm:num(data,'y'),...elevation(data)}:point));
+    const data=entry(event); modify(route.points.map((point,n)=>n===i?{...point,xMm:num(data,'x'),yMm:num(data,'y'),...elevation(data)}:point));
   }}><strong>P{i}</strong><Field name="x" label={'X P'+i+' (mm)'} number initial={p.xMm}/><Field name="y" label={'Y P'+i+' (mm)'} number initial={p.yMm}/>
     <Field name="z" label={'Z P'+i+' (mm)'} number required={false} initial={p.zMm??undefined}/><button className="button" type="submit">Đặt P{i}</button></form>)}</div>
     {route.points.length>=2&&<button className="button" onClick={()=>{const [a,b]=route.points.slice(-2);modify([...route.points.slice(0,-1),{xMm:(a.xMm+b.xMm)/2,yMm:(a.yMm+b.yMm)/2,...(a.zMm!=null&&b.zMm!=null?{zMm:(a.zMm+b.zMm)/2}:{})},b]);}}><Plus size={13}/>Chèn điểm neo</button>}

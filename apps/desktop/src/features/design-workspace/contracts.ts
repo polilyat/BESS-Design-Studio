@@ -1,4 +1,13 @@
 export type PointMm = { xMm: number; yMm: number; zMm?: number | null };
+export type RouteWaypoint = PointMm & {bendRadiusMm?:number|null};
+export type BendRequirement = {minimumRadiusMm?:number|null;documentId?:string;edition?:string;locator?:string;
+  radiusBasis?:'centerline'|'unknown';planarAssumption?:'xy'|null};
+type BendStatus = 'pass'|'fail'|'insufficient';
+export type BendResult = BendRequirement & {routeId:string;status:BendStatus;ruleId:string;ruleVersion:string;geometryMode:string;
+  scope:string;reasons:string[];
+  corners:{pointIndex:number;turnDeg:number|null;declaredRadiusMm:number|null;tangentMm:number|null;status:BendStatus|'straight';reasons:string[]}[];
+  segments:{startIndex:number;endIndex:number;lengthMm:number|null;tangentDemandMm:number|null;status:BendStatus;reasons:string[]}[];
+};
 export type SurveyMapping = { equipmentId: string; portId: string; x: string; y: string; unit: string };
 export type SurveySite = {
   coordinateBasis?: string; timeZone?: string; measurementBoundary?: string;
@@ -45,7 +54,7 @@ export type Port = PointMm & { id: string };
 export type Equipment = { id: string; ports: Port[] };
 export type Route = {
   id: string; fromPortId: string; toPortId: string; expectedFromPortId: string; expectedToPortId: string;
-  points: PointMm[]; baseLengthM: number; returnLengthM: number; referenceGeometryMm: number;
+  points: RouteWaypoint[]; bendRequirement?:BendRequirement|null; baseLengthM: number; returnLengthM: number; referenceGeometryMm: number;
   tailMm: number; currentA: number; temperatureC: number; conductorMilliohmPerM: number; fixedMilliohm: number; source: string; boundary?:string;
   referenceTemperatureC?:number|null; temperatureCoefficientPerK?:number|null;
 };
@@ -113,7 +122,7 @@ export type Thermal = {
   tmax: {cellId:string;time:string;value:number}|null;
   delta: {hotCellId:string;coldCellId:string;time:string;value:number}|null;
 };
-export type Analysis = {erc:Finding[]; electrical:Electrical[];referenceCircuits:(Electrical&{id:string;source:string})[]; thermal:Thermal; results:Result[];blockers:string[];sampleCount:number;checkedSampleCount:number;independentlyVerifiedSampleCount:number;checkedCount:number;affectedResultIds:string[];oemQualification?:OemQualification};
+export type Analysis = {erc:Finding[]; electrical:Electrical[];referenceCircuits:(Electrical&{id:string;source:string})[]; thermal:Thermal; results:Result[];blockers:string[];sampleCount:number;checkedSampleCount:number;independentlyVerifiedSampleCount:number;checkedCount:number;affectedResultIds:string[];oemQualification?:OemQualification;bends?:BendResult[]};
 export type Decision = {action:string;note?:string;actorId?:string;role?:string;at?:string};
 export type WaypointRequest = PointMm & {expectedRevision:number;routeId:string;waypointIndex:number};
 export type AssistantChange = {source:string;actorId:string;at:string;revision:number;designRevision:number;cadRevision:number;baseRevision:number;routeId:string;waypointIndex:number;before:PointMm;after:PointMm};

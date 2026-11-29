@@ -4,6 +4,7 @@ import { EngineeringViewer, type ViewerSelection } from './EngineeringViewer';
 import { CadAssemblyEditor, cadOriginLabel, emptyCadModel } from './CadAssemblyEditor';
 import { CadInspection } from './CadInspection';
 import { CableElevation } from './CableElevation';
+import { CableBends } from './CableBends';
 import { Conditions } from './Conditions';
 import { StudyWorkbench } from './study/StudyWorkbench';
 import { DesignAssistant } from './DesignAssistant';
@@ -248,6 +249,9 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
            {analysis?.referenceCircuits?.length ? <details className="dw-editor"><summary>Mạch đối chiếu ({analysis.referenceCircuits.length})</summary>{analysis.referenceCircuits.map(c=><p key={c.id}><b>{c.id}</b> · {c.routeId} · {c.resistanceMilliohm} mΩ · {c.voltageDropV} V · {c.lossW} W · {c.source}</p>)}</details>:null}
           <fieldset disabled={!editAllowed||busy}><RouteEditor design={design} edit={edit} route={route} onChoose={id=>choose({kind:'route',id,routeId:id})}/>
           {route&&<PointsEditor design={design} edit={edit} route={route}/>}</fieldset>
+          {route&&<CableBends key={route.id} route={route} result={analysis?.bends?.find(b=>b.routeId===route.id)} locked={busy||!editAllowed}
+            edit={next=>edit({...design,routes:design.routes.map(r=>r.id===next.id?next:r)})}
+            locate={i=>{setMode('plan');choose({kind:'route',id:route.id,routeId:route.id,waypointIndex:i});}}/>}
           {route&&<CableElevation route={route} ports={design.equipment.flatMap(e=>e.ports)} result={analysis?.electrical.find(e=>e.routeId===route.id)}
             select={s=>{setMode('plan');choose(s);}}/>}</>}
         {tab==='conditions'&&<fieldset disabled={!editAllowed||busy}><Conditions key={reload} design={design} edit={edit}

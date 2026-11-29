@@ -139,6 +139,12 @@ def export_workspace_dxf(snapshot):
             vertices = [(*xy, z) for xy, z in zip(vertices, z_values, strict=True)]
         path = [p for i, p in enumerate(vertices) if i == 0 or p != vertices[i - 1]]
         route = {k: r[k] for k in ("id", "expectedFromPortId", "expectedToPortId", "fromPortId", "toPortId")}
+        bend = next((item for item in snapshot["analysis"].get("bends", []) if item["routeId"] == r["id"]), None)
+        if bend:
+            route["bendCheck"] = {k: bend.get(k) for k in ("status", "minimumRadiusMm", "documentId", "edition", "locator",
+                                                            "ruleId", "ruleVersion", "scope")}
+            route["centerlineRepresentation"] = "polyline"
+        corners = {c["pointIndex"]: c for c in bend["corners"]} if bend else {}
         layer = "ROUTE_PROJECTION" if mode == "incomplete-xyz" else "CABLE_ROUTE"
         if mode:
             route.update(geometryMode=mode, missingElevations=result["missingElevations"])
@@ -161,6 +167,9 @@ def export_workspace_dxf(snapshot):
             attach(route)
         for index, xy in enumerate(anchors):
             info = {"routeId": r["id"], "index": index}
+            if index in corners:
+                corner = corners[index]
+                info["bendCheck"] = {k: corner.get(k) for k in ("turnDeg", "declaredRadiusMm", "tangentMm", "status")}
             z = r["points"][index].get("zMm")
             if has_z:
                 info["zMm"] = z
