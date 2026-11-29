@@ -3,7 +3,7 @@ import { problem } from './transport';
 import type { PointMm, SavedSurveyDraft, Snapshot, SurveyDraftContent, SurveyDraftState, SurveyInput, SurveyMapping, SurveyPreview, SurveySite, WorkspaceCall } from './contracts';
 
 const mappingFields = [
-  ['equipmentId', 'Thiết bị'], ['portId', 'Cổng'], ['x', 'Tọa độ X'], ['y', 'Tọa độ Y'], ['unit', 'Đơn vị'],
+  ['equipmentId', 'Thiết bị'], ['portId', 'Cổng'], ['x', 'Tọa độ X'], ['y', 'Tọa độ Y'], ['z','Cao độ Z (tùy chọn)'], ['unit', 'Đơn vị'],
 ] as const;
 const emptyMapping: SurveyMapping = { equipmentId: '', portId: '', x: '', y: '', unit: '' };
 const textFields = [
@@ -15,7 +15,7 @@ const numberFields = [
   ['loadKw', 'Phụ tải (kW)'], ['ambientC', 'Nhiệt độ môi trường (°C)'],
 ] as const;
 const rowActions = { add: 'Thêm cổng', update: 'Đổi tọa độ', unchanged: 'Giữ nguyên' };
-const point = (value: PointMm | null) => value ? `${value.xMm}, ${value.yMm}` : '—';
+const point = (value: PointMm | null) => value ? [value.xMm,value.yMm,...(value.zMm!=null?[value.zMm]:[])].join(', ') : '—';
 const pageSize = 50;
 
 type SurveyFile = Pick<SurveyInput, 'filename' | 'csvText'> & Pick<SurveyPreview, 'headers'>;
@@ -61,8 +61,9 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
   const last = snapshot.surveyImports?.at(-1);
   const currentReview = review?.preview.baseRevision === snapshot.revision ? review : undefined;
   const blocked = busy || dirty || draftBusy;
-  const completeMapping = mappingFields.every(([key]) => mapping[key])
-    && new Set(Object.values(mapping)).size === mappingFields.length;
+  const mappedColumns=Object.values(mapping).filter(Boolean);
+  const completeMapping = mappingFields.every(([key]) => key==='z'||mapping[key])
+    && new Set(mappedColumns).size === mappedColumns.length;
   const canPreview = !!file?.headers.length && !!sourceVersion.trim() && completeMapping && !blocked && !loading;
 
   function clear(status = '') {
@@ -153,11 +154,12 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
         setFile({ filename: selected.name, csvText, headers: preview.headers });
         const nextMapping = {...emptyMapping};
         for (const [key] of mappingFields) {
-          if(preview.headers.includes(mapping[key])) nextMapping[key]=mapping[key];
+          const existing=mapping[key];
+          if(existing&&preview.headers.includes(existing)) nextMapping[key]=existing;
         }
         for (const [key] of mappingFields) {
-          if (!nextMapping[key]) nextMapping[key] = preview.headers.find(header =>
-            header.toLowerCase()===key.toLowerCase() && !Object.values(nextMapping).includes(header)) ?? '';
+          const match=preview.headers.find(header=>header.toLowerCase()===key.toLowerCase()&&!Object.values(nextMapping).includes(header));
+          if (!nextMapping[key]&&match) nextMapping[key]=match;
         }
         setMapping(nextMapping);
         if (!preview.headers.length) setReview({ input, preview });
@@ -235,16 +237,17 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
         </div>
         {!!file?.headers.length && <div className="dw-fields" role="group" aria-label="Ánh xạ cột CSV">
           {mappingFields.map(([key, label]) => <label key={key}>{label}
-            <select required value={mapping[key]} onChange={event => {
+            <select required={key!=='z'} value={mapping[key]??''} onChange={event => {
               const header = event.target.value;
-              setMapping(previous => ({ ...previous, [key]: header }));
+              setMapping(previous => ({ ...previous, [key]: key==='z'&&!header ? undefined : header }));
               setReview(undefined);
             }}>
-              <option value="">Chọn cột</option>
+              <option value="">{key==='z'?'Giữ cao độ hiện có':'Chọn cột'}</option>
               {file.headers.map(header => <option key={header} value={header}
                 disabled={mappingFields.some(([field]) => field !== key && mapping[field] === header)}>{header}</option>)}
             </select>
           </label>)}
+          {mapping.z&&<p>Ô Z trống giữ cao độ đã lưu. Giá trị Z dùng đơn vị chiều dài của dòng khảo sát.</p>}
         </div>}
         <details>
           <summary>Điều kiện tại hiện trường</summary>
@@ -287,6 +290,7 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
 }
 
 function SurveyReview({ preview }: { preview: SurveyPreview }) {
+  const measuredZ=preview.rows.some(row=>row.sourceZ!==undefined);
   const changes = preview.rows.filter(row => row.action !== 'unchanged').length;
   const siteChanges = [...textFields, ...numberFields].filter(([key]) =>
     (preview.siteBefore?.[key] ?? '') !== (preview.siteAfter?.[key] ?? ''));
@@ -298,12 +302,12 @@ function SurveyReview({ preview }: { preview: SurveyPreview }) {
       {(issue, index) => <tr key={index}><td>{issue.row || '—'}</td><td>{issue.column === '$file' ? 'Tệp CSV' : issue.column}</td><td>{issue.message}</td></tr>}
     </SurveyTable>}
     {!!preview.rows.length && <SurveyTable title="Chênh lệch cổng khảo sát" headers={[
-      'Dòng', 'Thiết bị / Cổng', 'X, Y nguồn', 'Hiện tại (mm)', 'Sau nhập (mm)', 'Thay đổi',
+      'Dòng', 'Thiết bị / Cổng', measuredZ?'X, Y, Z nguồn':'X, Y nguồn', 'Hiện tại (mm)', 'Sau nhập (mm)', 'Thay đổi',
     ]} items={preview.rows}>
       {row => <tr key={row.row}>
         <td>{row.row}</td><td>{row.equipmentId} <small>{row.portId}</small></td>
-        <td className="mono">{row.sourceX}, {row.sourceY} {row.unit}</td>
-        <td className="mono">{point(row.previous)}</td><td className="mono">{point(row)}</td>
+        <td className="mono">{[row.sourceX,row.sourceY,...(measuredZ?[row.sourceZ??'—']:[])].join(', ')} {row.unit}</td>
+        <td className="mono">{point(row.previous)}</td><td className="mono">{point({...row,zMm:row.zMm??row.previous?.zMm})}</td>
         <td>{rowActions[row.action]}</td>
       </tr>}
     </SurveyTable>}

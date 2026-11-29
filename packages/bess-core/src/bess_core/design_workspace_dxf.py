@@ -100,15 +100,20 @@ def export_workspace_dxf(snapshot):
     if has_z:
         meta.update(plane="XYZ", projectionLayer="ROUTE_PROJECTION")
     survey_ports = {}
+    survey_elevations = {}
     if (site := design.get("siteSurvey")) and site.get("coordinateBasis"):
         meta["coordinateBasis"] = site["coordinateBasis"]
     for entry in snapshot.get("surveyImports", []):
         for row in entry["rows"]:
-            survey_ports[(row["equipmentId"], row["portId"])] = {
+            key = (row["equipmentId"], row["portId"])
+            survey_ports[key] = {
                 "filename": entry["filename"], "sourceVersion": entry["sourceVersion"], "sha256": entry["sha256"],
                 "importRevision": entry["revision"], "row": row["row"], "unit": row["unit"],
                 "xMm": row["xMm"], "yMm": row["yMm"],
             }
+            if "sourceZ" in row:
+                survey_ports[key].update(zMm=row["zMm"], sourceZ=row["sourceZ"])
+                survey_elevations[key] = survey_ports[key]
     text("PROJECT_INFO", (min(xs), max(ys) + size * 7), size, design["name"], meta)
     text("PROJECT_INFO", (min(xs), max(ys) + size * 5), size,
          f'{snapshot["projectId"]} | R{snapshot["revision"]} | DESIGN {snapshot["designRevision"]} | CAD {snapshot["cadRevision"]}')
@@ -137,6 +142,8 @@ def export_workspace_dxf(snapshot):
             info = {"equipmentId": eq["id"], "portId": p["id"]}
             if acquisition := survey_ports.get((eq["id"], p["id"])):
                 info["lastSurveyObservation"] = acquisition
+            if height := survey_elevations.get((eq["id"], p["id"])):
+                info["lastSurveyElevationObservation"] = height
             if has_z:
                 info["zMm"] = p.get("zMm")
             point("EQUIPMENT_PORT", xy, info, p.get("zMm") or 0)

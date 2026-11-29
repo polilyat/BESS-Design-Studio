@@ -8,7 +8,7 @@ export type BendResult = BendRequirement & {routeId:string;status:BendStatus;rul
   corners:{pointIndex:number;turnDeg:number|null;declaredRadiusMm:number|null;tangentMm:number|null;status:BendStatus|'straight';reasons:string[]}[];
   segments:{startIndex:number;endIndex:number;lengthMm:number|null;tangentDemandMm:number|null;status:BendStatus;reasons:string[]}[];
 };
-export type SurveyMapping = { equipmentId: string; portId: string; x: string; y: string; unit: string };
+export type SurveyMapping = { equipmentId: string; portId: string; x: string; y: string; unit: string; z?:string };
 export type SurveySite = {
   coordinateBasis?: string; timeZone?: string; measurementBoundary?: string;
   powerKw?: number | null; energyKwh?: number | null; loadKw?: number | null; ambientC?: number | null;
@@ -26,7 +26,7 @@ export type SurveyPreview = {
   siteBefore: SurveySite | null; siteAfter: SurveySite | null;
   issues: { row: number; column: string; message: string }[];
   rows: (PointMm & {
-    row: number; equipmentId: string; portId: string; sourceX: string; sourceY: string; unit: string;
+    row: number; equipmentId: string; portId: string; sourceX: string; sourceY: string; sourceZ?:string; unit: string;
     action: 'add' | 'update' | 'unchanged'; previous: PointMm | null;
   })[];
 };
