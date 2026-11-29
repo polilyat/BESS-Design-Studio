@@ -6,7 +6,7 @@ Checkout từ ZIP nguồn 0.9.7 cần 37 tệp dữ liệu đi kèm bản cài c
 .\deploy\Restore-StudioBundleResources.ps1 -StudioDirectory '<thu-muc-ban-cai-0.9.7>'
 ```
 
-Script kiểm SHA-256 của từng tệp theo `deploy/windows-studio-0.9.7-resources.sha256`, giữ tệp worktree trùng hash và báo lỗi nếu có tệp mang nội dung khác. Các tệp được xác định theo cấu hình tài nguyên Tauri. Khi bàn giao mã nguồn, giữ tài nguyên bundle ở ngoài commit.
+Script kiểm SHA-256 của các tài nguyên kế thừa theo `deploy/windows-studio-0.9.7-resources.sha256`. Hai tệp Simscape đi cùng mã nguồn dùng SHA-256 của bản hiện hành tại `deploy/workspace-solver-resources.sha256`. Cài LibreOffice trên máy chạy backend để xuất báo cáo PDF tiếng Việt. Có thể tải bản HTML dùng cùng dữ liệu khi máy thiếu bộ kết xuất.
 
 Máy dựng cần Node.js 22, Python 3.12, uv, Rust x64 MSVC, Visual C++ Build Tools với Windows SDK và WebView2. Bản dựng này đã dùng Rust 1.100.0. Chuẩn bị Python theo lockfile, rồi chạy kiểm thử và đóng gói từ cùng worktree.
 

@@ -1,0 +1,3 @@
+fixtures/simulation/** text eol=lf
+simulation/openfoam/run.py text eol=lf
+simulation/simscape/bess_thermal_fixture.m text eol=lf
