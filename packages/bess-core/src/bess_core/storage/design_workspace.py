@@ -12,6 +12,7 @@ from ..design_workspace import Dimension, Key, WorkspaceDesign, evaluate, route_
 from ..design_workspace_dxf import export_workspace_dxf
 from ..design_workspace_report import report
 from ..design_workspace_samples import an_phu
+from ..design_result_study import STUDIES, demonstration
 from ..models import DesignError, Model
 from .c1_review import AtRevision, encoded, now, require_revision
 from .database import begin, connect, initialize
@@ -40,7 +41,7 @@ class Save(AtRevision):
 
 
 class Import(AtRevision):
-    fixture: Literal["an-phu-hold", "an-phu-ready"]
+    fixture: Literal["an-phu-hold", "an-phu-ready", "results-ab", "results-ab-incomplete"]
 
 
 class Decide(AtRevision):
@@ -372,7 +373,13 @@ class DesignWorkspace:
             if isinstance(params, Import):
                 if any(saved["design"][k] for k in ("routes", "cells", "frames", "equipment", "profiles", "evidence")):
                     raise DesignError("workspace_not_empty", "Chỉ nhập bộ mẫu vào một thiết kế trống.")
-                updated = revised(saved, an_phu(params.fixture))
+                if params.fixture in STUDIES:
+                    design, study = demonstration(params.fixture)
+                    updated = revised(saved, design)
+                    updated["resultStudy"] = {**study, "runId": f"{self.project_id}/study/{revision + 1}",
+                                              "boundDesignRev": updated["designRevision"], "boundCadRev": updated["cadRevision"]}
+                else:
+                    updated = revised(saved, an_phu(params.fixture))
             elif isinstance(params, Save):
                 updated = revised(saved, params.design)
                 if method == "preview_design_workspace":

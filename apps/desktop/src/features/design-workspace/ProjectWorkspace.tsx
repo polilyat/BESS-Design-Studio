@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Cable, CheckCheck, CircuitBoard, ClipboardCheck, Eye, FolderInput, Layers3, RotateCcw, Save, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { EngineeringViewer, type ViewerSelection } from './EngineeringViewer';
 import { Conditions } from './Conditions';
+import { StudyWorkbench } from './study/StudyWorkbench';
 import { DesignAssistant } from './DesignAssistant';
 import { EquipmentEditor, PointsEditor, RouteEditor } from './ModelEditor';
 import { Results, Review, display, verdict } from './Results';
@@ -26,6 +27,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const [error,setError]=useState(''),[notice,setNotice]=useState('');
   const [fixture,setFixture]=useState('');
   const [report,setReport]=useState('');
+  const [studyMode,setStudyMode]=useState<'thermal'|'electrical'|null>(null);
   const [reload,setReload]=useState(0);
   const alive=useRef(false);
   const cableTable=useRef<HTMLTableElement>(null);
@@ -105,9 +107,16 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   }
   if(!snapshot||!design)return <section className="dw-loading"><h2>{busy?'Đang mở workspace…':'Chưa mở được workspace'}</h2>{error&&<p role="alert">{error}</p>}<button className="button" disabled={busy} onClick={()=>setReload(n=>n+1)}>Tải lại</button></section>;
   const fixtureAllowed=!dirty&&![design.routes,design.cells,design.frames,design.equipment,design.profiles,design.evidence].some(list=>list.length);
+  if(studyMode) return <StudyWorkbench project={project} initial={snapshot} mode={studyMode}
+    onMode={setStudyMode} onBack={()=>setStudyMode(null)} onOpenCable={id=>{
+      setStudyMode(null);setReport('');choose({kind:'route',id,routeId:id});setMode('sld');setTab('cables');
+    }} call={call} onSnapshot={setSnapshot} chat={chat} canImport={fixtureAllowed&&editAllowed}/>;
   return <main className="dw-workspace"  aria-label="Workspace thiết kế">
     <header className="dw-command"><div><div className="dw-caption">Không gian kỹ thuật</div><h1>{design.name||project.title}</h1></div><div className="dw-version" data-testid="design-identity"><b>R{snapshot.designRevision}</b><span>CAD {snapshot.cadRevision}</span><small>{project.id}</small></div>
     <div className="dw-actions">
+      <div className="study-entry" role="group" aria-label="Danh mục kết quả"><span>Kết quả</span>
+        <button className="button" disabled={dirty||busy} onClick={()=>setStudyMode('electrical')}>Điện</button>
+        <button className="button" disabled={dirty||busy} onClick={()=>setStudyMode('thermal')}>Nhiệt</button></div>
       <button className="button" disabled={busy||!dirty} onClick={undo}><Undo2 size={14}/>Hoàn tác</button>
       <button className="button" disabled={busy||!dirty} onClick={cancel}><X size={14}/>Hủy nháp</button>
       <button className="button" disabled={busy||!dirty} onClick={()=>void run(async()=>{const p=await call('preview_design_workspace',{expectedRevision:snapshot.revision,design});setPreview(p);setNotice('Đã tính chênh lệch bản nháp.');})}><Eye size={14}/>Xem chênh lệch</button>
