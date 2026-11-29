@@ -65,13 +65,20 @@ export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:
         const points=chosen?.points??endpoints.map(p=>({xMm:p!.xMm,yMm:p!.yMm,...(p!.zMm!=null?{zMm:p!.zMm}:{})}));
         const numbers = Object.fromEntries(routeNumbers.map(([key])=>[key,num(form,key)])) as Pick<Route,typeof routeNumbers[number][0]>;
         const reference = val(form,'referenceTemperatureC'), coefficient=val(form,'temperatureCoefficientPerK');
+        const intent = val(form,'dimensionIntent');
         const next:Route={...chosen,...numbers,id,fromPortId:from,toPortId:to,expectedFromPortId:ef,expectedToPortId:et,points,source:val(form,'source'),boundary:val(form,'boundary'),
+          ...(intent==='xy'||intent==='xyz'?{dimensionIntent:intent}:{}),
           referenceTemperatureC:reference ? Number(reference) : (chosen?.referenceTemperatureC ?? numbers.temperatureC),
           temperatureCoefficientPerK:coefficient ? Number(coefficient) : null};
         edit({...design,routes:chosen?design.routes.map(r=>r.id===id?next:r):[...design.routes,next]});onChoose(id);setCreating(false);setError('');
       }catch(reason){setError(String(reason));}
     }}>
       <label>Mã tuyến<input name="id" required defaultValue={chosen?.id} readOnly={!!chosen}/></label>
+      <label>Cơ sở hình học<select name="dimensionIntent" defaultValue={chosen?.dimensionIntent??''}>
+        {!chosen?.dimensionIntent&&<option value="">Theo dữ liệu tọa độ của tuyến</option>}
+        <option value="xyz">Không gian XYZ · cần cao độ các điểm và cổng</option>
+        <option value="xy">Mặt bằng XY · chỉ có tọa độ ngang</option>
+      </select></label>
       {([['expectedFromPortId','Cổng đi thiết kế'],['expectedToPortId','Cổng đến thiết kế'],['fromPortId','Cổng đi thực tế'],['toPortId','Cổng đến thực tế']] as const).map(([key,label])=><label key={key}>{label}
         <select name={key} defaultValue={chosen?.[key]??''} required={key.startsWith('expected')}><option value="">Chưa đấu nối</option>{ports.map(p=><option key={p.id}>{p.id}</option>)}</select></label>)}
       {routeNumbers.map(([key,label])=><Field key={key} name={key} label={label} number initial={chosen?.[key]}/>)}

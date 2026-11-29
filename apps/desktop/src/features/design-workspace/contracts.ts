@@ -54,6 +54,7 @@ export type Port = PointMm & { id: string };
 export type Equipment = { id: string; ports: Port[] };
 export type Route = {
   id: string; fromPortId: string; toPortId: string; expectedFromPortId: string; expectedToPortId: string;
+  dimensionIntent?: 'xy' | 'xyz';
   points: RouteWaypoint[]; bendRequirement?:BendRequirement|null; baseLengthM: number; returnLengthM: number; referenceGeometryMm: number;
   tailMm: number; currentA: number; temperatureC: number; conductorMilliohmPerM: number; fixedMilliohm: number; source: string; boundary?:string;
   referenceTemperatureC?:number|null; temperatureCoefficientPerK?:number|null;
