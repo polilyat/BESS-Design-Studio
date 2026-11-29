@@ -54,6 +54,23 @@ def design_basis_section(basis):
             + "<h3>Tiêu chuẩn theo công trình</h3>" + standards)
 
 
+def survey_section(snapshot):
+    imports = snapshot.get("surveyImports", [])
+    if not imports:
+        return ""
+    site = snapshot["design"].get("siteSurvey") or {}
+    fields = (("Hệ tọa độ cục bộ", "coordinateBasis"), ("Múi giờ khảo sát", "timeZone"),
+              ("Công suất định mức (kW)", "powerKw"), ("Năng lượng định mức (kWh)", "energyKwh"),
+              ("Công suất phụ tải (kW)", "loadKw"), ("Nhiệt độ môi trường (°C)", "ambientC"),
+              ("Ranh giới đo", "measurementBoundary"))
+    settings = table(("Điều kiện hiện trường", "Giá trị khai báo"),
+                     [(label, site[key]) for label, key in fields if site.get(key) is not None and site[key] != ""])
+    files = table(("Tệp khảo sát", "Phiên bản nguồn", "Revision nhập", "Số dòng", "Đơn vị gốc", "SHA-256"),
+                  [(entry["filename"], entry["sourceVersion"], entry["revision"], len(entry["rows"]),
+                    ", ".join(entry["units"]), entry["sha256"]) for entry in imports])
+    return "<h2>Khảo sát hiện trường</h2>" + settings + files
+
+
 def oem_section(basis, qualification):
     labels = {"not-required": "Không yêu cầu trong phạm vi ca tính",
               "insufficient": "Chưa đủ bằng chứng", "unverified": "Chưa xác minh độc lập"}
@@ -167,7 +184,7 @@ details{display:none}table{font-size:8.5pt}td,th{padding:4px}body{print-color-ad
 <title>Hồ sơ đề xuất · {title}</title><style>{css}</style></head><body>
 <header>Hồ sơ đề xuất kỹ thuật BESS<h1>{title}</h1><p>{scope}</p></header>
 <div class="summary"><strong>{state}</strong><p>{action}</p></div>{metadata}
-{design_basis_section(design.get("designBasis"))}
+{design_basis_section(design.get("designBasis"))}{survey_section(snapshot)}
 <h2>Phương án trình duyệt</h2><p>Các tuyến dưới đây xác định kết nối và phạm vi của phương án trình duyệt.</p>{proposal}{assistant}
 <h2>Kiểm tra sơ đồ và mạch điện</h2>{erc}{electrical}
 <p>Điện trở, sụt áp và tổn hao vòng được tính tại dòng và nhiệt độ lõi ghi trong bảng.</p>{sources}

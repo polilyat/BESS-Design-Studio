@@ -72,6 +72,16 @@ def export_workspace_dxf(snapshot):
     size = max(1, max(max(xs) - min(xs), max(ys) - min(ys)) / 125)
     meta = {k: snapshot[k] for k in ("projectId", "revision", "designRevision", "cadRevision", "state")}
     meta.update(caseId=design["caseId"], name=design["name"], units="mm", plane="XY", coordinateScope="project-local")
+    survey_ports = {}
+    if (site := design.get("siteSurvey")) and site.get("coordinateBasis"):
+        meta["coordinateBasis"] = site["coordinateBasis"]
+    for entry in snapshot.get("surveyImports", []):
+        for row in entry["rows"]:
+            survey_ports[(row["equipmentId"], row["portId"])] = {
+                "filename": entry["filename"], "sourceVersion": entry["sourceVersion"], "sha256": entry["sha256"],
+                "importRevision": entry["revision"], "row": row["row"], "unit": row["unit"],
+                "xMm": row["xMm"], "yMm": row["yMm"],
+            }
     text("PROJECT_INFO", (min(xs), max(ys) + size * 7), size, design["name"], meta)
     text("PROJECT_INFO", (min(xs), max(ys) + size * 5), size,
          f'{snapshot["projectId"]} | R{snapshot["revision"]} | DESIGN {snapshot["designRevision"]} | CAD {snapshot["cadRevision"]}')
@@ -79,7 +89,10 @@ def export_workspace_dxf(snapshot):
     for eq in design["equipment"]:
         for p in eq["ports"]:
             xy = ports[p["id"]]
-            point("EQUIPMENT_PORT", xy, {"equipmentId": eq["id"], "portId": p["id"]})
+            info = {"equipmentId": eq["id"], "portId": p["id"]}
+            if acquisition := survey_ports.get((eq["id"], p["id"])):
+                info["lastSurveyObservation"] = acquisition
+            point("EQUIPMENT_PORT", xy, info)
             text("LABEL", (xy[0] + size / 2, xy[1] + size / 2), size, f'{eq["id"]} / {p["id"]}')
     for r in design["routes"]:
         anchors = [(p["xMm"], p["yMm"]) for p in r["points"]]
