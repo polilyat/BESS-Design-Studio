@@ -1,4 +1,5 @@
 """Project-scoped FastAPI review against the opt-in PostgreSQL QA database."""
+import json
 import os
 from uuid import uuid4
 
@@ -8,8 +9,10 @@ import pytest
 @pytest.mark.skipif(not os.environ.get("BESS_TEST_POSTGRES_DSN"), reason="External PostgreSQL QA DSN required")
 def test_authenticated_workspace_review_and_separate_signatures(monkeypatch):
     from fastapi.testclient import TestClient
+    from bess_core.desktop import api as request_api
     from bess_core.server.api import app
     from bess_core.server.auth import bootstrap, start_session
+    from bess_core.server.c1_mcp import Session
     from bess_core.server.database import connect, migrate
 
     monkeypatch.setenv("BESS_POSTGRES_DSN", os.environ["BESS_TEST_POSTGRES_DSN"])
@@ -40,6 +43,25 @@ def test_authenticated_workspace_review_and_separate_signatures(monkeypatch):
     def rpc(method, body, who, expected=200, project=first):
         return post(f"/v1/projects/{project}/engineering/{method}", body, who, expected)
 
+    def mcp_session(who, project=first):
+        token = who["Authorization"].removeprefix("Bearer ")
+        endpoint = f"/v1/projects/{project}/engineering/"
+        session = Session(lambda method, body: request_api(client, "http://testserver", endpoint + method, body, token))
+        init = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}}
+        assert session.respond(json.dumps(init))["result"]["protocolVersion"] == "2025-11-25"
+        assert session.respond('{"jsonrpc":"2.0","method":"notifications/initialized"}') is None
+        return session
+
+    def tool(session, name, args):
+        return session.respond(json.dumps({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": name, "arguments": args},
+        }))
+
+    viewer_mcp = mcp_session(viewer)
+    editor_mcp = mcp_session(editor)
+    outside_mcp = mcp_session(outsider)
+    admin_mcp = mcp_session(admin_headers)
+    investor_mcp = mcp_session(investor)
     rpc("get_design_workspace", {}, {}, 401)
     rpc("get_design_workspace", {}, outsider, 403)
     rpc("get_design_workspace", {}, viewer, project=second, expected=403)
@@ -47,29 +69,48 @@ def test_authenticated_workspace_review_and_separate_signatures(monkeypatch):
     assert empty["projectId"] == first and empty["design"]["name"] == "QA Đông"
     fixture = {"fixture": "an-phu-ready", "expectedRevision": 0}
     rpc("import_design_fixture", fixture, viewer, 403)
-    design = rpc("import_design_fixture", fixture, editor)["design"]
+    for session, method, args in [
+        (outside_mcp, "get_design_workspace", {}),
+        (mcp_session(viewer, second), "get_design_workspace", {}),
+        (outside_mcp, "import_design_fixture", fixture),
+        (viewer_mcp, "import_design_fixture", fixture),
+    ]:
+        denied = tool(session, method, args)["result"]
+        assert denied["isError"] and denied["structuredContent"]["code"] == "forbidden"
+    assert tool(viewer_mcp, "get_design_workspace", {"projectId": second})["error"]["code"] == -32602
+    assert tool(editor_mcp, "import_design_fixture", fixture | {"actorId": reviewer_id})["error"]["code"] == -32602
+    design = tool(editor_mcp, "import_design_fixture", fixture)["result"]["structuredContent"]["design"]
     route = design["routes"][0]
     route["toPortId"] = route["expectedToPortId"]
     body = {"expectedRevision": 1, "design": design}
     rpc("save_design_workspace", body, viewer, 403)
-    rpc("save_design_workspace", body, editor)
+    saved = rpc("save_design_workspace", body, editor)
     assert rpc("save_design_workspace", body, editor, 409)["code"] == "revision_conflict"
+    stale = tool(investor_mcp, "save_design_workspace", body)["result"]
+    assert stale["isError"] and stale["structuredContent"]["code"] == "revision_conflict"
+    assert stale["structuredContent"]["actualRevision"] == 2
+    assert tool(investor_mcp, "get_design_workspace", {})["result"]["structuredContent"] == saved
     checked = rpc("check_design_workspace", {"expectedRevision": 2}, editor)
     assert checked["technicalReady"] and checked["analysis"]["electrical"][0]["lossW"] == 810.4
     decision = {"expectedRevision": 3, "action": "approve", "note": "Reviewed sample fixtures"}
     rpc("decide_design_workspace", decision, editor, 403)
     rpc("decide_design_workspace", decision | {"action": "accept"}, investor, 400)
+    early = tool(investor_mcp, "decide_design_workspace", decision | {"action": "accept"})["result"]
+    assert early["isError"] and early["structuredContent"]["code"] == "review_blocked"
 
     # The project owner can perform the chief step, but cannot also record the investor step.
     chief = rpc("decide_design_workspace", decision, admin_headers)
     after = {"expectedRevision": 4, "action": "accept", "note": "Sample decision"}
-    rpc("decide_design_workspace", after, admin_headers, 403)
+    same_actor = tool(admin_mcp, "decide_design_workspace", after)["result"]
+    assert same_actor["isError"] and same_actor["structuredContent"]["code"] == "forbidden"
     rpc("decide_design_workspace", after, reviewer, 403)
-    accepted = rpc("decide_design_workspace", after, investor)
+    accepted = tool(investor_mcp, "decide_design_workspace", after)["result"]["structuredContent"]
     assert accepted["state"] == "accepted" and accepted["decisions"][1]["actorId"] == investor_id
     assert chief["decisions"][0]["actorId"] != investor_id
     assert rpc("get_design_workspace", {}, viewer) == accepted
     assert rpc("get_design_workspace", {}, admin_headers, project=second)["revision"] == 0
+    exported = tool(viewer_mcp, "export_design_workspace", {"expectedRevision": 5, "format": "json"})
+    assert json.loads(exported["result"]["structuredContent"]["content"]) == accepted
 
     design["profileId"] = "strict"
     rpc("save_design_workspace", {"design": design, "expectedRevision": 5}, editor)

@@ -1,4 +1,4 @@
-"""Expose a configured project's C1 review through MCP stdio."""
+"""Expose a configured project's C1 review and design workspace through MCP stdio."""
 
 import argparse
 import json
@@ -13,7 +13,8 @@ from pydantic import ValidationError
 
 from ..desktop import api, server_url
 from ..models import DesignError
-from ..storage.c1_review import PARAMS
+from ..storage.c1_review import PARAMS as C1_PARAMS
+from ..storage.design_workspace import ASSISTANT_PREVIEW, PARAMS as WORKSPACE_PARAMS, READ as WORKSPACE_READ
 
 
 PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
@@ -24,13 +25,25 @@ DESCRIPTIONS = {
     "check_c1_review": "Record the CAD, electrical and thermal reference checks for the saved review revision.",
     "decide_c1_review": "Record or update a concept-only decision with a review note. Reviewer permission is required.",
     "export_c1_review": "Return an HTML report or draft DXF as content for the expected saved revision.",
+    "get_design_workspace": "Read the current saved design workspace or a specific workspace revision.",
+    "preview_design_workspace": "Evaluate a draft design against the expected workspace revision without saving it.",
+    "save_design_workspace": "Save a design against the expected workspace revision.",
+    "import_design_fixture": "Load a registered training fixture into an empty design workspace.",
+    "check_design_workspace": "Record engineering checks against the expected workspace revision.",
+    "decide_design_workspace": "Record a technical approval, return, or investor decision on the expected workspace revision.",
+    "export_design_workspace": "Return the JSON snapshot, HTML report, or draft DXF for the expected workspace revision.",
+    ASSISTANT_PREVIEW: "Preview a waypoint change and return a confirmation token for the issuing account and revision.",
+    "confirm_design_assistant_waypoint": "Apply a previously previewed waypoint change with its confirmation token.",
+    "record_design_assistant_waypoint_input": "Record which dimensions an engineer must provide for a waypoint change.",
 }
+PARAMS = C1_PARAMS | WORKSPACE_PARAMS
+READ_ONLY = {"get_c1_review", "preview_c1_review", "export_c1_review", ASSISTANT_PREVIEW} | WORKSPACE_READ
 
 
 def tools():
     return [
         {"name": name, "description": description, "inputSchema": PARAMS[name].model_json_schema(by_alias=True),
-         "annotations": {"readOnlyHint": name in {"get_c1_review", "preview_c1_review", "export_c1_review"}, "openWorldHint": False}}
+         "annotations": {"readOnlyHint": name in READ_ONLY, "openWorldHint": False}}
         for name, description in DESCRIPTIONS.items()
     ]
 
@@ -79,7 +92,7 @@ class Session:
             result = {"tools": tools()}
         elif method == "tools/call":
             name, args = params.get("name"), params.get("arguments", {})
-            if not isinstance(name, str) or name not in PARAMS or not isinstance(args, dict):
+            if not isinstance(name, str) or name not in DESCRIPTIONS or not isinstance(args, dict):
                 return error(-32602, "Invalid tool or arguments")
             try:
                 validated = PARAMS[name].model_validate(args)

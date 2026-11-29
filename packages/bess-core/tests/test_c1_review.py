@@ -15,6 +15,7 @@ from bess_core.desktop import Desktop
 from bess_core.rpc import Rpc
 from bess_core.server.c1_mcp import Session
 from bess_core.storage.c1_review import C1Review
+from bess_core.storage.design_workspace import PARAMS as WORKSPACE_PARAMS
 from test_core import FIXTURES as REPO_FIXTURES
 from test_postgres_engineering import project_database  # noqa: F401
 
@@ -46,9 +47,15 @@ def test_sidecar_mcp_lists_tools_without_api_or_token(monkeypatch, capsys):
         initialized, listed, called = map(json.loads, stdout)
     assert initialized["result"]["protocolVersion"] == "2025-11-25"
     listed_tools = {tool["name"]: tool for tool in listed["result"]["tools"]}
-    assert len(listed_tools) == 6
+    assert set(listed_tools) == {
+        "get_c1_review", "preview_c1_review", "save_c1_review", "check_c1_review", "decide_c1_review", "export_c1_review",
+    } | WORKSPACE_PARAMS.keys()
     assert listed_tools["preview_c1_review"]["annotations"]["readOnlyHint"]
     assert listed_tools["preview_c1_review"]["inputSchema"] == listed_tools["save_c1_review"]["inputSchema"]
+    for name, params in WORKSPACE_PARAMS.items():
+        assert listed_tools[name]["inputSchema"] == params.model_json_schema(by_alias=True)
+    assert listed_tools["preview_design_assistant_waypoint"]["annotations"]["readOnlyHint"]
+    assert not listed_tools["save_design_workspace"]["annotations"]["readOnlyHint"]
     assert called["result"]["structuredContent"]["code"] == "unauthorized"
     assert capsys.readouterr().err == ""
 
@@ -233,7 +240,7 @@ def test_membership_api_and_project_bound_mcp(monkeypatch):
     assert session.respond('{"jsonrpc":"2.0","method":"notifications/initialized"}') is None
     assert {tool["name"] for tool in mcp("tools/list", {})["result"]["tools"]} == {
         "get_c1_review", "preview_c1_review", "save_c1_review", "check_c1_review", "decide_c1_review", "export_c1_review",
-    }
+    } | WORKSPACE_PARAMS.keys()
     rejected = mcp("tools/call", {"name": "get_c1_review", "arguments": {"projectId": str(uuid4())}})
     assert rejected["error"]["code"] == -32602
     saved = mcp("tools/call", {"name": "save_c1_review", "arguments": candidate(0)})
