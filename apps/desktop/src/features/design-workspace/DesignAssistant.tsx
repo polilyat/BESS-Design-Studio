@@ -34,7 +34,9 @@ export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,di
   const pending=proposal?.baseRevision===snapshot.revision && proposal.routeId===routeId && proposal.waypointIndex===index && !dirty ? proposal : undefined;
   const previous=snapshot.analysis.electrical.find(r=>r.routeId===routeId);
   const next=pending?.preview.analysis.electrical.find(r=>r.routeId===routeId);
-  const [message,setMessage]=useState('');
+  const [feedback,setFeedback]=useState({text:'',revision:snapshot.revision});
+  const message=feedback.revision===snapshot.revision?feedback.text:'';
+  const setMessage=(text:string,revision=snapshot.revision)=>setFeedback({text,revision});
   const reset=()=>{onPreview(undefined);setMessage('');};
   const selectPoint=(id:string,i?:number)=>{
     reset();setX('');setY('');
@@ -43,6 +45,9 @@ export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,di
   function ask(text:string) {
     reset();setRequest('');
     const q=normalize(text);
+    if (/\b(rack|pack|tu dien|thiet bi)\b/.test(q)&&/doi|move|dich/.test(q)) {
+      setIntent('help');setMessage('Lệnh dời hiện hỗ trợ điểm giữa của tuyến cáp. Chọn tuyến trên CAD để đề xuất tọa độ.');return;
+    }
     if (/doi|sua|move|dich|neo|tọa|toa|\bxy\b/.test(q)) {
       setIntent('move');setX('');setY('');
       const named=design.routes.filter(r=>q.split(/[\s,;:()]+/).includes(normalize(r.id)));
@@ -84,7 +89,7 @@ export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,di
         if(head.revision!==pending.baseRevision) {
           const current=head.design.routes.find(r=>r.id===pending.routeId)?.points[pending.waypointIndex];
           onSave(head,'Bản nền đã đổi từ hồ sơ '+pending.baseRevision+' sang '+head.revision+'.');
-          setMessage('Điểm nền khi đề xuất '+pointLabel(pending.before)+'. Hiện tại '+(current?pointLabel(current):'đã bỏ điểm')+'. Hãy xem trước lại trên phiên bản mới.');
+          setMessage('Điểm nền khi đề xuất '+pointLabel(pending.before)+'. Hiện tại '+(current?pointLabel(current):'đã bỏ điểm')+'. Hãy xem trước lại trên phiên bản mới.',head.revision);
           return;
         }
         throw error;
@@ -93,7 +98,7 @@ export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,di
   }
   const erc=analysis.erc.filter(r=>!routeId||r.routeId===routeId);
   const {tmax,delta}=analysis.thermal;
-  const audit=snapshot.assistantChange;
+  const changes=snapshot.assistantHistory??(snapshot.assistantChange?[snapshot.assistantChange]:[]);
   return <section className="dw-assistant" aria-label="Trợ lý thiết kế">
     <header><h2>Trợ lý thiết kế</h2><small>Công cụ tại máy · Hồ sơ {snapshot.revision}</small></header>
     <div className="dw-assistant-body">
@@ -143,7 +148,7 @@ export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,di
         {delta&&<button className="dw-probe" onClick={()=>onFocus({kind:'cell',id:delta.hotCellId,time:delta.time,metric:'delta'})}><b>ΔT · {display(delta.value)} K</b>{delta.hotCellId} / {delta.coldCellId} · {delta.time}</button>}
         <small>{design.thermalSource}</small>
       </div>}
-      {audit&&<details><summary>Thay đổi đã xác nhận · CAD {audit.cadRevision}</summary><p>{audit.routeId} · P{audit.waypointIndex} · {pointLabel(audit.before)} → {pointLabel(audit.after)}</p><small>{audit.actorId} · {audit.at}</small></details>}
+      {!!changes.length&&<details><summary>Lịch sử đề xuất đã áp dụng ({changes.length})</summary>{changes.map(audit=><article key={audit.revision}><p>{audit.routeId} · P{audit.waypointIndex} · {pointLabel(audit.before)} → {pointLabel(audit.after)}</p><small>Hồ sơ {audit.revision} · CAD {audit.cadRevision} · {audit.actorId} · {audit.at}</small></article>)}</details>}
       {!!snapshot.assistantInputRequests?.length&&<details><summary>Lịch sử yêu cầu bổ sung ({snapshot.assistantInputRequests.length})</summary>{snapshot.assistantInputRequests.map(r=><p key={r.revision}>{r.routeId} · P{r.waypointIndex} · cần {r.missingDimensions.map(d=>d==='xMm'?'X':'Y').join(', ')} (mm) · {r.actorId} · hồ sơ {r.baseRevision}</p>)}</details>}
     </div>
     <form className="dw-assistant-prompt" onSubmit={e=>{e.preventDefault();if(request.trim())ask(request);}}>

@@ -101,7 +101,7 @@ def geometry(design):
 def initial(name):
     design = WorkspaceDesign.model_validate({"name": name}).model_dump(by_alias=True)
     return {"revision": 0, "designRevision": 0, "cadRevision": 0, "design": design, "check": None,
-            "thermalBasisVersion": 2, "thermalBasis": None, "decisions": []}
+            "thermalBasisVersion": 2, "thermalBasis": None, "decisions": [], "assistantHistory": []}
 
 
 def connected_polyline(route, ports):
@@ -161,6 +161,20 @@ def restore_basis(conn, workspace):
     workspace["thermalBasis"] = thermal_basis(first) if design["frames"] else None
     workspace["thermalBasisVersion"] = 2
     design.setdefault("requiredEvidenceIds", [item["id"] for item in first["evidence"]])
+
+
+def restore_assistant_history(conn, workspace):
+    if "assistantHistory" in workspace:
+        return
+    records = conn.execute("SELECT revision,workspace_json FROM design_workspace_revision "
+                           "WHERE revision<=? AND workspace_json LIKE ? ORDER BY revision",
+                           (workspace["revision"], '%"assistantChange"%'))
+    history = []
+    for revision, payload in records:
+        change = json.loads(payload).get("assistantChange")
+        if change and change["revision"] == revision:
+            history.append(change)
+    workspace["assistantHistory"] = history
 
 
 def revised(old, design):
@@ -310,6 +324,7 @@ class DesignWorkspace:
             head = conn.execute("SELECT revision,workspace_json FROM design_workspace_revision "
                                 "ORDER BY revision DESC LIMIT 1").fetchone()
             saved = json.loads(head[1]) if head else initial(self.name)
+            restore_assistant_history(conn, saved)
             restore_basis(conn, saved)
             revision = saved["revision"]
             if isinstance(params, Read):
@@ -319,6 +334,7 @@ class DesignWorkspace:
                     if selected and not row:
                         raise DesignError("unknown_revision", "Không tìm thấy phiên bản đã chọn.")
                     saved = json.loads(row[0]) if row else initial(self.name)
+                    restore_assistant_history(conn, saved)
                     restore_basis(conn, saved)
                 return snapshot(self.project_id, saved, saved["revision"] == revision)
             require_revision(params, revision)
@@ -353,6 +369,7 @@ class DesignWorkspace:
                     return {**change, "token": token, "preview": preview}
                 updated["assistantChange"] = {**change, "at": now(), "revision": revision + 1,
                                               "designRevision": updated["designRevision"], "cadRevision": updated["cadRevision"]}
+                updated["assistantHistory"] = [*saved["assistantHistory"], updated["assistantChange"]]
             else:
                 result = snapshot(self.project_id, saved, True)
                 if isinstance(params, Decide):

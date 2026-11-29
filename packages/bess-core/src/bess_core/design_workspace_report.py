@@ -63,19 +63,19 @@ def report(snapshot, data):
     proposal = table(("Tuyến đề xuất", "Cổng đi dự kiến", "Cổng đến dự kiến", "Ranh giới tính điện"),
                      [(r["id"], r["expectedFromPortId"], r["expectedToPortId"], r["boundary"]) for r in design["routes"]])
     assistant = ""
-    if change := snapshot.get("assistantChange"):
-        before, after = change["before"], change["after"]
+    if changes := snapshot.get("assistantHistory"):
         assistant = "<h3>Chỉnh điểm uốn qua trợ lý</h3>" + table(
             ("Tuyến", "Điểm uốn", "X trước (mm)", "Y trước (mm)", "X sau (mm)", "Y sau (mm)",
              "Người xác nhận", "Thời điểm", "Hồ sơ nền → lưu", "Thiết kế / CAD"),
-            [(change["routeId"], change["waypointIndex"] + 1, before["xMm"], before["yMm"], after["xMm"],
-              after["yMm"], change["actorId"], change["at"], f'R{change["baseRevision"]} → R{change["revision"]}',
-              f'{change["designRevision"]} / {change["cadRevision"]}')])
+            [(change["routeId"], f'P{change["waypointIndex"]}', change["before"]["xMm"], change["before"]["yMm"],
+              change["after"]["xMm"], change["after"]["yMm"], change["actorId"], change["at"],
+              f'R{change["baseRevision"]} → R{change["revision"]}', f'{change["designRevision"]} / {change["cadRevision"]}')
+             for change in changes])
     if requests := snapshot.get("assistantInputRequests"):
         axes = {"xMm": "X (mm)", "yMm": "Y (mm)"}
         assistant += "<h3>Yêu cầu bổ sung tọa độ</h3>" + table(
             ("Tuyến", "Điểm uốn", "Tọa độ cần bổ sung", "Người ghi", "Thời điểm", "Hồ sơ nền → ghi", "Thiết kế / CAD"),
-            [(r["routeId"], r["waypointIndex"] + 1, ", ".join(axes[d] for d in r["missingDimensions"]), r["actorId"],
+            [(r["routeId"], f'P{r["waypointIndex"]}', ", ".join(axes[d] for d in r["missingDimensions"]), r["actorId"],
               r["at"], f'R{r["baseRevision"]} → R{r["revision"]}', f'{r["designRevision"]} / {r["cadRevision"]}')
              for r in requests])
     erc = table(("Tuyến", "Đầu", "Cổng yêu cầu", "Cổng đang nối", "Kết quả ERC"),

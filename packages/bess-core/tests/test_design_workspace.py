@@ -173,6 +173,9 @@ def test_assistant_waypoint_confirmation_is_bound_to_project_actor_revision_and_
     assert "Chỉnh điểm uốn qua trợ lý" in html and "R2 → R3" in html
     edited = reopened("save_design_workspace", {"expectedRevision": 4, "design": design})
     assert "assistantChange" not in edited
+    assert edited["assistantHistory"] == [change]
+    report = reopened("export_design_workspace", {"expectedRevision": edited["revision"], "format": "html"})["content"]
+    assert f'<td>P{change["waypointIndex"]}</td>' in report and "R2 → R3" in report
     assert reopened("get_design_workspace", {"revision": 3})["assistantChange"] == change
 
 
