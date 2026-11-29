@@ -29,6 +29,8 @@ DESCRIPTIONS = {
     "preview_design_workspace": "Evaluate a draft design against the expected workspace revision without saving it.",
     "save_design_workspace": "Save a design against the expected workspace revision.",
     "import_design_fixture": "Load a registered training fixture into an empty design workspace.",
+    "preview_design_survey": "Preview a mapped UTF-8 survey CSV with per-cell errors and proposed port coordinates in mm.",
+    "commit_design_survey": "Atomically import the mapped survey into this project at the expected revision.",
     "check_design_workspace": "Record engineering checks against the expected workspace revision.",
     "decide_design_workspace": "Record a technical approval, return, or investor decision on the expected workspace revision.",
     "export_design_workspace": "Return the JSON snapshot, HTML report, or draft DXF for the expected workspace revision.",

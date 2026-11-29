@@ -32,6 +32,22 @@ class Equipment(Model):
     ports: list[Port] = Field(default_factory=list, max_length=128)
 
 
+class SiteSurvey(Model):
+    coordinate_basis: Description | None = None
+    time_zone: Ref | None = None
+    power_kw: Nonnegative | None = None
+    energy_kwh: Nonnegative | None = None
+    load_kw: Nonnegative | None = None
+    ambient_c: Temperature | None = None
+    measurement_boundary: Description | None = None
+
+    @model_validator(mode="after")
+    def valid_site_zone(self):
+        if self.time_zone and not valid_zone(self.time_zone):
+            raise ValueError("Múi giờ khảo sát không hợp lệ.")
+        return self
+
+
 class Conductor(Model):
     temperature_c: Temperature
     conductor_milliohm_per_m: Nonnegative
@@ -170,6 +186,7 @@ class WorkspaceDesign(Model):
     thermal_boundary: Description = "Các cell đã cung cấp trong từng khung cùng thời điểm"
     scope: Description = "Kiểm tra mô hình theo đầu vào và tiêu chí của dự án"
     design_basis: DesignBasis | None = Field(default=None, exclude_if=lambda value: value is None)
+    site_survey: SiteSurvey | None = Field(default=None, exclude_if=lambda value: value is None)
 
     oem_basis: OemBasis | None = Field(default=None, exclude_if=lambda value: value is None)
 

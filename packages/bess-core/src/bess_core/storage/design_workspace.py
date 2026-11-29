@@ -12,6 +12,7 @@ from ..design_workspace import Dimension, Key, WorkspaceDesign, evaluate, route_
 from ..design_workspace_dxf import export_workspace_dxf
 from ..design_workspace_report import report
 from ..design_workspace_samples import an_phu
+from ..design_workspace_survey import SurveySheet, survey_preview
 from ..design_result_study import STUDIES, demonstration
 from ..models import DesignError, Model
 from .c1_review import AtRevision, encoded, now, require_revision
@@ -43,6 +44,10 @@ class Save(AtRevision):
 
 class Import(AtRevision):
     fixture: Literal["an-phu-hold", "an-phu-ready", "results-ab", "results-ab-incomplete"]
+
+
+class SurveyImport(AtRevision, SurveySheet):
+    pass
 
 
 class Decide(AtRevision):
@@ -83,11 +88,12 @@ ASSISTANT_PREVIEW = "preview_design_assistant_waypoint"
 _ASSISTANT_KEY = token_bytes(32)
 
 PARAMS = {"get_design_workspace": Read, "preview_design_workspace": Save, "save_design_workspace": Save,
+          "preview_design_survey": SurveyImport, "commit_design_survey": SurveyImport,
           "import_design_fixture": Import, "check_design_workspace": AtRevision, "decide_design_workspace": Decide,
           "export_design_workspace": Export, ASSISTANT_PREVIEW: WaypointProposal,
           "confirm_design_assistant_waypoint": ConfirmWaypointProposal,
           "record_design_assistant_waypoint_input": RecordWaypointInput}
-READ = {"get_design_workspace", "preview_design_workspace", "export_design_workspace"}
+READ = {"get_design_workspace", "preview_design_workspace", "preview_design_survey", "export_design_workspace"}
 
 
 def digest(obj):
@@ -95,7 +101,7 @@ def digest(obj):
 
 
 def geometry(design):
-    return [design["equipment"], [[r[k] for k in ("id", "expectedFromPortId", "expectedToPortId",
+    return [(design.get("siteSurvey") or {}).get("coordinateBasis"), design["equipment"], [[r[k] for k in ("id", "expectedFromPortId", "expectedToPortId",
              "fromPortId", "toPortId", "points", "referenceGeometryMm", "tailMm", "baseLengthM", "returnLengthM")]
              for r in design["routes"]]]
 
@@ -143,6 +149,8 @@ def thermal_basis(design):
               sorted((c.id, c.group_id) for c in model.cells), circuits]
     if model.design_basis and (conditions := model.design_basis.calculation_conditions()):
         inputs.append(conditions)
+    if model.site_survey:
+        inputs.append(model.site_survey.model_dump(by_alias=True, exclude_none=True))
     return digest(inputs)
 
 
@@ -325,6 +333,8 @@ def snapshot(project_id, workspace, latest):
             dependency = [r, [ports[p] for p in (r["expectedFromPortId"], r["expectedToPortId"])]]
             if domain == "electrical" and conditions:
                 dependency.append(conditions)
+            if domain == "electrical" and design.site_survey:
+                dependency.append(design.site_survey.model_dump(by_alias=True, exclude_none=True))
         elif domain == "thermal":
             d = workspace["design"]
             dependency = [d["frames"], d["cells"], d["thermalSource"], d["timeZone"], row.get("ruleSource")]
@@ -368,7 +378,8 @@ def snapshot(project_id, workspace, latest):
     state = ({"approve": "approved", "return": "step7", "accept": "accepted", "decline": "declined"}[decisions[-1]["action"]]
              if decisions and (active or decisions[-1]["action"] == "return") else "ready" if ready else "blocked" if active else "draft")
     public_check = {k: v for k, v in check.items() if k != "records"} if check else None
-    return {**workspace, "projectId": project_id, "check": public_check, "checked": active,
+    return {**workspace, "surveyImports": workspace.get("surveyImports", []),
+            "projectId": project_id, "check": public_check, "checked": active,
             "current": latest, "technicalReady": ready, "analysis": analysis, "state": state}
 
 
@@ -415,6 +426,8 @@ class DesignWorkspace:
                     restore_assistant_history(conn, saved)
                     restore_basis(conn, saved)
                 return snapshot(self.project_id, saved, saved["revision"] == revision)
+            if isinstance(params, SurveyImport):
+                return self.survey(conn, method, params, saved, str(actor_id))
             require_revision(params, revision)
             if isinstance(params, Export):
                 return export(snapshot(self.project_id, saved, True), params.format)
@@ -430,6 +443,14 @@ class DesignWorkspace:
                 else:
                     updated = revised(saved, an_phu(params.fixture))
             elif isinstance(params, Save):
+                survey = saved["design"].get("siteSurvey")
+                if "site_survey" in params.design.model_fields_set:
+                    supplied = params.design.site_survey
+                    if (supplied.model_dump(by_alias=True) if supplied else None) != survey:
+                        raise DesignError("survey_source_required", "Thay khai báo khảo sát qua bản nhập có nguồn.")
+                elif survey is not None:
+                    params.design = WorkspaceDesign.model_validate(params.design.model_dump(by_alias=True, exclude_unset=True)
+                                                                  | {"siteSurvey": survey})
                 updated = revised(saved, params.design, params.replace_thermal_dataset)
                 if method == "preview_design_workspace":
                     return snapshot(self.project_id, updated, updated is saved) | {"preview": True}
@@ -473,6 +494,43 @@ class DesignWorkspace:
                 updated = {**updated, "revision": revision + 1}
                 conn.execute("INSERT INTO design_workspace_revision VALUES (?,?)", (revision + 1, encoded(updated)))
             return snapshot(self.project_id, updated, True)
+
+    def survey(self, conn, method, params, saved, actor):
+        revision = saved["revision"]
+        preview_only = method == "preview_design_survey"
+        imports = saved.get("surveyImports", [])
+        # Use the immutable contents and field mapping, never an ID supplied by the renderer.
+        identity = params.model_dump(by_alias=True, exclude_unset=True, exclude={"expected_revision", "csv_text"})
+        try:
+            raw = params.csv_text.encode("utf-8")
+            file_hash = sha256(raw).hexdigest()
+            import_key = digest([file_hash, identity])
+        except UnicodeEncodeError as failure:
+            raise DesignError("invalid_survey", "Cần tệp và khai báo UTF-8 hợp lệ.") from failure
+        if not preview_only and imports and params.expected_revision != revision:
+            last = imports[-1]
+            if (last["revision"] == revision and last["baseRevision"] == params.expected_revision
+                    and last["actorId"] == actor and last["importKey"] == import_key):
+                return snapshot(self.project_id, saved, True)
+        require_revision(params, revision)
+        preview, design = survey_preview(self.project_id, saved, params, len(raw), file_hash)
+        if preview_only:
+            return preview
+        if not preview["valid"]:
+            raise DesignError("invalid_survey", "Bảng khảo sát chưa hợp lệ.", issues=preview["issues"])
+        updated = revised(saved, design)
+        if updated is saved:
+            if any(entry["importKey"] == import_key for entry in imports):
+                return snapshot(self.project_id, saved, True)
+            updated = {**saved, "designRevision": saved["designRevision"] + 1, "decisions": []}
+        receipt = {key: preview[key] for key in ("filename", "sha256", "sourceVersion", "rows")}
+        receipt.update(mapping=params.mapping.model_dump(by_alias=True), units=sorted({r["unit"] for r in preview["rows"]}),
+                       canonicalUnit="mm", siteDeclarations=identity.get("siteSurvey") or {},
+                       importKey=import_key, actorId=actor, at=now(), baseRevision=revision, revision=revision + 1,
+                       designRevision=updated["designRevision"], cadRevision=updated["cadRevision"])
+        updated = {**updated, "surveyImports": [*imports, receipt], "revision": revision + 1}
+        conn.execute("INSERT INTO design_workspace_revision VALUES (?,?)", (revision + 1, encoded(updated)))
+        return snapshot(self.project_id, updated, True)
 
     @staticmethod
     def decide(saved, result, params, actor_id, role):

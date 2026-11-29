@@ -137,3 +137,17 @@ def test_authenticated_workspace_review_and_separate_signatures(monkeypatch):
     logged = rpc("record_design_assistant_waypoint_input", request, editor)
     assert logged["assistantInputRequests"][0]["actorId"] == editor_id
     assert logged["cadRevision"] == saved["cadRevision"] and logged["designRevision"] == saved["designRevision"]
+
+    survey = {"expectedRevision": logged["revision"], "filename": "survey.csv", "sourceVersion": "A",
+              "mapping": {k: k for k in ("equipmentId", "portId", "x", "y", "unit")},
+              "csvText": "equipmentId,portId,x,y,unit\nEast,Socket-99,1.2,0,m"}
+    preview = rpc("preview_design_survey", survey, viewer)
+    assert preview["valid"] and preview["rows"][0]["xMm"] == 1200
+    rpc("commit_design_survey", survey, viewer, 403)
+    rpc("preview_design_survey", survey, outsider, 403)
+    denied = tool(mcp_session(editor, second), "commit_design_survey", survey)["result"]
+    assert denied["isError"] and denied["structuredContent"]["code"] == "forbidden"
+    response = tool(editor_mcp, "commit_design_survey", survey)["result"]["structuredContent"]
+    assert response["surveyImports"][0]["actorId"] == editor_id
+    assert rpc("commit_design_survey", survey, editor) == response
+    assert rpc("get_design_workspace", {}, admin_headers, project=second)["surveyImports"] == []
