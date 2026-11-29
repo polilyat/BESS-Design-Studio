@@ -283,7 +283,7 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
     {currentReview && <SurveyReview key={currentReview.preview.sha256} preview={currentReview.preview} />}
     {last && <details className="dw-survey-source">
       <summary>Lần nhập gần nhất · {last.filename} · hồ sơ {last.revision}</summary>
-      <p>Phiên bản nguồn {last.sourceVersion} · đơn vị nguồn {last.units.join(', ')} · R{last.designRevision} · CAD {last.cadRevision}</p>
+      <p>Phiên bản nguồn {last.sourceVersion} · đơn vị nguồn {last.units.join(', ')} · Thiết kế D{last.designRevision} · CAD {last.cadRevision}</p>
       <p className="mono">SHA-256 {last.sha256}</p>
     </details>}
   </section>;

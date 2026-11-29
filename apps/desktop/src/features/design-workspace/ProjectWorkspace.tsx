@@ -220,7 +220,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,in
       setStudyMode(null);setReport('');choose({kind:'route',id,routeId:id});setMode('sld');setTab('cables');
     }} call={call} onSnapshot={setSnapshot} chat={chat} canImport={fixtureAllowed&&editAllowed}/>;
   return <main className="dw-workspace"  aria-label="Workspace thiết kế">
-    <header className="dw-command"><div><div className="dw-caption">Không gian kỹ thuật</div><h1>{design.name||project.title}</h1></div><div className="dw-version" data-testid="design-identity"><b>R{snapshot.designRevision}</b><span>CAD {snapshot.cadRevision}</span><small>{project.id}</small></div>
+    <header className="dw-command"><div><div className="dw-caption">Không gian kỹ thuật</div><h1>{design.name||project.title}</h1></div><div className="dw-version" data-testid="design-identity"><b>Thiết kế D{snapshot.designRevision}</b><span>CAD {snapshot.cadRevision}</span><small>{project.id}</small></div>
     <div className="dw-actions">
       <div className="study-entry" role="group" aria-label="Danh mục kết quả"><span>Kết quả</span>
         <button className="button" disabled={dirty||busy} onClick={()=>openResults('electrical')}>Điện</button>
@@ -235,7 +235,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,in
       <button className="button primary" disabled={busy||!dirty||!editAllowed} onClick={()=>void run(async()=>accept(await call('save_design_workspace',{expectedRevision:snapshot.revision,design}),'Đã lưu phiên bản thiết kế.'))}><Save size={14}/>Lưu phiên bản</button>
       <button className="button" disabled={busy||dirty||!editAllowed} onClick={recheck}><CheckCheck size={15}/>Chạy kiểm tra</button>
     </div></header>
-    <div className="dw-statusline"><span className={'dw-state '+(dirty?'pending':'')}>{dirty?'Bản nháp chưa lưu':verdict(snapshot.state)}</span><span>{snapshot.checked&&!dirty?'Kết quả còn hiệu lực':snapshot.check?'Kết quả cũ':'Chưa kiểm'}</span><span>Phiên bản hồ sơ {snapshot.revision}</span>
+    <div className="dw-statusline"><span className={'dw-state '+(dirty?'pending':'')}>{dirty?'Bản nháp chưa lưu':verdict(snapshot.state)}</span><span>{snapshot.checked&&!dirty?'Kết quả còn hiệu lực':snapshot.check?'Kết quả cũ':'Chưa kiểm'}</span><span>Hồ sơ {snapshot.revision}</span>
       <button className="dw-reload" title="Mở lại phiên bản đã lưu" disabled={busy||dirty} onClick={()=>setReload(n=>n+1)}><RotateCcw size={13}/>Mở lại</button>
       {busy&&<span role="status">Đang xử lý…</span>}{notice&&<span role="status">{notice}</span>}
     </div>
