@@ -27,6 +27,7 @@ class ColumnMapping(Model):
     x: Header
     y: Header
     unit: Header
+    z: Header = Field(default="", exclude_if=lambda value: not value.strip())
 
 
 class SurveySheet(Model):
@@ -88,6 +89,7 @@ def survey_preview(project_id, saved, sheet, size_bytes, file_hash):
     existing_equipment = set(equipment)
     owners = {p["id"]: eq["id"] for eq in equipment.values() for p in eq["ports"]}
     ports = {p["id"]: p for eq in equipment.values() for p in eq["ports"]}
+    elevated = {key for key, port in ports.items() if port.get("zMm") is not None}
     seen = set()
     line = 1
     try:
@@ -138,7 +140,9 @@ def survey_preview(project_id, saved, sheet, size_bytes, file_hash):
                 issue(line, mapping["unit"], "Đơn vị chiều dài phải là mm, cm hoặc m.")
             coords = {}
             if scale is not None:
-                for axis in ("x", "y"):
+                for axis in ("x", "y", "z"):
+                    if axis == "z" and not values.get("z"):
+                        continue
                     mm = coordinate(values[axis], scale)
                     if mm is None:
                         issue(line, mapping[axis], "Cần số hữu hạn trong khoảng ±1.000.000.000 mm.")
@@ -156,11 +160,17 @@ def survey_preview(project_id, saved, sheet, size_bytes, file_hash):
             if port is None and len(eq["ports"]) >= 128:
                 issue(line, mapping["portId"], "Một thiết bị hỗ trợ tối đa 128 cổng.")
                 continue
-            previous = {key: port[key] for key in coords} if port else None
-            action = "unchanged" if coords == previous else "update" if port else "add"
+            previous = None
+            action = "add"
+            if port is not None:
+                previous = {key: port[key] for key in ("xMm", "yMm")}
+                if "zMm" in coords or port.get("zMm") is not None:
+                    previous["zMm"] = port.get("zMm")
+                action = "update" if any(value != previous[key] for key, value in coords.items()) else "unchanged"
             rows.append({"row": line, "equipmentId": eq_id, "portId": port_id, "unit": unit,
                          "equipmentAction": "existing" if eq_id in existing_equipment else "new",
                          "sourceX": record[indices["x"]], "sourceY": record[indices["y"]],
+                         **({"sourceZ": record[indices["z"]]} if "zMm" in coords else {}),
                          **coords, "previous": previous, "action": action})
             if port is None:
                 eq["ports"].append({"id": port_id, **coords})
@@ -175,6 +185,8 @@ def survey_preview(project_id, saved, sheet, size_bytes, file_hash):
     installed = (design.get("cadModel") or {}).get("instances")
     if old_basis and old_basis != new_basis and (installed or design["routes"] or owners.keys() - seen):
         issue(1, "coordinateBasis", "Đổi mốc tọa độ cần khảo sát lại toàn bộ cổng và chuyển hệ các tuyến, cụm CAD hiện có.")
+    elif old_basis and old_basis != new_basis and elevated - {row["portId"] for row in rows if "zMm" in row}:
+        issue(1, "coordinateBasis", "Đổi mốc tọa độ cần đo lại cao độ Z của các cổng đã có cao độ.")
     if issues:
         return report, None
     try:
@@ -183,7 +195,8 @@ def survey_preview(project_id, saved, sheet, size_bytes, file_hash):
     except CadLayerLocked as failure:
         source = next((row for row in rows if row["portId"] == failure.details.get("anchorPortId") and row["previous"]), None)
         if source:
-            axis = "x" if source["xMm"] != source["previous"]["xMm"] else "y"
+            axis = next(axis for axis in ("x", "y", "z")
+                        if axis + "Mm" in source and source[axis + "Mm"] != source["previous"].get(axis + "Mm"))
             issue(source["row"], mapping[axis], str(failure))
         else:
             issue(1, "$file", str(failure))
