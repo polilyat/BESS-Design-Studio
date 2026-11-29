@@ -49,3 +49,7 @@
 .dw-tabs{position:sticky;top:0;z-index:2;background:var(--panel)}
 .dw-endpoint{font:inherit;text-align:left}.dw-endpoint[aria-pressed=true]{font-weight:700;text-decoration:underline;color:var(--accent)}
 @media(max-height:600px){.dw-figure{max-height:43%}}
+.dw-chat-context{flex:none;padding:7px 13px;border-bottom:1px solid var(--line);background:var(--raised);font-size:11px;color:var(--soft);overflow-wrap:anywhere}
+.dw-chat-context strong{color:var(--ink)}.dw-chat>.dw-chatbox,.dw-chat>.chat-dock{flex:1;min-height:0}
+.dw-thermal .button b{margin-left:6px}.dw-thermal [data-status=pass] b{color:var(--success)}.dw-thermal [data-status=fail] b,.dw-thermal [data-status=stale] b{color:var(--danger)}
+.dw-workspace .dw-resume{margin:0 15px 12px}

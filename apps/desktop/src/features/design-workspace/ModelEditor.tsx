@@ -62,7 +62,10 @@ export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:
         if(endpoints.some(p=>!p))throw Error('Cần chọn hai cổng thiết kế.');
         const points=chosen?.points??endpoints.map(p=>({xMm:p!.xMm,yMm:p!.yMm}));
         const numbers = Object.fromEntries(routeNumbers.map(([key])=>[key,num(form,key)])) as Pick<Route,typeof routeNumbers[number][0]>;
-        const next:Route={...chosen,...numbers,id,fromPortId:from,toPortId:to,expectedFromPortId:ef,expectedToPortId:et,points,source:val(form,'source'),boundary:val(form,'boundary')};
+        const reference = val(form,'referenceTemperatureC'), coefficient=val(form,'temperatureCoefficientPerK');
+        const next:Route={...chosen,...numbers,id,fromPortId:from,toPortId:to,expectedFromPortId:ef,expectedToPortId:et,points,source:val(form,'source'),boundary:val(form,'boundary'),
+          referenceTemperatureC:reference ? Number(reference) : (chosen?.referenceTemperatureC ?? numbers.temperatureC),
+          temperatureCoefficientPerK:coefficient ? Number(coefficient) : null};
         edit({...design,routes:chosen?design.routes.map(r=>r.id===id?next:r):[...design.routes,next]});onChoose(id);setCreating(false);setError('');
       }catch(reason){setError(String(reason));}
     }}>
@@ -70,6 +73,8 @@ export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:
       {([['expectedFromPortId','Cổng đi thiết kế'],['expectedToPortId','Cổng đến thiết kế'],['fromPortId','Cổng đi thực tế'],['toPortId','Cổng đến thực tế']] as const).map(([key,label])=><label key={key}>{label}
         <select name={key} defaultValue={chosen?.[key]??''} required={key.startsWith('expected')}><option value="">Chưa đấu nối</option>{ports.map(p=><option key={p.id}>{p.id}</option>)}</select></label>)}
       {routeNumbers.map(([key,label])=><Field key={key} name={key} label={label} number initial={chosen?.[key]}/>)}
+      <label>Nhiệt độ tham chiếu của điện trở (°C)<input type="number" step="any" name="referenceTemperatureC" placeholder="Mặc định bằng nhiệt độ dây" defaultValue={chosen?.referenceTemperatureC??undefined}/></label>
+      <Field name="temperatureCoefficientPerK" label="Hệ số nhiệt điện trở (1/K)" number required={false} initial={chosen?.temperatureCoefficientPerK??undefined}/>
       <Field name="boundary" label="Ranh giới đo điện" initial={chosen?.boundary}/>
       <Field name="source" label="Nguồn thông số cáp" initial={chosen?.source}/>
       <button className="button" type="submit">{chosen?'Áp dụng thông số tuyến':'Thêm tuyến'}</button>

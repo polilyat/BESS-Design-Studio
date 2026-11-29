@@ -133,11 +133,13 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
           const validated=await call('preview_design_workspace',{expectedRevision:snapshot.revision,design:input});
           setHistory(h=>[...h,validated.design]);setPreview(validated);setNotice('Đã nạp và kiểm tra cấu trúc mô hình.');
         })}/></fieldset>}
-        {tab==='checks'&&(analysis?<><div className="dw-checkcounts">{analysis.sampleCount} mẫu · {analysis.checkedSampleCount??0} mẫu đã kiểm · {analysis.checkedCount} kết quả đã kiểm</div><Results analysis={analysis} focus={focus}/>
+        {tab==='checks'&&(analysis?<><div className="dw-checkcounts">{design.thermalDataKind==='synthetic'?'Dữ liệu mẫu':'Dữ liệu cung cấp'} · {analysis.sampleCount} giá trị nhiệt · {analysis.checkedSampleCount??0} đã kiểm bằng quy tắc · {analysis.independentlyVerifiedSampleCount??0} đã xác minh độc lập · {analysis.checkedCount} kết quả đã kiểm</div><Results analysis={analysis} focus={focus}/>
           {snapshot.check&&<details className="dw-editor"><summary>Các kết quả tính lại ({snapshot.check.recheckedResultIds.length}) · hồ sơ {snapshot.check.revision}</summary><p>{snapshot.check.at}</p><ul>{snapshot.check.recheckedResultIds.map(id=><li key={id}>{id}</li>)}</ul></details>}</>:<p className="dw-hint">Xem chênh lệch để tính lại bản nháp.</p>)}
-        {tab==='review'&&<>{personal&&<p className="dw-hint">Máy trạm cục bộ mô phỏng hai vai trò ký duyệt.</p>}<Review snapshot={snapshot} actorId={actorId} role={project.role??'viewer'} locked={busy||dirty} decide={(action,note)=>void run(async()=>accept(await call('decide_design_workspace',{expectedRevision:snapshot.revision,action,note}),'Đã ghi quyết định.'))} download={download}/></>}
+        {tab==='review'&&<>{personal&&<p className="dw-hint">Máy trạm cục bộ mô phỏng hai vai trò ký duyệt.</p>}
+          <Review key={snapshot.decisions.length} snapshot={snapshot} actorId={actorId} role={project.role??'viewer'} locked={busy||dirty} decide={(action,note)=>void run(async()=>accept(await call('decide_design_workspace',{expectedRevision:snapshot.revision,action,note}),'Đã ghi quyết định.'))} download={download}/>
+          {snapshot.state==='step7'&&editAllowed&&<button className="button dw-resume" onClick={()=>setTab('conditions')}>Bổ sung điều kiện và bằng chứng ở bước 7</button>}</>}
       </div></div>
-      <aside className="dw-chat" aria-label="Trao đổi cạnh bản vẽ">{chat}</aside>
+      <aside className="dw-chat" aria-label="Trao đổi cạnh bản vẽ">{selection&&<div className="dw-chat-context">Đang chọn <strong>{selection.id}</strong>{selection.time&&<span> · {selection.time}</span>}</div>}{chat}</aside>
     </div>
   </main>;
 }

@@ -5,9 +5,10 @@ export type Route = {
   id: string; fromPortId: string; toPortId: string; expectedFromPortId: string; expectedToPortId: string;
   points: PointMm[]; baseLengthM: number; returnLengthM: number; referenceGeometryMm: number;
   tailMm: number; currentA: number; temperatureC: number; conductorMilliohmPerM: number; fixedMilliohm: number; source: string; boundary?:string;
+  referenceTemperatureC?:number|null; temperatureCoefficientPerK?:number|null;
 };
 export type Design = {
-  name: string; caseId: string; timeZone: string;
+  name: string; caseId: string; timeZone: string; thermalDataKind?:'supplied'|'synthetic';
   equipment: Equipment[]; routes: Route[]; cells: {id:string;groupId?:string}[];
   frames: {time:string; temperatures:Record<string,number>}[];
   profiles: {id:string; maxC:number; maxDeltaK:number; version?:string; source:string}[]; profileId:string;
@@ -17,10 +18,11 @@ export type Electrical = {routeId:string;lengthM:number|null;resistanceMilliohm:
 export type Finding = {id:string;routeId:string;portId:string;end:'from'|'to';status:string;message:string};
 export type Result = {id:string;domain:string;objectId:string;caseId:string;source:string;boundary:string;unit:string;ruleId:string;ruleVersion:string;ruleSource?:string;validity:string;checkedAt?:string;threshold:unknown;value:unknown;status:string};
 export type Thermal = {
+  sourceMatchesCase?:boolean;
   tmax: {cellId:string;time:string;value:number}|null;
   delta: {hotCellId:string;coldCellId:string;time:string;value:number}|null;
 };
-export type Analysis = {erc:Finding[]; electrical:Electrical[];referenceCircuits:(Electrical&{id:string;source:string})[]; thermal:Thermal; results:Result[];blockers:string[];sampleCount:number;checkedSampleCount:number;checkedCount:number;affectedResultIds:string[]};
+export type Analysis = {erc:Finding[]; electrical:Electrical[];referenceCircuits:(Electrical&{id:string;source:string})[]; thermal:Thermal; results:Result[];blockers:string[];sampleCount:number;checkedSampleCount:number;independentlyVerifiedSampleCount:number;checkedCount:number;affectedResultIds:string[]};
 export type Decision = {action:string;note?:string;actorId?:string;role?:string;at?:string};
 export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string};
 export type Project = {id:string;title:string;role?:string};

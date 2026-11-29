@@ -33,7 +33,7 @@ function ProjectChat({id}:{id:string}) {
   </div>;
 }
 
-export function BrowserHost({onExit}:{onExit?:()=>void}) {
+export function BrowserHost({onExit,skin}:{onExit?:()=>void;skin?:'daylight'|'graphite'}) {
   const [projects,setProjects] = useState<Project[]>([]);
   const [active,setActive] = useState<Project>();
   const [title,setTitle] = useState('');
@@ -60,7 +60,7 @@ export function BrowserHost({onExit}:{onExit?:()=>void}) {
     return ()=>{live=false;};
   },[refresh]);
 
-  return <div className="studio dw-app" data-skin="daylight">
+  return <div className="studio dw-app" data-skin={skin??(localStorage.getItem('bess-theme')==='graphite'?'graphite':'daylight')}>
     <header className="dw-topbar"><div className="dw-brand"><span><CircuitBoard size={20}/></span>BESS Design Studio</div>
       {active&&<><i/><div className="dw-active-title">{active.title}</div></>}
       <div className="dw-top-actions">{onExit&&<button className="button" onClick={()=>{if(mayLeave())onExit();}}>Công cụ Studio</button>}{active&&<button className="button" disabled={busy} onClick={()=>{if(mayLeave()){setDirty(false);setActive(undefined);sessionStorage.removeItem('bess-open-workspace');}}}><FolderOpen size={15}/>Dự án</button>}</div>

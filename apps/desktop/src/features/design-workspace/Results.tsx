@@ -4,7 +4,8 @@ import type { Analysis, Result, Snapshot } from './contracts';
 import type { ViewerSelection } from './EngineeringViewer';
 
 type Focus=(selection:ViewerSelection)=>void;
-export const display=(value:unknown):string=>value==null?'—':typeof value==='object'?JSON.stringify(value):String(value);
+const numberFormat = new Intl.NumberFormat('vi-VN', {maximumFractionDigits:4, useGrouping:false});
+export const display=(value:unknown):string=>value==null?'—':typeof value==='number'?numberFormat.format(value):typeof value==='object'?JSON.stringify(value):String(value);
 export const verdict=(state:string)=>({current:'Còn hiệu lực',unchanged:'Đầu vào còn nguyên',unchecked:'Chưa kiểm',stale:'Đã cũ',historical:'Lịch sử',modeled:'Đã tính',missing:'Thiếu dữ liệu',pass:'Đạt',fail:'Không đạt',insufficient:'Thiếu dữ liệu',unverified:'Chưa kiểm',blocked:'Bị chặn',ready:'Đủ điều kiện',draft:'Bản thiết kế',approved:'Đã duyệt kỹ thuật',step7:'Trả về bước 7',accepted:'Đã chấp thuận',declined:'Đã từ chối'}[state]??state);
 function Rows({rows}:{rows:Result[]}){
   return <div className="dw-tablewrap"><table><thead><tr><th>Đối tượng / ca</th><th>Quy tắc</th><th>Giá trị</th><th>Ngưỡng</th><th>Ranh giới đo / nguồn</th><th>Kết luận</th></tr></thead>
@@ -12,11 +13,14 @@ function Rows({rows}:{rows:Result[]}){
 }
 export function Results({analysis,focus}:{analysis:Analysis;focus:Focus}){
   const {tmax,delta}=analysis.thermal;
+  const peak = analysis.results.find(item=>item.domain==='thermal' && item.id.endsWith('/tmax'));
+  const spread = analysis.results.find(item=>item.domain==='thermal' && item.id.endsWith('/delta'));
   return <section className="dw-editor"><h3>Kiểm tra điện và nhiệt</h3>
     <div className="dw-findings">{analysis.erc.map(r=><button className="dw-finding" key={r.id} data-status={r.status} onClick={()=>focus({kind:r.portId?'port':'route',id:r.portId||r.routeId,routeId:r.routeId,end:r.end})}>
       <Crosshair size={15}/><strong>{r.routeId}</strong><span>{r.portId||'Cổng chưa đấu'}</span><span>{r.message}</span><b>{verdict(r.status)}</b></button>)}</div>
-    <div className="dw-thermal"><button className="button" disabled={!tmax} onClick={()=>tmax&&focus({kind:'cell',id:tmax.cellId,time:tmax.time,metric:'tmax'})}>Tmax {tmax?display(tmax.value)+' °C · '+tmax.cellId+' · '+tmax.time:'—'}</button>
-    <button className="button" disabled={!delta} onClick={()=>delta&&focus({kind:'cell',id:delta.hotCellId,time:delta.time,metric:'delta'})}>ΔT {delta?display(delta.value)+' K · '+delta.hotCellId+' / '+delta.coldCellId+' · '+delta.time:'—'}</button></div>
+    {analysis.thermal.sourceMatchesCase===false && analysis.sampleCount>0 && <p className="dw-warning" role="status">Khung nhiệt đang hiển thị thuộc ca cũ. Bổ sung nguồn của ca hiện tại trong Điều kiện.</p>}
+    <div className="dw-thermal"><button className="button" data-status={peak?.status} disabled={!tmax} onClick={()=>tmax&&focus({kind:'cell',id:tmax.cellId,time:tmax.time,metric:'tmax'})}>Tmax {tmax?display(tmax.value)+' °C · '+tmax.cellId+' · '+tmax.time:'—'}{peak&&<b>{verdict(peak.status)}</b>}</button>
+    <button className="button" data-status={spread?.status} disabled={!delta} onClick={()=>delta&&focus({kind:'cell',id:delta.hotCellId,time:delta.time,metric:'delta'})}>ΔT {delta?display(delta.value)+' K · '+delta.hotCellId+' / '+delta.coldCellId+' · '+delta.time:'—'}{spread&&<b>{verdict(spread.status)}</b>}</button></div>
     <details><summary>Kết quả và căn cứ ({analysis.results.length})</summary><Rows rows={analysis.results}/></details>
   </section>;
 }
@@ -28,7 +32,7 @@ export function Review({snapshot,role,locked,decide,download,actorId}:{actorId?:
   return <section className="dw-editor"><h3>Phê duyệt và hồ sơ</h3>
     <p><strong>{verdict(state)}</strong> · {checked?'Kết quả còn hiệu lực':snapshot.check?'Kết quả phiên bản trước':'Chưa có kết quả đã kiểm'}</p>
     {snapshot.analysis.blockers.length>0&&<ul className="dw-blockers">{snapshot.analysis.blockers.map((s,i)=><li key={i}>{display(s)}</li>)}</ul>}
-    <label>Ý kiến quyết định<textarea value={note} onChange={e=>setNote(e.target.value)} rows={2}/></label>
+    <label>Ý kiến quyết định<textarea value={note} onChange={e=>setNote(e.target.value)} rows={2} maxLength={2000} placeholder="Ghi căn cứ duyệt hoặc nội dung cần bổ sung"/></label>
     <div className="dw-subgrid"><div><h4>Kỹ sư trưởng</h4>
     <button className="button" disabled={locked||!canReview||!checked||!technicalReady||!note.trim()||decisions.length>0} onClick={()=>decide('approve',note)}>Duyệt kỹ thuật</button>
     <button className="button" disabled={locked||!canReview||!note.trim()||decisions.length>0} onClick={()=>decide('return',note)}>Trả về bước 7</button></div>

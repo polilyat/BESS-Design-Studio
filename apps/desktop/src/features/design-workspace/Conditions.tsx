@@ -9,10 +9,11 @@ export function Conditions({design,edit,importDesign}:Props){
     try{action(k=>String(data.get(k)??'').trim());setError('');}catch(reason){setError(String(reason));}
   }
   return <section className="dw-editor"><h3>Điều kiện tính và bằng chứng</h3>
-  <form className="dw-fields" key={[design.name,design.caseId,design.timeZone,design.thermalSource].join('|')} onSubmit={e=>submit(e,get=>edit({...design,name:get('name'),caseId:get('case'),timeZone:get('zone'),thermalSource:get('source'),thermalBoundary:get('boundary'),scope:get('scope'),frameCoverage:get('coverage') as Design['frameCoverage']}))}>
+  <form className="dw-fields" key={[design.name,design.caseId,design.timeZone,design.thermalSource,design.thermalDataKind].join('|')} onSubmit={e=>submit(e,get=>edit({...design,name:get('name'),caseId:get('case'),timeZone:get('zone'),thermalSource:get('source'),thermalBoundary:get('boundary'),scope:get('scope'),frameCoverage:get('coverage') as Design['frameCoverage'],thermalDataKind:get('dataKind') as Design['thermalDataKind']}))}>
     <label>Tên phương án<input name="name" defaultValue={design.name} required/></label><label>Mã ca tính<input name="case" defaultValue={design.caseId} required/></label>
     <label>Múi giờ<input name="zone" defaultValue={design.timeZone} required/></label><label>Nguồn trường nhiệt<input name="source" defaultValue={design.thermalSource}/></label>
     <label>Ranh giới nhiệt<input name="boundary" defaultValue={design.thermalBoundary}/></label>
+    <label>Loại dữ liệu nhiệt<select name="dataKind" defaultValue={design.thermalDataKind??'supplied'}><option value="supplied">Dữ liệu do kỹ sư cung cấp</option><option value="synthetic">Dữ liệu mẫu giả định</option></select></label>
     <label>Phạm vi thiết kế<input name="scope" defaultValue={design.scope}/></label>
     <label>Độ phủ khung nhiệt<select name="coverage" defaultValue={design.frameCoverage}><option value="all-cells">Toàn bộ cell</option><option value="reported-group-extrema">Cực trị từng nhóm</option></select></label>
     <button className="button">Áp dụng điều kiện</button>

@@ -534,7 +534,7 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
     setEngineeringDirty(false);
     return true;
   };
-  if (engineeringOpen && !selectedProject) return <BrowserHost onExit={() => setEngineeringOpen(false)} />;
+  if (engineeringOpen && !selectedProject) return <BrowserHost skin={theme} onExit={() => setEngineeringOpen(false)} />;
   return <div className="studio" data-skin={theme}>
     {atlasOpen&&<ReferenceAtlas close={()=>setAtlasOpen(false)} navigate={openFromAtlas} available={destinations}/>}
     <header className="titlebar">
