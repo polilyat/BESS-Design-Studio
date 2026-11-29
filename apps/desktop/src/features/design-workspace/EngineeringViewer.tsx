@@ -342,6 +342,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
     onSelect({ kind: 'route', id: routeId, routeId, waypointIndex: index });
+    if (canMoveCad === false) return;
     svg.current.setPointerCapture(event.pointerId);
     const next = { design, routeId, index, pointerId: event.pointerId, origin: p, grab, next: p };
     drag.current = next;
@@ -388,7 +389,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
 
   function moveWithKey(event: KeyboardEvent<SVGCircleElement>, routeId: string, index: number, p: PointMm) {
     const direction = arrowDirections[event.key];
-    if (!direction || drag.current) return;
+    if (!direction || drag.current || canMoveCad === false) return;
     event.preventDefault();
     const step = event.shiftKey ? 10 : 1;
     onMoveRoutePoint(routeId, index, point(p.xMm + direction[0] * step, p.yMm + direction[1] * step));
@@ -399,6 +400,9 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
   }
 
   const selectedWire = design.routes.find(({ id }) => id === selectedRoute);
+  const activeIndex = selection?.kind === 'route' && selection.id === selectedWire?.id ? selection.waypointIndex : undefined;
+  const activePoint = activeIndex===undefined ? undefined : selectedWire?.points[activeIndex];
+  const focusMarker = activePoint ? layout.coordinates.project(moving && moving.index===activeIndex ? moving.next : activePoint) : undefined;
   const cadWorldDelta = activeCad?.next?.worldDelta;
   const frameCaption = moving ? `P${moving.index} · X ${screenNumber.format(moving.next.xMm)} mm · Y ${screenNumber.format(moving.next.yMm)} mm`
     : cadWorldDelta && activeCad ? 'Đang di chuyển '+activeCad.instance.id+' · ΔX '+screenNumber.format(cadWorldDelta.xMm)+' mm · ΔY '+screenNumber.format(cadWorldDelta.yMm)+' mm'
@@ -587,6 +591,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
         const screen = layout.coordinates.project(active);
         return <circle className="engineering-viewer-anchor" key={index} data-moving={isMoving}
           tabIndex={0} role="button" aria-label={`Điểm neo P${index} · X ${active.xMm} mm · Y ${active.yMm} mm`}
+          aria-pressed={activeIndex===index}
           aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
           cx={screen.xMm} cy={screen.yMm} r="7"
           onPointerDown={(event) => startDrag(event, selectedWire.id, index, p)}
@@ -599,6 +604,11 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
           <title>{`P${index} · ${active.xMm}, ${active.yMm} mm`}</title>
         </circle>;
       })}
+      {plan&&focusMarker&&<g className="engineering-viewer-selected-vertex" aria-hidden="true" pointerEvents="none">
+        <circle cx={focusMarker.xMm} cy={focusMarker.yMm} r="12"/>
+        <text x={focusMarker.xMm+(focusMarker.xMm>sceneWidth/2?-14:14)} y={Math.max(15,focusMarker.yMm-12)}
+          textAnchor={focusMarker.xMm>sceneWidth/2?'end':'start'}>P{activeIndex}</text>
+      </g>}
       {plan && sceneWidth >= 120 && sceneHeight >= 80 && <g className="engineering-viewer-scale" aria-hidden="true"
         transform={`translate(0 ${sceneHeight - planHeight})`}>
         <path d="M22 320v12h70v-7" />
