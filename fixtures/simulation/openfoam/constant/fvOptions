@@ -1,0 +1,20 @@
+FoamFile
+{
+    format ascii;
+    class dictionary;
+    object fvOptions;
+}
+
+#include "../caseParameters"
+
+pressureGradient
+{
+    type vectorSemiImplicitSource;
+    selectionMode all;
+    volumeMode specific;
+
+    sources
+    {
+        U (($accelerationMS2 0 0) 0);
+    }
+}

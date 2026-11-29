@@ -24,6 +24,7 @@ from ..models import DesignError, Model
 from .c1_review import AtRevision, encoded, now, require_revision
 from .database import begin, connect, initialize
 from .design_evidence import DesignEvidence, METHODS as EVIDENCE_METHODS, READS as EVIDENCE_READS, SCHEMA as EVIDENCE_SCHEMA
+from .solver_jobs import PARAMS as SOLVER_JOB_METHODS, SolverJobs
 from .survey_draft import METHODS as DRAFT_METHODS, SCHEMA as DRAFT_SCHEMA, SurveyDraft
 
 
@@ -569,13 +570,16 @@ def export(snapshot, fmt):
 
 
 class DesignWorkspace:
-    def __init__(self, database, project_id=None, project_name=None):
+    def __init__(self, database, project_id=None, project_name=None, fixtures=None):
         self.database = database
         self.project_id = str(project_id or getattr(database, "project_id", None) or database.stem)
         self.name = project_name or "Thiết kế mới"
+        self.fixtures = fixtures
         initialize(database, SCHEMA)
 
     def dispatch(self, method, body, actor_id="local-editor", role="editor"):
+        if method in SOLVER_JOB_METHODS:
+            return SolverJobs(self.database, self.project_id, self.fixtures).dispatch(method, body, actor_id, role)
         params = PARAMS[method].model_validate(body)
         if role not in {"viewer", "editor", "reviewer", "owner"} or not actor_id:
             raise DesignError("forbidden", "Cần thành viên đã xác thực.")

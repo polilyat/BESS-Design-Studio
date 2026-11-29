@@ -83,13 +83,20 @@ def run_matlab_batch(work: Path, command: str, *, cancelled=None):
                                        creationflags=flags)
                     if child.poll() is None:
                         child.kill()
-                    raise DesignError("simscape_interrupted", "Lượt Simscape đã dừng hoặc quá 240 giây.")
+                    child.wait(timeout=10)
+                    is_cancelled = cancelled and cancelled()
+                    code = "solver_cancelled" if is_cancelled else "solver_timeout"
+                    raise DesignError(code, "Lượt Simscape đã dừng hoặc quá thời gian chờ.")
                 try:
                     child.wait(0.5)
                 except subprocess.TimeoutExpired:
                     pass
     if child.returncode != 0:
         tail = re.sub(r"[\x00-\x08]", "", log.read_text(encoding="utf-8", errors="replace")[-2200:]).strip()
+        if "License Manager Error" in tail or "License checkout failed" in tail:
+            raise DesignError("license_missing", "MATLAB không cấp được giấy phép cho ca đã đăng ký.")
+        if "BESS:BatteryMissing" in tail or "Simscape Battery is required" in tail:
+            raise DesignError("toolbox_missing", "MATLAB chưa có Simscape Battery.")
         if "BESS:ElectricalMissing" in tail or "Simscape Electrical is required" in tail:
             raise DesignError("toolbox_missing", "MATLAB chưa có Simscape Electrical.")
         raise DesignError("simscape_failed", "MATLAB không chạy xong ca Simscape. " + tail)
@@ -99,7 +106,7 @@ def execute(fixtures: Path, output: Path | None = None, *, cancelled=None):
     root = fixtures.resolve().parent
     fixture, script = inputs(fixtures)
     digest = input_digest([fixture, script], root)
-    with TemporaryDirectory(prefix="bess-simscape-") as directory:
+    with TemporaryDirectory(prefix="bess-simscape-", ignore_cleanup_errors=True) as directory:
         work = Path(directory)
         shutil.copyfile(fixture, work / fixture.name)
         shutil.copyfile(script, work / script.name)

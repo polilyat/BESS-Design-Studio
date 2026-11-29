@@ -13,12 +13,19 @@ from pydantic import ValidationError
 
 from ..desktop import api, server_url
 from ..models import DesignError
+from ..storage.solver_jobs import PARAMS as SOLVER_JOB_PARAMS, READ as SOLVER_JOB_READ
 from ..storage.c1_review import PARAMS as C1_PARAMS
 from ..storage.design_workspace import ASSISTANT_PREVIEW, PARAMS as WORKSPACE_PARAMS, READ as WORKSPACE_READ
 
 
 PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 DESCRIPTIONS = {
+    "list_solver_jobs": "List this project's versioned solver jobs and current applicability.",
+    "get_solver_job": "Read a project solver job, its provenance, and its artifact manifest.",
+    "start_solver_job": "Queue a registered reference fixture or a declared import at the expected design and CAD revisions.",
+    "cancel_solver_job": "Cancel an active project solver job.",
+    "retry_solver_job": "Retry a cancelled or failed job with a new request ID.",
+    "export_solver_job": "Read a hash-checked result or its versioned evidence package.",
     "get_c1_review": "Read the current saved C1 review, active calculation and approval limits.",
     "preview_c1_review": "Evaluate draft C1 inputs against the expected saved revision without saving or recording a check.",
     "save_c1_review": "Save concept inputs against the expected project revision and invalidate the previous check and decision.",
@@ -47,8 +54,8 @@ DESCRIPTIONS = {
     "confirm_design_assistant_waypoint": "Apply a previously previewed waypoint change with its confirmation token.",
     "record_design_assistant_waypoint_input": "Record which dimensions an engineer must provide for a waypoint change.",
 }
-PARAMS = C1_PARAMS | WORKSPACE_PARAMS
-READ_ONLY = {"get_c1_review", "preview_c1_review", "export_c1_review", ASSISTANT_PREVIEW} | WORKSPACE_READ
+PARAMS = C1_PARAMS | WORKSPACE_PARAMS | SOLVER_JOB_PARAMS
+READ_ONLY = {"get_c1_review", "preview_c1_review", "export_c1_review", ASSISTANT_PREVIEW} | WORKSPACE_READ | SOLVER_JOB_READ
 
 
 def tools():

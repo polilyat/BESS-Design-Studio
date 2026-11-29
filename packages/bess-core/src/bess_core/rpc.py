@@ -19,6 +19,7 @@ from .simulations import Simulations, StartSimulation
 from .site_rules import SiteRules
 from .storage.c1_review import C1Review, PARAMS as C1_METHODS
 from .storage.design_workspace import DesignWorkspace, PARAMS as WORKSPACE_METHODS
+from .storage.solver_jobs import PARAMS as SOLVER_JOB_METHODS
 
 
 PREVIEW_PARAMS = TypeAdapter(PreviewParams)
@@ -76,7 +77,7 @@ class Rpc:
     @cached_property
     def design_workspace(self):
         return DesignWorkspace(self.database, project_id=getattr(self.database, "project_id", None),
-                               project_name=self.module_seed.title if self.module_seed else None)
+                               project_name=self.module_seed.title if self.module_seed else None, fixtures=self.fixtures)
 
     def _load_legacy_study(self):
         if self._legacy_loaded:
@@ -113,7 +114,7 @@ class Rpc:
                 return self.desktop.dispatch(request.method, request.params)
         if request.method in C1_METHODS:
             return self.c1_review.dispatch(request.method, request.params)
-        if request.method in WORKSPACE_METHODS:
+        if request.method in WORKSPACE_METHODS or request.method in SOLVER_JOB_METHODS:
             return self.design_workspace.dispatch(request.method, request.params)
         if self.desktop and request.method not in ACCOUNT:
             try:

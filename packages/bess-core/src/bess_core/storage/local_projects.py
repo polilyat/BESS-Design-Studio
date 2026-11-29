@@ -6,6 +6,7 @@ import sqlite3
 from uuid import UUID, uuid4
 
 from .design_workspace import DesignWorkspace, PARAMS
+from .solver_jobs import PARAMS as SOLVER_JOB_METHODS
 
 
 class InputError(ValueError):
@@ -15,7 +16,8 @@ class InputError(ValueError):
 
 
 class LocalProjects:
-    def __init__(self, directory: Path):
+    def __init__(self, directory: Path, fixtures: Path | None = None):
+        self.fixtures = fixtures
         self.directory = directory.resolve()
         self.directory.mkdir(parents=True, exist_ok=True)
         self.index = self.directory / "projects.sqlite"
@@ -73,7 +75,7 @@ class LocalProjects:
         from .local_recovery import METHODS as RECOVERY_METHODS, local_recovery
         if method in RECOVERY_METHODS:
             return local_recovery(self.directory, project, method, params)
-        if method not in PARAMS:
+        if method not in PARAMS and method not in SOLVER_JOB_METHODS:
             raise InputError(404, "Lệnh workspace không được hỗ trợ.")
         # A personal workstation rehearses two roles. The shared service binds actual account identities.
         identity, role = "local:engineer", "editor"
@@ -83,7 +85,7 @@ class LocalProjects:
             else:
                 identity, role = "local:chief", "reviewer"
         workspace = DesignWorkspace(self.directory / project["id"] / "engineering.sqlite",
-                                    project_id=project["id"], project_name=project["title"])
+                                    project_id=project["id"], project_name=project["title"], fixtures=self.fixtures)
         return workspace.dispatch(method, params, actor_id=identity, role=role)
 
 

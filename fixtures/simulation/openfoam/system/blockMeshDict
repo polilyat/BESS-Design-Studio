@@ -1,0 +1,49 @@
+FoamFile
+{
+    format ascii;
+    class dictionary;
+    object blockMeshDict;
+}
+
+#include "../caseParameters"
+
+scale 1;
+vertices
+(
+    (0 0 0)
+    ($lengthM 0 0)
+    ($lengthM $gapM 0)
+    (0 $gapM 0)
+    (0 0 $spanM)
+    ($lengthM 0 $spanM)
+    ($lengthM $gapM $spanM)
+    (0 $gapM $spanM)
+);
+
+blocks (hex (0 1 2 3 4 5 6 7) (4 $crossGapCells 1) simpleGrading (1 1 1));
+
+boundary
+(
+    upstream
+    {
+        type cyclic;
+        neighbourPatch downstream;
+        faces ((0 4 7 3));
+    }
+    downstream
+    {
+        type cyclic;
+        neighbourPatch upstream;
+        faces ((1 2 6 5));
+    }
+    plates
+    {
+        type wall;
+        faces ((0 1 5 4) (3 7 6 2));
+    }
+    frontAndBack
+    {
+        type empty;
+        faces ((0 3 2 1) (4 5 6 7));
+    }
+);

@@ -1,0 +1,13 @@
+# T09–T12 · Lượt tính và nguồn kết quả
+
+Mở dự án, vào **Lượt tính**, chọn mẫu hai cell, Simscape, OpenFOAM hoặc nhập tệp JSON kết quả. UI, API và MCP dùng cùng lệnh. Lượt tính giữ ID dự án, chế độ nguồn và phiên bản thiết kế / CAD. Các ca có sẵn dùng cấu hình tham chiếu riêng và gắn vào hồ sơ theo dõi của dự án. Dữ liệu nhập giữ nguồn do người nhập khai báo, đường biên, trục và độ phủ. Báo cáo ca có thể tải dưới dạng hồ sơ JSON có manifest, JSON kết quả hoặc CSV chuỗi.
+
+| Ca | Bằng chứng ngày 29/11/2026 trên Windows | Phần còn thiếu |
+|---|---|---|
+| OpenFOAM · Poiseuille | Ca đã chạy v2512 qua runner Studio, dùng ảnh cục bộ ID sha256:e4168623f059753fbbed096b42e1e5d28d4e1ff4db42cad5bcdad031a34eed4d, đầu vào 41c5cc21546f69d753dc07e2d81aa327d193f886d5e6b1158f65efe8f15e12a2. Vận tốc trung bình 0,166875 m/s so với nghiệm giải tích 0,1666667 m/s. Sai số 0,125%, L2 0,08558%, tinh lưới 10/20/40 ô qua khe. | Mesh hình học dự án, thành phần nguồn nhiệt, hội tụ nhiệt, trường nhiệt ánh xạ cell và số đo OEM. |
+| Simscape · mạng nhiệt | MATLAB R2026b Update 1, 26.2.0.3433840, có tệp chương trình tại C:\Program Files\MATLAB\R2026b. MCP của máy trỏ D:\MATLAB và không mở được. Lượt chạy trực tiếp hết 240 s, không sinh status.json hay chuỗi nhiệt. Kiểm cây toolbox không thấy Battery Builder. Job trả toolbox_missing. | Máy có Simscape Battery và giấy phép hoạt động, kiểm khởi tạo và ca điện với quy ước dấu công suất và dữ liệu OEM. |
+| Mẫu hai cell / nhập | API và MCP giữ nguồn synthetic hoặc imported, solverRun=false. Mẫu có 39,2 °C và 2 K tại 60 s. Đã nhập lại JSON, đối chiếu SHA-256, thử sai hash và mở lại. | Kiểm chứng độc lập theo thiết bị và phiên bản đề bài vật lý của từng dự án. |
+
+Lệnh HTTP dùng POST /v1/projects/{projectId}/engineering/{method}. MCP công bố sáu phương thức list_solver_jobs, get_solver_job, start_solver_job, cancel_solver_job, retry_solver_job, export_solver_job. Hồ sơ công việc v1 trả rootRunId, retryOf, snapshot và SHA-256 của thiết kế đã lưu khi có. Worker chạy fixture đăng ký hoặc xác minh JSON nhập. Job quá hạn được đánh dấu lỗi khi tra lịch sử sau khi dịch vụ khởi động lại. Job tham chiếu hiện chạy tại tiến trình dịch vụ nhận yêu cầu. Ca OpenFOAM yêu cầu worker có sẵn /openfoam/run hoặc Docker cục bộ với ảnh trên. Hàng đợi từ API container tách riêng cho ca CFD vẫn mở.
+
+Kiểm thử packages/bess-core/tests/test_workspace_solver_jobs.py chạy với cache Python chuẩn và PostgreSQL 16 tạm. Bao phủ quyền viewer/editor qua FastAPI và MCP, phân tách dự án, gửi lại cùng yêu cầu, ghi một lần, hết quota, hủy, retry, timeout, kết quả cũ, export và sai manifest. Bản sao cục bộ chứa bảng lịch sử tùy chọn, tương thích gói cũ. Điều kiện A03/A04 về thiết bị, ca tính đại diện và sai số độc lập giữ mở.

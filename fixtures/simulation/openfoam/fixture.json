@@ -1,0 +1,10 @@
+{
+  "id": "plane-poiseuille",
+  "lengthM": 0.04,
+  "gapM": 0.02,
+  "spanM": 0.01,
+  "kinematicViscosityM2S": 0.00001,
+  "densityKgM3": 1000,
+  "accelerationMS2": 0.05,
+  "crossGapCells": [10, 20, 40]
+}

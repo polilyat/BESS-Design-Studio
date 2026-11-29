@@ -1,3 +1,4 @@
+import type { SolverJobCalls } from '../simulation';
 export type PointMm = { xMm: number; yMm: number; zMm?: number | null };
 export type RouteWaypoint = PointMm & {bendRadiusMm?:number|null};
 export type BendRequirement = {minimumRadiusMm?:number|null;documentId?:string;edition?:string;locator?:string;
@@ -140,7 +141,7 @@ export type CadClearance = {
   firstId: string; secondId: string; projectId: string; revision: number; cadRevision: number;
   horizontalMm: number; verticalMm: number; distanceMm: number; clash: boolean; unit: 'mm'; method: string;
 };
-export type WorkspaceCalls = {
+export type WorkspaceCalls = SolverJobCalls & {
   get_design_twin: {params:{replayId?:string};result:import("./evidence/contracts").TwinResponse};
   import_design_twin: {params:import("./evidence/contracts").ReplayInput & {expectedRevision:number};result:import("./evidence/contracts").TwinResponse};
   find_design_sources: {params:{assetIds:string[];includeHistorical?:boolean};result:import("./evidence/contracts").SourceList};
