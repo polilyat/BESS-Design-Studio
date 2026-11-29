@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type { ViewerSelection } from './EngineeringViewer';
-import type { MissingDimensions, Snapshot, WaypointProposal, WorkspaceCall } from './contracts';
+import type { CadPlaced, MissingDimensions, Snapshot, WaypointProposal, WorkspaceCall } from './contracts';
 import { display, ThermalConclusion, verdict } from './Results';
 import { waypointCoordinates } from './waypointCoordinates';
 
 type Props = {
   snapshot: Snapshot;
   selection: ViewerSelection|null;
+  cadObject?: CadPlaced;
   proposal?: WaypointProposal;
   disabled: boolean;
   canEdit: boolean;
@@ -22,7 +23,7 @@ const normalize = (text:string) => text.normalize('NFD').replace(/[\u0300-\u036f
 const pointLabel = (p:{xMm:number;yMm:number}) => '('+display(p.xMm)+', '+display(p.yMm)+') mm';
 const changedValues = [['lengthM','Chiều dài','m'],['voltageDropV','Sụt áp','V'],['lossW','Tổn hao','W']] as const;
 
-export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,dirty,call,onPreview,onSave,onFocus,onRun,onCheck}:Props) {
+export function DesignAssistant({snapshot,selection,cadObject,proposal,disabled,canEdit,dirty,call,onPreview,onSave,onFocus,onRun,onCheck}:Props) {
   const [intent,setIntent]=useState<'move'|'erc'|'thermal'|'help'|null>(null);
   const [request,setRequest]=useState('');
   const [x,setX]=useState(''), [y,setY]=useState('');
@@ -46,6 +47,14 @@ export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,di
   function ask(text:string) {
     reset();setRequest('');
     const q=normalize(text);
+    if (cadObject && /\b(cad|cum|chi tiet|cau kien|rack|vi tri|toa do)\b/.test(q)) {
+      setIntent('help');
+      const frame=cadObject.parentId ? 'Cụm cha '+cadObject.parentId
+        : cadObject.anchorPortId ? 'Cổng khảo sát '+cadObject.anchorPortId : 'Mốc bản vẽ';
+      setMessage(cadObject.id+' · '+cadObject.label+' · XYZ bản vẽ '+cadObject.worldOriginMm.map(display).join(' / ')+' mm'
+        +' · Góc Z '+display(cadObject.worldYawDeg)+'° · '+frame+'. Mở Bố trí CAD để chỉnh vị trí.');
+      return;
+    }
     if (/\b(rack|pack|tu dien|thiet bi)\b/.test(q)&&/doi|move|dich/.test(q)) {
       setIntent('help');setMessage('Lệnh dời hiện hỗ trợ điểm giữa của tuyến cáp. Chọn tuyến trên CAD để đề xuất tọa độ.');return;
     }
@@ -110,6 +119,9 @@ export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,di
   return <section className="dw-assistant" aria-label="Trợ lý thiết kế">
     <header><h2>Trợ lý thiết kế</h2><small>Công cụ tại máy · Hồ sơ {snapshot.revision}</small></header>
     <div className="dw-assistant-body">
+      {cadObject&&<button type="button" className="button" onClick={()=>onFocus({kind:'cad',id:cadObject.id},true)}>
+        Định vị {cadObject.id} trên CAD
+      </button>}
       {dirty&&<p role="status">Lưu hoặc hủy bản nháp để đề xuất trên bản CAD hiện hành.</p>}
       <div className="dw-assistant-tools">
         <button onClick={()=>ask('Dời điểm neo')} aria-pressed={intent==='move'}>Dời điểm neo</button>

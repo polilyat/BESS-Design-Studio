@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Cable, CheckCheck, CircuitBoard, ClipboardCheck, Eye, FolderInput, Layers3, RotateCcw, Save, SlidersHorizontal, Undo2, X } from 'lucide-react';
+import { Box, Cable, CheckCheck, CircuitBoard, ClipboardCheck, Eye, FolderInput, Layers3, Redo2, RotateCcw, Save, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { EngineeringViewer, type ViewerSelection } from './EngineeringViewer';
+import { CadAssemblyEditor, cadOriginLabel, emptyCadModel } from './CadAssemblyEditor';
 import { Conditions } from './Conditions';
 import { StudyWorkbench } from './study/StudyWorkbench';
 import { DesignAssistant } from './DesignAssistant';
@@ -8,16 +9,19 @@ import { EquipmentEditor, PointsEditor, RouteEditor } from './ModelEditor';
 import { SurveyImport } from './SurveyImport';
 import { Results, Review, display, verdict } from './Results';
 import { problem, workspaceCall } from './transport';
-import type { Design, ExportFormat, PointMm, Project, Snapshot, SurveyInput, WaypointProposal } from './contracts';
+import type { CadGeometry, CadModel, Design, ExportFormat, PointMm, Project, Snapshot, SurveyInput, WaypointProposal } from './contracts';
 import './workspace.css';
 
-const tabs=[['survey','Khảo sát',FolderInput],['equipment','Thiết bị',Layers3],['cables','Bảng cáp',Cable],['conditions','Điều kiện',SlidersHorizontal],['checks','Kiểm tra',CircuitBoard],['review','Phê duyệt',ClipboardCheck]] as const;
+const tabs=[['survey','Khảo sát',FolderInput],['cad','Bố trí CAD',Box],['equipment','Thiết bị',Layers3],['cables','Bảng cáp',Cable],['conditions','Điều kiện',SlidersHorizontal],['checks','Kiểm tra',CircuitBoard],['review','Phê duyệt',ClipboardCheck]] as const;
 type Tab=typeof tabs[number][0];
+type Draft = { design: Design; cadGeometry?: CadGeometry };
+type DraftHistory = { past: Draft[]; future: Draft[] };
+const emptyHistory: DraftHistory = { past: [], future: [] };
 const electricalColumns=[['lengthM','Chiều dài (m)'],['resistanceMilliohm','R (mΩ)'],['voltageDropV','ΔU (V)'],['lossW','Tổn hao (W)']] as const;
 export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{actorId?:string;personal?:boolean;project:Project;chat:ReactNode;onDirty?:(dirty:boolean)=>void}){
   const call=useMemo(()=>workspaceCall(project.id,personal),[project.id,personal]);
   const [snapshot,setSnapshot]=useState<Snapshot>();
-  const [history,setHistory]=useState<Design[]>([]);
+  const [history,setHistory]=useState<DraftHistory>(emptyHistory);
   const [preview,setPreview]=useState<Snapshot>();
   const [proposal,setProposal]=useState<WaypointProposal>();
   const [sidePanel,setSidePanel]=useState<'assistant'|'chat'>('assistant');
@@ -32,8 +36,10 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const [reload,setReload]=useState(0);
   const alive=useRef(false);
   const cableTable=useRef<HTMLTableElement>(null);
-  const dirty=history.length>0;
-  const design=history.at(-1)??snapshot?.design;
+  const latestDraft=history.past.at(-1);
+  const dirty=!!latestDraft;
+  const design=latestDraft?.design??snapshot?.design;
+  const cadGeometry=latestDraft ? (preview?.cadGeometry??latestDraft.cadGeometry) : snapshot?.cadGeometry;
   const editAllowed=project.role!=='viewer';
   const surveyWriteAllowed=project.role ? ['owner','reviewer','editor'].includes(project.role) : personal;
   const analysis=preview?.analysis??(!dirty?snapshot?.analysis:undefined);
@@ -46,7 +52,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   useEffect(()=>{
     let active=true;alive.current=true;setBusy(true);setError('');
     call('get_design_workspace',{}).then(result=>{
-      if(active){setSnapshot(result);setHistory([]);setPreview(undefined);}
+      if(active){setSnapshot(result);setHistory(emptyHistory);setPreview(undefined);}
     },err=>{if(active)setError(problem(err));}).finally(()=>{if(active)setBusy(false);});
     return ()=>{active=false;alive.current=false;};
   },[call,reload]);
@@ -62,10 +68,30 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   },[selection,tab]);
   const edit=useCallback((next:Design)=>{
     if(!editAllowed || pending.current)return;
-    setHistory(h=>[...h,next]);setPreview(undefined);setNotice('');setError('');
-  },[editAllowed]);
-  function undo(){if(!busy){setHistory(h=>h.slice(0,-1));setPreview(undefined);setNotice('Đã hoàn tác thao tác cuối.');}}
-  function cancel(){setHistory([]);setPreview(undefined);setNotice('Đã hủy bản nháp.');setError('');}
+    const geometry=next.cadModel===design?.cadModel&&next.equipment===design?.equipment ? cadGeometry : undefined;
+    setHistory(h=>({past:[...h.past,{design:next,cadGeometry:geometry}],future:[]}));
+    setPreview(undefined);setNotice('');setError('');
+  },[cadGeometry,design,editAllowed]);
+  function undo(){
+    if(busy||pending.current)return;
+    setHistory(h=>{
+      const last=h.past.at(-1);
+      return last ? {past:h.past.slice(0,-1),future:[last,...h.future]} : h;
+    });
+    setPreview(undefined);setError('');setNotice('Đã hoàn tác thao tác cuối.');
+  }
+  function redo(){
+    if(busy||pending.current)return;
+    setHistory(h=>{
+      const [next,...future]=h.future;
+      return next ? {past:[...h.past,next],future} : h;
+    });
+    setPreview(undefined);setError('');setNotice('Đã làm lại thao tác vừa hoàn tác.');
+  }
+  function cancel(){
+    if(busy||pending.current)return;
+    setHistory(emptyHistory);setPreview(undefined);setNotice('Đã hủy bản nháp.');setError('');
+  }
   async function run(action:()=>Promise<void>){
     if(pending.current)return;
     pending.current=true;setBusy(true);setError('');setNotice('');
@@ -74,7 +100,22 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   }
   function accept(result:Snapshot,text:string){
     if(!alive.current)return;
-    setSnapshot(result);setHistory([]);setPreview(undefined);setNotice(text);
+    setSnapshot(result);setHistory(emptyHistory);setPreview(undefined);setNotice(text);
+  }
+  function selectCad(id?:string){
+    setSelection(id?{kind:'cad',id}:null);setMode('plan');setTab('cad');
+  }
+  async function stageCad(cadModel:CadModel,id?:string){
+    if(!editAllowed||!design||!snapshot||busy||pending.current)return false;
+    let staged=false;
+    await run(async()=>{
+      const next=await call('preview_design_workspace',{expectedRevision:snapshot.revision,design:{...design,cadModel}});
+      if(!alive.current)return;
+      setHistory(h=>({past:[...h.past,{design:next.design,cadGeometry:next.cadGeometry}],future:[]}));
+      setPreview(next);selectCad(id);setNotice('Đang xem trước CAD. Lưu phiên bản để áp dụng.');
+      staged=true;
+    });
+    return staged;
   }
   async function commitSurvey(input:SurveyInput){
     if(!surveyWriteAllowed||dirty||busy||pending.current||!snapshot||snapshot.revision!==input.expectedRevision)return false;
@@ -89,10 +130,12 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
     return applied;
   }
   const choose=(s:ViewerSelection)=>{
+    if(s.kind==='cad'){selectCad(s.id);return;}
     setSelection(s.kind==='route'?{...s,routeId:s.id}:s);
     if(s.kind==='route'||s.routeId)setTab('cables');
   };
   function focus(s:ViewerSelection){
+    if(s.kind==='cad'){selectCad(s.id);return;}
     setSelection(s);if(s.kind==='cell')setMode('thermal');else{setMode('sld');setTab('cables');}
   }
   function move(id:string,index:number,point:PointMm){
@@ -113,14 +156,19 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   async function download(format:ExportFormat){
     if(!snapshot)return;await run(async()=>{
       const file=await call('export_design_workspace',{expectedRevision:snapshot.revision,format});
-      const media={html:'text/html',json:'application/json',dxf:'image/vnd.dxf'}[format];
+      const media={html:'text/html',json:'application/json',dxf:'image/vnd.dxf','bom-csv':'text/csv'}[format];
       const url=URL.createObjectURL(new Blob([file.content],{type:media+';charset=utf-8'}));
       const link=document.createElement('a');link.href=url;link.download=file.filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
       setNotice('Đã xuất '+file.filename);
     });
   }
   if(!snapshot||!design)return <section className="dw-loading"><h2>{busy?'Đang mở workspace…':'Chưa mở được workspace'}</h2>{error&&<p role="alert">{error}</p>}<button className="button" disabled={busy} onClick={()=>setReload(n=>n+1)}>Tải lại</button></section>;
-  const fixtureAllowed=!dirty&&![design.routes,design.cells,design.frames,design.equipment,design.profiles,design.evidence].some(list=>list.length);
+  const fixtureAllowed=!dirty&&![design.routes,design.cells,design.frames,design.equipment,design.profiles,design.evidence,design.cadModel?.definitions].some(list=>list?.length);
+  const selectedCad=selection?.kind==='cad'?cadGeometry?.instances.find(item=>item.id===selection.id):undefined;
+  const displayedSelection=selection?.kind==='cad'&&!design.cadModel?.instances.some(item=>item.id===selection.id)?null:selection;
+  const hasSavedPorts=snapshot.design.equipment.some(item=>item.ports.length>0);
+  const hasSavedDrawing=hasSavedPorts||snapshot.design.routes.length>0||snapshot.cadGeometry?.instances.some(item=>item.kind==='part');
+  const hasSavedBom=snapshot.design.equipment.length>0||!!snapshot.cadGeometry?.bom.length;
   if(studyMode) return <StudyWorkbench project={project} initial={snapshot} mode={studyMode}
     onMode={setStudyMode} onBack={()=>setStudyMode(null)} onOpenCable={id=>{
       setStudyMode(null);setReport('');choose({kind:'route',id,routeId:id});setMode('sld');setTab('cables');
@@ -132,7 +180,8 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
         <button className="button" disabled={dirty||busy} onClick={()=>setStudyMode('electrical')}>Điện</button>
         <button className="button" disabled={dirty||busy} onClick={()=>setStudyMode('thermal')}>Nhiệt</button></div>
       <button className="button" disabled={busy||!dirty} onClick={undo}><Undo2 size={14}/>Hoàn tác</button>
-      <button className="button" disabled={busy||!dirty} onClick={cancel}><X size={14}/>Hủy nháp</button>
+      <button className="button" disabled={busy||!history.future.length} onClick={redo}><Redo2 size={14}/>Làm lại</button>
+      <button className="button" disabled={busy||(!dirty&&!history.future.length)} onClick={cancel}><X size={14}/>Hủy nháp</button>
       <button className="button" disabled={busy||!dirty} onClick={()=>void run(async()=>{const p=await call('preview_design_workspace',{expectedRevision:snapshot.revision,design});setPreview(p);setNotice('Đã tính chênh lệch bản nháp.');})}><Eye size={14}/>Xem chênh lệch</button>
       <button className="button primary" disabled={busy||!dirty||!editAllowed} onClick={()=>void run(async()=>accept(await call('save_design_workspace',{expectedRevision:snapshot.revision,design}),'Đã lưu phiên bản thiết kế.'))}><Save size={14}/>Lưu phiên bản</button>
       <button className="button" disabled={busy||dirty||!editAllowed} onClick={recheck}><CheckCheck size={15}/>Chạy kiểm tra</button>
@@ -146,22 +195,29 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
       {report&&<section className="dw-report"><header><strong>Hồ sơ đề xuất · phiên bản {snapshot.revision}</strong><button className="button" onClick={()=>setReport('')}>Quay lại thẩm tra</button></header>
         <iframe sandbox="" title="Báo cáo đề xuất kỹ thuật" srcDoc={report}/></section>}
       <div className="dw-work-area" hidden={!!report}>
-      <section className="dw-figure"><header><nav aria-label="Chế độ bản vẽ">{([['sld','Sơ đồ SLD'],['plan','Mặt bằng CAD'],['thermal','Trường nhiệt']] as const).map(([id,title])=><button key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}>{title}</button>)}</nav>
-      {mode==='plan'&&<button className="button dw-cad-export" disabled={busy||dirty||!design.routes.length} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất tuyến và cổng theo tọa độ mm của bản đã lưu'} onClick={()=>void download('dxf')}>Xuất DXF</button>}
+      <section className="dw-figure"><header className={mode==='plan'?'dw-cad-heading':undefined}><nav aria-label="Chế độ bản vẽ">{([['sld','Sơ đồ SLD'],['plan','Mặt bằng CAD'],['thermal','Trường nhiệt']] as const).map(([id,title])=><button key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}>{title}</button>)}</nav>
+      {mode==='plan'&&<div className="dw-actions dw-cad-exports" role="group" aria-label="Xuất bản vẽ và vật tư">
+        <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedDrawing} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất mặt bằng theo tọa độ mm của bản đã lưu'} onClick={()=>void download('dxf')}>Xuất DXF</button>
+        <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedBom} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất số lượng theo bản đã lưu'} onClick={()=>void download('bom-csv')}>Xuất BOM (CSV)</button>
+      </div>}
       <span className="mono">{design.caseId}</span></header>
-      <EngineeringViewer design={design} analysis={analysis??null} selection={selection} mode={mode} onSelect={choose} onMoveRoutePoint={move}
+      <EngineeringViewer design={design} analysis={analysis??null} selection={displayedSelection} mode={mode} onSelect={choose} onMoveRoutePoint={move}
+        cadGeometry={cadGeometry} cadDraft={dirty&&cadGeometry!==snapshot.cadGeometry} savedCadGeometry={dirty?snapshot.cadGeometry:undefined}
         proposedRoute={activeProposal?.preview.design.routes.find(r=>r.id===activeProposal.routeId)}/>
       </section>
       <div className="dw-detail"><nav className="dw-tabs" aria-label="Bảng kỹ thuật">{tabs.map(([id,title,Icon])=><button key={id} aria-pressed={tab===id} onClick={()=>{
         if(id==='cables'&&route&&!selection?.routeId)choose({kind:'route',id:route.id,routeId:route.id});
-        else setTab(id);
+        else{setTab(id);if(id==='cad')setMode('plan');}
       }}><Icon size={15}/>{title}</button>)}</nav>
-        {preview&&<section className="dw-delta" aria-label="Chênh lệch bản nháp"><h3>Chênh lệch bản nháp</h3>{preview.analysis.electrical.map(e=>{
+        {preview&&tab!=='cad'&&<section className="dw-delta" aria-label="Chênh lệch bản nháp"><h3>Chênh lệch bản nháp</h3>{preview.analysis.electrical.map(e=>{
           const old=snapshot.analysis.electrical.find(r=>r.routeId===e.routeId);
           return <p key={e.routeId}><b>{e.routeId}</b> {electricalColumns.map(([key,label])=><span key={key}>{label} {display(old?.[key])} → {display(e[key])}</span>)}</p>;
         })}{!preview.analysis.electrical.length&&<p>{snapshot.design.equipment.length} → {preview.design.equipment.length} thiết bị · {snapshot.design.cells.length} → {preview.design.cells.length} cell</p>}</section>}
         <div hidden={tab!=='survey'}><SurveyImport snapshot={snapshot} call={call} canEdit={surveyWriteAllowed}
           busy={busy} dirty={dirty} onCommit={commitSurvey} onConditions={()=>setTab('conditions')}/></div>
+        {tab==='cad'&&<CadAssemblyEditor model={design.cadModel??emptyCadModel} equipment={design.equipment}
+          geometry={cadGeometry} savedGeometry={snapshot.cadGeometry} locked={busy} canEdit={editAllowed}
+          selectedId={displayedSelection?.kind==='cad'?displayedSelection.id:undefined} select={selectCad} stage={stageCad}/>}
         {tab==='equipment'&&<fieldset disabled={!editAllowed||busy}><EquipmentEditor design={design} edit={edit} select={choose}/>
           <details className="dw-fixtures"><summary><FolderInput size={15}/>Nạp bộ dữ liệu hồi quy</summary><form onSubmit={e=>{e.preventDefault();if(!fixture)return;
             if(!fixtureAllowed)return;
@@ -186,7 +242,8 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
           })}
           importDesign={input=>void run(async()=>{
           const validated=await call('preview_design_workspace',{expectedRevision:snapshot.revision,design:input});
-          setHistory(h=>[...h,validated.design]);setPreview(validated);setNotice('Đã nạp và kiểm tra cấu trúc mô hình.');
+          setHistory(h=>({past:[...h.past,{design:validated.design,cadGeometry:validated.cadGeometry}],future:[]}));
+          setPreview(validated);setNotice('Đã nạp và kiểm tra cấu trúc mô hình.');
         })}/></fieldset>}
         {tab==='checks'&&(analysis?<><div className="dw-checkcounts">{design.thermalDataKind==='synthetic'?'Dữ liệu mẫu':'Dữ liệu cung cấp'} · {analysis.sampleCount} giá trị nhiệt · {analysis.checkedSampleCount??0} đã kiểm bằng quy tắc · {analysis.independentlyVerifiedSampleCount??0} đã xác minh độc lập · {analysis.checkedCount} kết quả đã kiểm</div><Results analysis={analysis} focus={focus}/>
           {snapshot.check&&<details className="dw-editor"><summary>Các kết quả tính lại ({snapshot.check.recheckedResultIds.length}) · hồ sơ {snapshot.check.revision}</summary><p>{snapshot.check.at}</p><ul>{snapshot.check.recheckedResultIds.map(id=><li key={id}>{id}</li>)}</ul></details>}</>:<p className="dw-hint">Xem chênh lệch để tính lại bản nháp.</p>)}
@@ -196,8 +253,9 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
       </div></div></div>
       <aside className="dw-chat" aria-label="Trao đổi cạnh bản vẽ">
         <nav aria-label="Chat cạnh viewer" className="dw-side-tabs"><button aria-pressed={sidePanel==='assistant'} onClick={()=>setSidePanel('assistant')}>Trợ lý</button><button aria-pressed={sidePanel==='chat'} onClick={()=>setSidePanel('chat')}>Chat dự án</button></nav>
-        {selection&&<div className="dw-chat-context">Đang chọn <strong>{selection.id}</strong>{selection.waypointIndex!==undefined&&' · P'+selection.waypointIndex}{selection.time&&<span> · {selection.time}</span>}</div>}
-        <div hidden={sidePanel!=='assistant'} className="dw-side-body"><DesignAssistant snapshot={snapshot} selection={selection} proposal={activeProposal} disabled={busy} dirty={dirty} canEdit={editAllowed} call={call}
+        {displayedSelection&&<div className="dw-chat-context">Đang chọn <strong>{displayedSelection.id}</strong>{displayedSelection.waypointIndex!==undefined&&' · P'+displayedSelection.waypointIndex}{displayedSelection.time&&<span> · {displayedSelection.time}</span>}
+          {selectedCad&&<div>{selectedCad.label} · {cadOriginLabel(selectedCad.worldOriginMm)} · {dirty?'Bản nháp':'CAD '+snapshot.cadRevision}</div>}</div>}
+        <div hidden={sidePanel!=='assistant'} className="dw-side-body"><DesignAssistant snapshot={snapshot} selection={displayedSelection} cadObject={selectedCad} proposal={activeProposal} disabled={busy} dirty={dirty} canEdit={editAllowed} call={call}
           onPreview={p=>{setProposal(p);if(p){setMode('plan');setReport('');}}} onSave={accept} onCheck={recheck} onRun={run}
           onFocus={(s,plan)=>{setReport('');if(plan){choose(s);setMode('plan');}else focus(s);}}/></div>
         <div hidden={sidePanel!=='chat'} className="dw-side-body">{chat}</div>

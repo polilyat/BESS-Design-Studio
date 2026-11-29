@@ -22,6 +22,22 @@ export type SurveyReceipt = {
   filename: string; sha256: string; sourceVersion: string; mapping: SurveyMapping; units: string[];
   revision: number; designRevision: number; cadRevision: number;
 };
+export type CadVector = [x: number, y: number, z: number];
+export type CadDefinition = {
+  id: string; label: string; kind: 'part' | 'assembly'; sizeMm: CadVector | null; source?: string;
+};
+export type CadInstance = {
+  id: string; definitionId: string; positionMm: CadVector; yawDeg: number; parentId?: string | null; anchorPortId?: string | null;
+};
+export type CadModel = { definitions: CadDefinition[]; instances: CadInstance[] };
+export type CadPlaced = Pick<CadDefinition, 'label' | 'kind' | 'sizeMm'> &
+  Pick<CadInstance, 'id' | 'definitionId' | 'parentId' | 'anchorPortId'> &
+  { worldOriginMm: CadVector; worldYawDeg: number; outlineMm: CadVector[] };
+export type CadGeometry = {
+  unit: 'mm'; instances: CadPlaced[];
+  bom: { definitionId: string; label: string; kind: CadDefinition['kind']; quantity: number }[];
+  clashes: { firstId: string; secondId: string }[];
+};
 export type Port = PointMm & { id: string };
 export type Equipment = { id: string; ports: Port[] };
 export type Route = {
@@ -79,6 +95,7 @@ export type Design = {
   designBasis?: DesignBasis | null;
   oemBasis?: OemBasis | null;
   siteSurvey?: SurveySite | null;
+  cadModel?: CadModel | null;
 };
 export type Electrical = {routeId:string;lengthM:number|null;resistanceMilliohm:number|null;voltageDropV:number|null;lossW:number|null};
 export type Finding = {id:string;routeId:string;portId:string;end:'from'|'to';status:string;message:string};
@@ -97,9 +114,9 @@ export type AssistantChange = {source:string;actorId:string;at:string;revision:n
 export type WaypointProposal = Pick<AssistantChange,'source'|'actorId'|'baseRevision'|'routeId'|'waypointIndex'|'before'|'after'> & {token:string;preview:Snapshot};
 export type MissingDimensions = Array<'xMm'|'yMm'>;
 export type InputRequest = Pick<AssistantChange,'source'|'actorId'|'baseRevision'|'revision'|'routeId'|'waypointIndex'|'at'> & {missingDimensions:MissingDimensions};
-export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string;resultStudy?:import('./study/studyTypes').WorkspaceStudy;assistantChange?:AssistantChange|null;assistantHistory?:AssistantChange[];assistantInputRequests?:InputRequest[];surveyImports?:SurveyReceipt[]};
+export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string;resultStudy?:import('./study/studyTypes').WorkspaceStudy;assistantChange?:AssistantChange|null;assistantHistory?:AssistantChange[];assistantInputRequests?:InputRequest[];surveyImports?:SurveyReceipt[];cadGeometry?:CadGeometry};
 export type Project = {id:string;title:string;role?:string};
-export type ExportFormat = 'json'|'html'|'dxf';
+export type ExportFormat = 'json'|'html'|'dxf'|'bom-csv';
 export type WorkspaceCalls = {
   preview_design_assistant_waypoint: {params:WaypointRequest;result:WaypointProposal};
   record_design_assistant_waypoint_input: {params:Pick<WaypointRequest,'expectedRevision'|'routeId'|'waypointIndex'> & {missingDimensions:MissingDimensions};result:Snapshot};

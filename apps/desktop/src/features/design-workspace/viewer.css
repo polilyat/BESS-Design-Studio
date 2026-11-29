@@ -167,6 +167,30 @@
 .engineering-viewer-scale path { fill: none; stroke: var(--ink-soft); stroke-width: 1.5; }
 .engineering-viewer-scale text { fill: var(--ink-muted); }
 
+.engineering-viewer-cad :is(polygon, circle, path),
+.engineering-viewer-cad-previous {
+  vector-effect: non-scaling-stroke;
+  stroke-width: 1.5;
+}
+
+.engineering-viewer-cad polygon,
+.engineering-viewer-cad circle {
+  fill: var(--panel);
+  fill-opacity: .72;
+  stroke: var(--ink-muted);
+}
+
+.engineering-viewer-cad path,
+.engineering-viewer-cad-previous {
+  fill: none;
+  stroke: var(--ink-muted);
+}
+
+.engineering-viewer-cad-previous { stroke-dasharray: 5 5; pointer-events: none; }
+.engineering-viewer-cad[data-clash="true"] polygon { stroke: var(--danger); stroke-dasharray: 5 3; }
+.engineering-viewer-cad[aria-pressed="true"] :is(polygon, circle, path) { fill: var(--accent-bg); stroke: var(--accent); stroke-width: 2.5; }
+.engineering-viewer-cad[aria-pressed="true"][data-clash="true"] polygon { stroke: var(--danger); }
+
 .engineering-viewer-thermal {
   border: 1px solid var(--hairline);
   background: var(--inset);

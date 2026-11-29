@@ -1,0 +1,60 @@
+.dw-cad-library {
+  margin-block: 8px 12px;
+  border-block: 1px solid var(--line);
+}
+
+.dw-cad-heading {
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+
+.dw-cad-exports {
+  padding-block: 3px;
+}
+
+.dw-cad-editor > .dw-tablewrap {
+  max-height: 15rem;
+}
+
+.dw-cad-editor th[scope="col"] {
+  position: sticky;
+  top: 0;
+}
+
+.dw-cad-editor th button {
+  color: var(--accent);
+  text-align: left;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.dw-cad-editor .dw-fields h4 {
+  margin: 0;
+}
+
+.dw-cad-inspection {
+  background: var(--raised);
+  border-inline-start: 2px solid var(--accent);
+  margin-block: 8px;
+  padding: 5px 9px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.dw-cad-inspection p {
+  margin-block: 3px;
+}
+
+.dw-cad-clashes {
+  padding-block: 3px;
+  color: var(--danger);
+  font-size: 11px;
+}
+
+.dw-cad-clashes ul {
+  display: flex;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+  padding: 0;
+  list-style: none;
+}

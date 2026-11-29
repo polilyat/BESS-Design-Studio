@@ -1,9 +1,9 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
-import type { Analysis, Design, PointMm, Route } from './contracts';
+import type { Analysis, CadGeometry, CadPlaced, CadVector, Design, PointMm, Route } from './contracts';
 import './viewer.css';
 
 export type ViewerSelection = {
-  kind: 'route' | 'port' | 'equipment' | 'cell';
+  kind: 'route' | 'port' | 'equipment' | 'cell' | 'cad';
   id: string;
   routeId?: string;
   time?: string;
@@ -20,6 +20,9 @@ type ViewerProps = {
   onSelect: (selection: ViewerSelection) => void;
   onMoveRoutePoint: (routeId: string, index: number, point: PointMm) => void;
   proposedRoute?: Route;
+  cadGeometry?: CadGeometry;
+  cadDraft?: boolean;
+  savedCadGeometry?: CadGeometry;
 };
 
 const width = 748;
@@ -27,8 +30,20 @@ const planHeight = 355;
 const zoomSteps = [1, 1.5, 2, 3];
 const screenNumber = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const point = (xMm: number, yMm: number): PointMm => ({ xMm, yMm });
+const planPoint = ([x, y]: CadVector) => point(x, y);
 const finitePoint = (p: PointMm) => Number.isFinite(p.xMm) && Number.isFinite(p.yMm);
 const coordinateList = (points: PointMm[]) => points.map(({ xMm, yMm }) => xMm + ',' + yMm).join(' ');
+const noCadInstances: CadPlaced[] = [];
+
+function planLabel(anchor: PointMm, label: string, sceneWidth: number, fontSize: number) {
+  const towardLeft = anchor.xMm > sceneWidth / 2;
+  const x = anchor.xMm + (towardLeft ? -10 : 10);
+  const available = (towardLeft ? x : sceneWidth - x) - 5;
+  const characters = Array.from(label);
+  const limit = Math.max(1, Math.floor(available / (fontSize * 0.62)));
+  return { x, anchor: towardLeft ? 'end' as const : 'start' as const,
+    text: characters.length > limit ? characters.slice(0, limit - 1).join('') + '…' : label };
+}
 
 function fitPlan(points: PointMm[], viewWidth: number, viewHeight: number) {
   const bounds = points.filter(finitePoint).reduce((b, p) => [
@@ -82,9 +97,10 @@ type PointDrag = {
 
 type ViewPan = { pointerId: number; clientX: number; clientY: number; left: number; top: number };
 
-function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, proposedRoute }: ViewerProps) {
+function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, proposedRoute, cadGeometry, cadDraft, savedCadGeometry }: ViewerProps) {
   const plan = mode === 'plan';
-  const hasDrawing = design.equipment.length > 0 || design.routes.length > 0;
+  const cadInstances = plan ? cadGeometry?.instances ?? noCadInstances : noCadInstances;
+  const hasDrawing = cadInstances.length > 0 || design.equipment.length > 0 || design.routes.length > 0;
   const stage = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<PointDrag | null>(null);
@@ -97,6 +113,15 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
   const gridId = useId();
   const sceneWidth = plan ? viewport.width : width;
   const zoom = zoomSteps[zoomIndex];
+  const oldFootprints = useMemo(() => {
+    if (!plan || !cadGeometry || !savedCadGeometry) return noCadInstances;
+    const current = new Map(cadInstances.map(item => [item.id, item]));
+    return savedCadGeometry.instances.filter(item => {
+      const now = current.get(item.id);
+      return !!item.outlineMm.length && (!now || item.outlineMm.some((corner, index) =>
+        corner.some((value, axis) => value !== now.outlineMm[index]?.[axis])));
+    });
+  }, [plan, cadGeometry, savedCadGeometry, cadInstances]);
 
   useLayoutEffect(() => {
     const element = stage.current;
@@ -125,6 +150,8 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
       ...design.equipment.flatMap(({ ports }) => ports),
       ...design.routes.flatMap(({ points }) => points),
       ...(proposedRoute?.points ?? []),
+      ...cadInstances.flatMap(item => [item.worldOriginMm, ...item.outlineMm].map(planPoint)),
+      ...oldFootprints.flatMap(item => item.outlineMm.map(planPoint)),
     ], sceneWidth, viewport.height);
     const sources = new Set(design.routes.flatMap(({ fromPortId, expectedFromPortId }) => [fromPortId, expectedFromPortId]));
     const portLocations = new Map<string, { p: PointMm; side: number }>();
@@ -155,7 +182,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
       return { item, box, plottedPorts };
     });
     return { coordinates, portLocations, equipment, layoutHeight: rowTop + rowHeight + 36 };
-  }, [design, plan, sceneWidth, viewport.height, proposedRoute]);
+  }, [design, plan, sceneWidth, viewport.height, proposedRoute, cadInstances, oldFootprints]);
 
   const selectedRoute = selection?.kind === 'route' ? selection.id : selection?.routeId;
   const connection = (portId: string) => {
@@ -174,6 +201,9 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
   const fallbackTop = Math.max(110, layout.layoutHeight);
   const sceneHeight = plan ? viewport.height : Math.max(230, fallbackTop + openRows.size * 45);
   const labelScale = zoom * Math.min(viewport.width / sceneWidth, viewport.height / sceneHeight);
+  const labelFontSize = Math.min(20, 11 / labelScale);
+  const selectedInstance = selection?.kind === 'cad' ? cadInstances.find(item => item.id === selection.id) : undefined;
+  const clashes = new Set(cadGeometry?.clashes.flatMap(({ firstId, secondId }) => [firstId, secondId]) ?? []);
 
   function startPan(event: PointerEvent<SVGSVGElement>) {
     const element = stage.current;
@@ -259,19 +289,22 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
   }
 
   if (!hasDrawing) {
-    return <p className="engineering-viewer-empty">Chưa có thiết bị hoặc tuyến cáp trong thiết kế.</p>;
+    return <p className="engineering-viewer-empty">{plan ? 'Chưa có cấu kiện, thiết bị hoặc tuyến cáp trên mặt bằng.' : 'Chưa có thiết bị hoặc tuyến cáp trong thiết kế.'}</p>;
   }
 
   const selectedWire = design.routes.find(({ id }) => id === selectedRoute);
   const frameCaption = moving ? `P${moving.index} · X ${screenNumber.format(moving.next.xMm)} mm · Y ${screenNumber.format(moving.next.yMm)} mm`
+    : selectedInstance ? selectedInstance.id + ' · X/Y/Z ' + selectedInstance.worldOriginMm.map(value => screenNumber.format(value)).join(' / ') + ' mm · Z ' + screenNumber.format(selectedInstance.worldYawDeg) + '°'
     : zoom > 1 ? 'Kéo vùng trống hoặc dùng phím mũi tên trên bản vẽ để dịch khung.'
       : plan && selectedWire?.points.length ? 'Phím mũi tên dịch điểm 1 mm. Giữ Shift để dịch 10 mm. Escape hủy kéo.'
-        : plan ? 'Chọn một tuyến để hiện các điểm neo.' : 'Chọn đường nối, thiết bị hoặc cổng trên sơ đồ.';
+        : plan ? 'Chọn cấu kiện hoặc tuyến cáp trên mặt bằng.' : 'Chọn đường nối, thiết bị hoặc cổng trên sơ đồ.';
 
   return <section className="engineering-viewer engineering-viewer-network" aria-label={plan ? 'Mặt bằng CAD' : 'Sơ đồ một sợi'}>
     <header className="engineering-viewer-caption">
       <strong>{plan ? 'Mặt bằng XY' : 'Sơ đồ một sợi'}</strong>
       {plan ? <span>+X phải · +Y lên · mm</span> : <span>Đường đứt nét · đầu nối cần kiểm tra</span>}
+      {plan && !!cadInstances.length && cadDraft && <span className="engineering-viewer-drag-hint">Bản xem trước CAD</span>}
+      {plan && !!oldFootprints.length && <span>Nét đứt xám · vị trí đã lưu</span>}
       {plan && selectedWire?.points.length ? <span className="engineering-viewer-drag-hint">Kéo điểm neo tròn</span> : null}
       <div className="engineering-viewer-zoom" role="group" aria-label="Tỷ lệ hiển thị">
         <button type="button" disabled={zoomIndex === 0} aria-label="Thu nhỏ bản vẽ" title="Thu nhỏ bản vẽ"
@@ -285,8 +318,8 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
     <svg className="engineering-viewer-canvas" viewBox={`0 0 ${sceneWidth} ${sceneHeight}`} ref={svg}
       preserveAspectRatio="xMidYMid meet" tabIndex={zoom > 1 ? 0 : undefined}
       style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%`,
-        '--viewer-label-size': Math.min(20, 11 / labelScale) + 'px' } as CSSProperties}
-      aria-label={plan ? 'Mặt bằng tuyến cáp theo tọa độ thiết kế' : 'Kết nối thiết bị và terminal'}
+        '--viewer-label-size': labelFontSize + 'px' } as CSSProperties}
+      aria-label={plan ? 'Mặt bằng cấu kiện và tuyến cáp theo tọa độ thiết kế' : 'Kết nối thiết bị và terminal'}
       onPointerDown={startPan}
       onPointerMove={moveDrag}
       onPointerUp={(event) => {
@@ -320,6 +353,22 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
         <circle cx="1" cy="1" r="1" className="engineering-viewer-dot" />
       </pattern></defs>
       <rect width={sceneWidth} height={sceneHeight} fill={`url(#${gridId})`} data-canvas-background="" />
+      {oldFootprints.map(item => <polygon key={item.id} className="engineering-viewer-cad-previous"
+        points={coordinateList(item.outlineMm.map(vertex => layout.coordinates.project(planPoint(vertex))))} />)}
+      {[...cadInstances.filter(item => item.id !== selectedInstance?.id), ...(selectedInstance ? [selectedInstance] : [])].map(item => {
+        const origin = layout.coordinates.project(planPoint(item.worldOriginMm));
+        const selected = item.id === selectedInstance?.id;
+        const label = planLabel(origin, item.id, sceneWidth, labelFontSize);
+        return <g key={item.id} className="engineering-viewer-cad" data-clash={clashes.has(item.id)} data-kind={item.kind}
+          {...selectable('Cấu kiện CAD ' + item.id, selected, () => onSelect({ kind: 'cad', id: item.id }))}>
+          <title>{item.id + ' · ' + item.label + (clashes.has(item.id) ? ' · Va chạm' : '')}</title>
+          {item.outlineMm.length
+            ? <polygon points={coordinateList(item.outlineMm.map(vertex => layout.coordinates.project(planPoint(vertex))))} />
+            : <><circle cx={origin.xMm} cy={origin.yMm} r="7" />
+              <path d={`M${origin.xMm - 5} ${origin.yMm}h10m-5 -5v10`} /></>}
+          {(selected || item.kind === 'assembly') && <text x={label.x} y={origin.yMm - 8} textAnchor={label.anchor}>{label.text}</text>}
+        </g>;
+      })}
       {plan && proposedRoute && <polyline className="dw-proposed-route" points={coordinateList(proposedRoute.points.map(layout.coordinates.project))} aria-label={'Tuyến đề xuất · '+proposedRoute.id}><title>{'Tuyến đề xuất · '+proposedRoute.id}</title></polyline>}
       {design.routes.map((route) => {
         const selected = route.id === selectedRoute;
@@ -374,21 +423,24 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
         const anchor = first && point(Math.min(...plottedPorts.map((p) => p.xMm)), Math.min(...plottedPorts.map((p) => p.yMm)));
         if (plan && !anchor) return null;
         const selected = selection?.kind === 'equipment' && selection.id === item.id;
+        const label = anchor && planLabel(anchor, item.id, sceneWidth, labelFontSize);
         return <g key={item.id} className="engineering-viewer-equipment"
           {...selectable('Thiết bị ' + item.id, selected, () => onSelect({ kind: 'equipment', id: item.id }))}>
           <title>{item.id}</title>
-          {plan && anchor ? <text x={anchor.xMm} y={anchor.yMm - 19}>{item.id}</text> :
+          {plan && anchor && label ? <text x={label.x} y={anchor.yMm - 19} textAnchor={label.anchor}>{label.text}</text> :
             <><rect {...box} rx="5" /><text x={box.x + box.width / 2} y={box.y + box.height / 2 + 4} textAnchor="middle">{item.id}</text></>}
         </g>;
       })}
-      {Array.from(layout.portLocations, ([id, { p, side }]) => <g key={id} className="engineering-viewer-port"
+      {Array.from(layout.portLocations, ([id, { p, side }]) => {
+        const label = planLabel(p, id, sceneWidth, labelFontSize);
+        return <g key={id} className="engineering-viewer-port"
         {...selectable('Cổng ' + id, selection?.kind === 'port' && selection.id === id, () => choosePort(id))}>
         <title>{id}</title>
         <circle cx={p.xMm} cy={p.yMm} r="10" className="engineering-viewer-port-hit" />
         <circle cx={p.xMm} cy={p.yMm} r="5" />
         {(!plan || selection?.kind === 'port' && selection.id === id) &&
-          <text x={p.xMm + (plan ? 10 : 12 * side)} y={p.yMm + 4} textAnchor={plan || side === 1 ? 'start' : 'end'}>{id}</text>}
-      </g>)}
+          <text x={plan ? label.x : p.xMm + 12 * side} y={p.yMm + 4} textAnchor={plan ? label.anchor : side === 1 ? 'start' : 'end'}>{plan ? label.text : id}</text>}
+      </g>;})}
       {plan && selectedWire?.points.map((p, index) => {
         const isMoving = moving?.routeId === selectedWire.id && moving.index === index;
         if (!finitePoint(p)) return null;
