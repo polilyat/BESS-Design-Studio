@@ -1,0 +1,122 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Cable, CheckCheck, CircuitBoard, ClipboardCheck, Eye, FolderInput, Layers3, RotateCcw, Save, SlidersHorizontal, Undo2, X } from 'lucide-react';
+import { EngineeringViewer, type ViewerSelection } from './EngineeringViewer';
+import { Conditions } from './Conditions';
+import { EquipmentEditor, PointsEditor, RouteEditor } from './ModelEditor';
+import { Results, Review, display, verdict } from './Results';
+import { problem, workspaceCall } from './transport';
+import type { Design, PointMm, Project, Snapshot } from './contracts';
+import './workspace.css';
+
+const tabs=[['equipment','Thiết bị',Layers3],['cables','Bảng cáp',Cable],['conditions','Điều kiện',SlidersHorizontal],['checks','Kiểm tra',CircuitBoard],['review','Phê duyệt',ClipboardCheck]] as const;
+type Tab=typeof tabs[number][0];
+const electricalColumns=[['lengthM','Chiều dài (m)'],['resistanceMilliohm','R (mΩ)'],['voltageDropV','ΔU (V)'],['lossW','Tổn hao (W)']] as const;
+export function ProjectWorkspace({project,chat,onDirty,personal=false}:{personal?:boolean;project:Project;chat:ReactNode;onDirty?:(dirty:boolean)=>void}){
+  const call=useMemo(()=>workspaceCall(project.id,personal),[project.id,personal]);
+  const [snapshot,setSnapshot]=useState<Snapshot>();
+  const [history,setHistory]=useState<Design[]>([]);
+  const [preview,setPreview]=useState<Snapshot>();
+  const [tab,setTab]=useState<Tab>('equipment');
+  const [mode,setMode]=useState<'sld'|'plan'|'thermal'>('sld');
+  const [selection,setSelection]=useState<ViewerSelection|null>(null);
+  const [busy,setBusy]=useState(false),pending=useRef(false);
+  const [error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [fixture,setFixture]=useState('');
+  const [reload,setReload]=useState(0);
+  const alive=useRef(false);
+  const dirty=history.length>0;
+  const design=history.at(-1)??snapshot?.design;
+  const editAllowed=project.role!=='viewer';
+  const analysis=preview?.analysis??(!dirty?snapshot?.analysis:undefined);
+  const route=design?.routes.find(r=>r.id===(selection?.routeId??(selection?.kind==='route'?selection.id:undefined)))??design?.routes[0];
+  useEffect(()=>{
+    let active=true;alive.current=true;setBusy(true);setError('');
+    call('get_design_workspace',{}).then(result=>{
+      if(active){setSnapshot(result);setHistory([]);setPreview(undefined);}
+    },err=>{if(active)setError(problem(err));}).finally(()=>{if(active)setBusy(false);});
+    return ()=>{active=false;alive.current=false;};
+  },[call,reload]);
+  useEffect(()=>{onDirty?.(dirty);if(!dirty)return;
+    const guard=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',guard);return ()=>window.removeEventListener('beforeunload',guard);
+  },[dirty,onDirty]);
+  const edit=useCallback((next:Design)=>{
+    if(!editAllowed || pending.current)return;
+    setHistory(h=>[...h,next]);setPreview(undefined);setNotice('');setError('');
+  },[editAllowed]);
+  function undo(){if(!busy){setHistory(h=>h.slice(0,-1));setPreview(undefined);setNotice('Đã hoàn tác thao tác cuối.');}}
+  function cancel(){setHistory([]);setPreview(undefined);setNotice('Đã hủy bản nháp.');setError('');}
+  async function run(action:()=>Promise<void>){
+    if(pending.current)return;
+    pending.current=true;setBusy(true);setError('');setNotice('');
+    try{await action();}catch(err){if(alive.current)setError(problem(err));}
+    finally{pending.current=false;if(alive.current)setBusy(false);}
+  }
+  function accept(result:Snapshot,text:string){
+    if(!alive.current)return;
+    setSnapshot(result);setHistory([]);setPreview(undefined);setNotice(text);
+  }
+  const choose=(s:ViewerSelection)=>setSelection(s);
+  function focus(s:ViewerSelection){
+    setSelection(s);if(s.kind==='cell')setMode('thermal');else{setMode('sld');setTab('cables');}
+  }
+  function move(id:string,index:number,point:PointMm){
+    if(!design)return;edit({...design,routes:design.routes.map(r=>r.id===id?{...r,points:r.points.map((p,i)=>i===index?point:p)}:r)});
+    setSelection({kind:'route',id,routeId:id});setTab('cables');
+  }
+  function recheck(){
+    if(!snapshot)return;
+    void run(async()=>{const next=await call('check_design_workspace',{expectedRevision:snapshot.revision});accept(next,'Đã kiểm tra phiên bản hiện tại.');setTab('checks');});
+  }
+  async function download(format:'html'|'json'){
+    if(!snapshot)return;await run(async()=>{
+      const file=await call('export_design_workspace',{expectedRevision:snapshot.revision,format});
+      const url=URL.createObjectURL(new Blob([file.content],{type:format==='html'?'text/html;charset=utf-8':'application/json;charset=utf-8'}));
+      const link=document.createElement('a');link.href=url;link.download=file.filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      setNotice('Đã xuất '+file.filename);
+    });
+  }
+  if(!snapshot||!design)return <section className="dw-loading"><h2>{busy?'Đang mở workspace…':'Chưa mở được workspace'}</h2>{error&&<p role="alert">{error}</p>}<button className="button" disabled={busy} onClick={()=>setReload(n=>n+1)}>Tải lại</button></section>;
+  return <main className="dw-workspace" aria-label="Workspace thiết kế">
+    <header className="dw-command"><div><div className="dw-caption">Không gian kỹ thuật</div><h1>{design.name||project.title}</h1></div><div className="dw-version" data-testid="design-identity"><b>R{snapshot.designRevision}</b><span>CAD {snapshot.cadRevision}</span><small>{project.id}</small></div>
+    <div className="dw-actions">
+      <button className="button" disabled={busy||!dirty} onClick={undo}><Undo2 size={14}/>Hoàn tác</button>
+      <button className="button" disabled={busy||!dirty} onClick={cancel}><X size={14}/>Hủy nháp</button>
+      <button className="button" disabled={busy||!dirty} onClick={()=>void run(async()=>{const p=await call('preview_design_workspace',{expectedRevision:snapshot.revision,design});setPreview(p);setNotice('Đã tính chênh lệch bản nháp.');})}><Eye size={14}/>Xem chênh lệch</button>
+      <button className="button primary" disabled={busy||!dirty||!editAllowed} onClick={()=>void run(async()=>accept(await call('save_design_workspace',{expectedRevision:snapshot.revision,design}),'Đã lưu phiên bản thiết kế.'))}><Save size={14}/>Lưu phiên bản</button>
+      <button className="button" disabled={busy||dirty||!editAllowed} onClick={recheck}><CheckCheck size={15}/>Chạy kiểm tra</button>
+    </div></header>
+    <div className="dw-statusline"><span className={'dw-state '+(dirty?'pending':'')}>{dirty?'Bản nháp chưa lưu':verdict(snapshot.state)}</span><span>{snapshot.checked&&!dirty?'Kết quả còn hiệu lực':snapshot.check?'Kết quả cũ':'Chưa kiểm'}</span><span>Phiên bản hồ sơ {snapshot.revision}</span>
+      <button className="dw-reload" title="Mở lại phiên bản đã lưu" disabled={busy||dirty} onClick={()=>setReload(n=>n+1)}><RotateCcw size={13}/>Mở lại</button>
+      {busy&&<span role="status">Đang xử lý…</span>}{notice&&<span role="status">{notice}</span>}
+    </div>
+    {error&&<p className="dw-warning" role="alert">{error}</p>}
+    <div className="dw-content"><div className="dw-main-column">
+      <section className="dw-figure"><header><nav aria-label="Chế độ bản vẽ">{([['sld','Sơ đồ SLD'],['plan','Mặt bằng CAD'],['thermal','Trường nhiệt']] as const).map(([id,title])=><button key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}>{title}</button>)}</nav>
+      <span className="mono">{design.caseId}</span></header>
+      <EngineeringViewer design={design} analysis={analysis??null} selection={selection} mode={mode} onSelect={choose} onMoveRoutePoint={move}/>
+      </section>
+      <div className="dw-detail"><nav className="dw-tabs" aria-label="Bảng kỹ thuật">{tabs.map(([id,title,Icon])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={15}/>{title}</button>)}</nav>
+        {preview&&<section className="dw-delta" aria-label="Chênh lệch bản nháp"><h3>Chênh lệch bản nháp</h3>{preview.analysis.electrical.map(e=>{
+          const old=snapshot.analysis.electrical.find(r=>r.routeId===e.routeId);
+          return <p key={e.routeId}><b>{e.routeId}</b> {electricalColumns.map(([key,label])=><span key={key}>{label} {display(old?.[key])} → {display(e[key])}</span>)}</p>;
+        })}{!preview.analysis.electrical.length&&<p>{snapshot.design.equipment.length} → {preview.design.equipment.length} thiết bị · {snapshot.design.cells.length} → {preview.design.cells.length} cell</p>}</section>}
+        {tab==='equipment'&&<fieldset disabled={!editAllowed||busy}><EquipmentEditor design={design} edit={edit} select={choose}/>
+          <details className="dw-fixtures"><summary><FolderInput size={15}/>Nạp bộ dữ liệu hồi quy</summary><form onSubmit={e=>{e.preventDefault();if(!fixture)return;
+            if((dirty||design.equipment.length||design.routes.length||design.cells.length||design.evidence.length)&&!window.confirm('Tạo phiên bản mới từ bộ dữ liệu mẫu và thay mô hình đang mở?'))return;
+            void run(async()=>{accept(await call('import_design_fixture',{expectedRevision:snapshot.revision,fixture}),'Đã nạp bộ dữ liệu mẫu.');setSelection(null);setTab('cables');});
+          }}><label>Bộ dữ liệu mẫu<select required value={fixture} onChange={e=>setFixture(e.target.value)}><option value="">Chọn bộ dữ liệu</option><option value="an-phu-ready">An Phú · đủ bằng chứng mẫu</option><option value="an-phu-hold">An Phú · thiếu ca nóng</option></select></label><button className="button" disabled={!fixture}>Nạp bộ dữ liệu</button></form></details>
+        </fieldset>}
+        {tab==='cables'&&<><div className="dw-tablewrap"><table aria-label="Bảng cáp"><thead><tr><th>Mã tuyến</th><th>Đi → đến</th>{electricalColumns.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>
+          {design.routes.map(r=>{const values=analysis?.electrical.find(e=>e.routeId===r.id);return <tr key={r.id} data-selected={route?.id===r.id} onClick={()=>choose({kind:'route',id:r.id,routeId:r.id})}><td><button onClick={()=>choose({kind:'route',id:r.id,routeId:r.id})}>{r.id}</button></td><td>{r.fromPortId||'∅'} → {r.toPortId||'∅'}</td>{electricalColumns.map(([key])=><td key={key}>{display(values?.[key])}</td>)}</tr>;})}
+          {!design.routes.length&&<tr><td colSpan={6}>Chưa có tuyến cáp.</td></tr>}</tbody></table></div>
+          <fieldset disabled={!editAllowed||busy}><RouteEditor design={design} edit={edit} route={route} onChoose={id=>choose({kind:'route',id,routeId:id})}/>
+          {route&&<PointsEditor design={design} edit={edit} route={route}/>}</fieldset></>}
+        {tab==='conditions'&&<fieldset disabled={!editAllowed||busy}><Conditions design={design} edit={edit}/></fieldset>}
+        {tab==='checks'&&(analysis?<><div className="dw-checkcounts">{analysis.sampleCount} mẫu · {analysis.checkedSampleCount??0} mẫu đã kiểm · {analysis.checkedCount} kết quả đã kiểm</div><Results analysis={analysis} focus={focus}/></>:<p className="dw-hint">Xem chênh lệch để tính lại bản nháp.</p>)}
+        {tab==='review'&&<>{personal&&<p className="dw-hint">Máy trạm cục bộ mô phỏng hai vai trò ký duyệt.</p>}<Review snapshot={snapshot} role={project.role??'viewer'} locked={busy||dirty} decide={(action,note)=>void run(async()=>accept(await call('decide_design_workspace',{expectedRevision:snapshot.revision,action,note}),'Đã ghi quyết định.'))} download={download}/></>}
+      </div></div>
+      <aside className="dw-chat" aria-label="Trao đổi cạnh bản vẽ">{chat}</aside>
+    </div>
+  </main>;
+}

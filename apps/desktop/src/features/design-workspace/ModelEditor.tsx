@@ -1,0 +1,83 @@
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Plus } from 'lucide-react';
+import type { Design, Route } from './contracts';
+import type { ViewerSelection } from './EngineeringViewer';
+
+type Edit = (design: Design) => void;
+type FormProps = {design:Design;edit:Edit};
+const val = (form:FormData,name:string) => String(form.get(name)??'').trim();
+const num = (form:FormData,name:string) => Number(val(form,name));
+function entry(event:FormEvent<HTMLFormElement>){event.preventDefault();return new FormData(event.currentTarget);}
+function unique(id:string, ids:string[]){if(!id || ids.includes(id)) throw Error('Mã trống hoặc trùng: '+id);}
+function Field({label,name,number,initial,required=true}:{label:string;name:string;number?:boolean;initial?:string|number;required?:boolean}){
+  return <label>{label}<input name={name} type={number?'number':'text'} step={number?'any':undefined} required={required} defaultValue={initial}/></label>;
+}
+function AddForm({children,submit,label}:{children:ReactNode;submit:(form:FormData)=>void;label:string}){
+  const [error,setError]=useState('');
+  return <form className="dw-fields" onSubmit={event=>{
+    const form=entry(event); try {submit(form);setError('');event.currentTarget.reset();}catch(reason){setError(String(reason));}
+  }}>{children}<button className="button" type="submit"><Plus size={14}/>{label}</button>{error&&<span role="alert">{error}</span>}</form>;
+}
+
+export function EquipmentEditor({design,edit,select}:{select:(s:ViewerSelection)=>void}&FormProps){
+  const [target,setTarget]=useState('');
+  const current=design.equipment.some(e=>e.id===target)?target:design.equipment[0]?.id??'';
+  return <section className="dw-editor"><h3>Thiết bị và cổng đấu nối</h3>
+    <div className="dw-subgrid"><div><AddForm label="Thêm thiết bị" submit={form=>{
+      const id=val(form,'id');unique(id,design.equipment.map(e=>e.id));
+      edit({...design,equipment:[...design.equipment,{id,ports:[]}]});setTarget(id);select({kind:'equipment',id});
+    }}><Field name="id" label="Mã thiết bị"/></AddForm></div>
+    <div><AddForm label="Thêm cổng" submit={form=>{
+      const id=val(form,'port');unique(id,design.equipment.flatMap(e=>e.ports.map(p=>p.id)));
+      if(!current)throw Error('Chọn thiết bị trước khi thêm cổng.');
+      const point={id,xMm:num(form,'x'),yMm:num(form,'y')};
+      edit({...design,equipment:design.equipment.map(e=>e.id===current?{...e,ports:[...e.ports,point]}:e)});select({kind:'port',id});
+    }}><label>Thiết bị<select value={current} onChange={e=>setTarget(e.target.value)} required>{!current&&<option value="">Chọn thiết bị</option>}{design.equipment.map(e=><option key={e.id}>{e.id}</option>)}</select></label>
+    <Field name="port" label="Mã cổng"/><Field name="x" label="X cổng (mm)" number initial={0}/><Field name="y" label="Y cổng (mm)" number initial={0}/></AddForm></div></div>
+    <div className="dw-tags">{design.equipment.map(eq=><div key={eq.id}><button onClick={()=>{setTarget(eq.id);select({kind:'equipment',id:eq.id});}}>{eq.id}</button>
+    {eq.ports.map(p=><button key={p.id} onClick={()=>select({kind:'port',id:p.id})}>{p.id} · {p.xMm}, {p.yMm} mm</button>)}</div>)}</div>
+  </section>;
+}
+
+export const routeNumbers = [
+  ['baseLengthM','Chiều dài cơ sở (m)'],['returnLengthM','Chiều dài hồi (m)'],['referenceGeometryMm','Chiều dài hình học cơ sở (mm)'],
+  ['tailMm','Đuôi cáp (mm)'],['currentA','Dòng điện (A)'],['temperatureC','Nhiệt độ dây (°C)'],
+  ['conductorMilliohmPerM','Điện trở dây (mΩ/m)'],['fixedMilliohm','Điện trở cố định (mΩ)'],
+] as const;
+export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:(id:string)=>void}&FormProps){
+  const [creating,setCreating]=useState(false);
+  const chosen=creating?undefined:route;
+  const ports=design.equipment.flatMap(e=>e.ports);
+  const [error,setError]=useState('');
+  return <section className="dw-editor"><div className="dw-row"><h3>Thông số tuyến cáp</h3><button className="button" onClick={()=>{setCreating(!creating);setError('');}}>{creating?'Quay lại tuyến':'Tuyến mới'}</button></div>
+    <form className="dw-fields" key={JSON.stringify(chosen??null)} onSubmit={event=>{
+      const form=entry(event);try {
+        const id=val(form,'id');if(!chosen)unique(id,design.routes.map(r=>r.id));
+        const from=val(form,'fromPortId'),to=val(form,'toPortId');
+        const ef=val(form,'expectedFromPortId'),et=val(form,'expectedToPortId');
+        const endpoints=[ef,et].map(id=>ports.find(p=>p.id===id));
+        if(endpoints.some(p=>!p))throw Error('Cần chọn hai cổng thiết kế.');
+        const points=chosen?.points??endpoints.map(p=>({xMm:p!.xMm,yMm:p!.yMm}));
+        const numbers = Object.fromEntries(routeNumbers.map(([key])=>[key,num(form,key)])) as Pick<Route,typeof routeNumbers[number][0]>;
+        const next:Route={...chosen,...numbers,id,fromPortId:from,toPortId:to,expectedFromPortId:ef,expectedToPortId:et,points,source:val(form,'source')};
+        edit({...design,routes:chosen?design.routes.map(r=>r.id===id?next:r):[...design.routes,next]});onChoose(id);setCreating(false);setError('');
+      }catch(reason){setError(String(reason));}
+    }}>
+      <label>Mã tuyến<input name="id" required defaultValue={chosen?.id} readOnly={!!chosen}/></label>
+      {([['expectedFromPortId','Cổng đi thiết kế'],['expectedToPortId','Cổng đến thiết kế'],['fromPortId','Cổng đi thực tế'],['toPortId','Cổng đến thực tế']] as const).map(([key,label])=><label key={key}>{label}
+        <select name={key} defaultValue={chosen?.[key]??''} required={key.startsWith('expected')}><option value="">Chưa đấu nối</option>{ports.map(p=><option key={p.id}>{p.id}</option>)}</select></label>)}
+      {routeNumbers.map(([key,label])=><Field key={key} name={key} label={label} number initial={chosen?.[key]}/>)}
+      <Field name="source" label="Nguồn thông số cáp" initial={chosen?.source}/>
+      <button className="button" type="submit">{chosen?'Áp dụng thông số tuyến':'Thêm tuyến'}</button>
+      {error&&<span role="alert">{error}</span>}
+    </form>
+  </section>;
+}
+export function PointsEditor({design,edit,route}:{route:Route}&FormProps){
+  function modify(points:Route['points']){edit({...design,routes:design.routes.map(r=>r.id===route.id?{...r,points}:r)});}
+  return <div className="dw-editor"><h3>Điểm neo · {route.id}</h3><div className="dw-points">{route.points.map((p,i)=><form key={i+'-'+p.xMm+'-'+p.yMm} onSubmit={event=>{
+    const data=entry(event); modify(route.points.map((point,n)=>n===i?{xMm:num(data,'x'),yMm:num(data,'y')}:point));
+  }}><strong>P{i}</strong><Field name="x" label={'X P'+i+' (mm)'} number initial={p.xMm}/><Field name="y" label={'Y P'+i+' (mm)'} number initial={p.yMm}/><button className="button" type="submit">Đặt P{i}</button></form>)}</div>
+    {route.points.length>=2&&<button className="button" onClick={()=>{const [a,b]=route.points.slice(-2);modify([...route.points.slice(0,-1),{xMm:(a.xMm+b.xMm)/2,yMm:(a.yMm+b.yMm)/2},b]);}}><Plus size={13}/>Chèn điểm neo</button>}
+  </div>;
+}

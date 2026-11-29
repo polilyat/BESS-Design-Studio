@@ -1,0 +1,36 @@
+export type PointMm = { xMm: number; yMm: number };
+export type Port = PointMm & { id: string };
+export type Equipment = { id: string; ports: Port[] };
+export type Route = {
+  id: string; fromPortId: string; toPortId: string; expectedFromPortId: string; expectedToPortId: string;
+  points: PointMm[]; baseLengthM: number; returnLengthM: number; referenceGeometryMm: number;
+  tailMm: number; currentA: number; temperatureC: number; conductorMilliohmPerM: number; fixedMilliohm: number; source: string;
+};
+export type Design = {
+  name: string; caseId: string; timeZone: string;
+  equipment: Equipment[]; routes: Route[]; cells: {id:string}[];
+  frames: {time:string; temperatures:Record<string,number>}[];
+  profiles: {id:string; maxC:number; maxDeltaK:number; source:string}[]; profileId:string;
+  evidence:{id:string; label:string; available:boolean; source:string}[]; thermalSource:string;
+};
+export type Electrical = {routeId:string;lengthM:number|null;resistanceMilliohm:number|null;voltageDropV:number|null;lossW:number|null};
+export type Finding = {id:string;routeId:string;portId:string;end:'from'|'to';status:string;message:string};
+export type Result = {id:string;domain:string;objectId:string;caseId:string;source:string;boundary:string;unit:string;ruleId:string;ruleVersion:string;threshold:unknown;value:unknown;status:string};
+export type Thermal = {
+  tmax: {cellId:string;time:string;value:number}|null;
+  delta: {hotCellId:string;coldCellId:string;time:string;value:number}|null;
+};
+export type Analysis = {erc:Finding[]; electrical:Electrical[]; thermal:Thermal; results:Result[];blockers:string[];sampleCount:number;checkedSampleCount:number;checkedCount:number;affectedResultIds:string[]};
+export type Decision = {action:string;note?:string;actorId?:string;role?:string;at?:string};
+export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string};
+export type Project = {id:string;title:string;role?:string};
+export type WorkspaceCalls = {
+  get_design_workspace: {params:Record<string,never>;result:Snapshot};
+  preview_design_workspace: {params:{expectedRevision:number;design:Design};result:Snapshot};
+  save_design_workspace: {params:{expectedRevision:number;design:Design};result:Snapshot};
+  check_design_workspace: {params:{expectedRevision:number};result:Snapshot};
+  decide_design_workspace: {params:{expectedRevision:number;action:string;note:string};result:Snapshot};
+  import_design_fixture: {params:{expectedRevision:number;fixture:string};result:Snapshot};
+  export_design_workspace: {params:{expectedRevision:number;format:'html'|'json'};result:{filename:string;content:string}};
+};
+export type WorkspaceCall = <K extends keyof WorkspaceCalls>(method:K,params:WorkspaceCalls[K]['params'])=>Promise<WorkspaceCalls[K]['result']>;
