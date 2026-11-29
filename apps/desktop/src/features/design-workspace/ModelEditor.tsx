@@ -21,21 +21,24 @@ function AddForm({children,submit,label}:{children:ReactNode;submit:(form:FormDa
 
 export function EquipmentEditor({design,edit,select}:{select:(s:ViewerSelection)=>void}&FormProps){
   const [target,setTarget]=useState('');
+  const [portId,setPortId]=useState('');
+  const selectedPort=design.equipment.find(eq=>eq.id===target)?.ports.find(p=>p.id===portId);
   const current=design.equipment.some(e=>e.id===target)?target:design.equipment[0]?.id??'';
   return <section className="dw-editor"><h3>Thiết bị và cổng đấu nối</h3>
     <div className="dw-subgrid"><div><AddForm label="Thêm thiết bị" submit={form=>{
       const id=val(form,'id');unique(id,design.equipment.map(e=>e.id));
       edit({...design,equipment:[...design.equipment,{id,ports:[]}]});setTarget(id);select({kind:'equipment',id});
     }}><Field name="id" label="Mã thiết bị"/></AddForm></div>
-    <div><AddForm label="Thêm cổng" submit={form=>{
-      const id=val(form,'port');unique(id,design.equipment.flatMap(e=>e.ports.map(p=>p.id)));
+    <div><AddForm key={(selectedPort?.id??'new')+'-'+target} label={selectedPort?'Cập nhật cổng':'Thêm cổng'} submit={form=>{
+      const id=val(form,'port');if(id!==selectedPort?.id)unique(id,design.equipment.flatMap(e=>e.ports.map(p=>p.id)));
       if(!current)throw Error('Chọn thiết bị trước khi thêm cổng.');
       const point={id,xMm:num(form,'x'),yMm:num(form,'y')};
-      edit({...design,equipment:design.equipment.map(e=>e.id===current?{...e,ports:[...e.ports,point]}:e)});select({kind:'port',id});
-    }}><label>Thiết bị<select value={current} onChange={e=>setTarget(e.target.value)} required>{!current&&<option value="">Chọn thiết bị</option>}{design.equipment.map(e=><option key={e.id}>{e.id}</option>)}</select></label>
-    <Field name="port" label="Mã cổng"/><Field name="x" label="X cổng (mm)" number initial={0}/><Field name="y" label="Y cổng (mm)" number initial={0}/></AddForm></div></div>
+      edit({...design,equipment:design.equipment.map(e=>e.id===current?{...e,ports:selectedPort?e.ports.map(p=>p.id===selectedPort.id?point:p):[...e.ports,point]}:e)});select({kind:'port',id});
+    }}><label>Thiết bị<select value={current} onChange={e=>{setTarget(e.target.value);setPortId('');}} required>{!current&&<option value="">Chọn thiết bị</option>}{design.equipment.map(e=><option key={e.id}>{e.id}</option>)}</select></label>
+    <label>Cổng đang sửa<select value={selectedPort?.id??''} onChange={e=>{setTarget(current);setPortId(e.target.value);}}><option value="">Cổng mới</option>{design.equipment.find(eq=>eq.id===current)?.ports.map(p=><option key={p.id}>{p.id}</option>)}</select></label>
+    <label>Mã cổng<input name="port" required readOnly={!!selectedPort} defaultValue={selectedPort?.id}/></label><Field name="x" label="X cổng (mm)" number initial={selectedPort?.xMm??0}/><Field name="y" label="Y cổng (mm)" number initial={selectedPort?.yMm??0}/></AddForm></div></div>
     <div className="dw-tags">{design.equipment.map(eq=><div key={eq.id}><button onClick={()=>{setTarget(eq.id);select({kind:'equipment',id:eq.id});}}>{eq.id}</button>
-    {eq.ports.map(p=><button key={p.id} onClick={()=>select({kind:'port',id:p.id})}>{p.id} · {p.xMm}, {p.yMm} mm</button>)}</div>)}</div>
+    {eq.ports.map(p=><button key={p.id} onClick={()=>{setTarget(eq.id);setPortId(p.id);select({kind:'port',id:p.id});}}>{p.id} · {p.xMm}, {p.yMm} mm</button>)}</div>)}</div>
   </section>;
 }
 
@@ -59,7 +62,7 @@ export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:
         if(endpoints.some(p=>!p))throw Error('Cần chọn hai cổng thiết kế.');
         const points=chosen?.points??endpoints.map(p=>({xMm:p!.xMm,yMm:p!.yMm}));
         const numbers = Object.fromEntries(routeNumbers.map(([key])=>[key,num(form,key)])) as Pick<Route,typeof routeNumbers[number][0]>;
-        const next:Route={...chosen,...numbers,id,fromPortId:from,toPortId:to,expectedFromPortId:ef,expectedToPortId:et,points,source:val(form,'source')};
+        const next:Route={...chosen,...numbers,id,fromPortId:from,toPortId:to,expectedFromPortId:ef,expectedToPortId:et,points,source:val(form,'source'),boundary:val(form,'boundary')};
         edit({...design,routes:chosen?design.routes.map(r=>r.id===id?next:r):[...design.routes,next]});onChoose(id);setCreating(false);setError('');
       }catch(reason){setError(String(reason));}
     }}>
@@ -67,6 +70,7 @@ export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:
       {([['expectedFromPortId','Cổng đi thiết kế'],['expectedToPortId','Cổng đến thiết kế'],['fromPortId','Cổng đi thực tế'],['toPortId','Cổng đến thực tế']] as const).map(([key,label])=><label key={key}>{label}
         <select name={key} defaultValue={chosen?.[key]??''} required={key.startsWith('expected')}><option value="">Chưa đấu nối</option>{ports.map(p=><option key={p.id}>{p.id}</option>)}</select></label>)}
       {routeNumbers.map(([key,label])=><Field key={key} name={key} label={label} number initial={chosen?.[key]}/>)}
+      <Field name="boundary" label="Ranh giới đo điện" initial={chosen?.boundary}/>
       <Field name="source" label="Nguồn thông số cáp" initial={chosen?.source}/>
       <button className="button" type="submit">{chosen?'Áp dụng thông số tuyến':'Thêm tuyến'}</button>
       {error&&<span role="alert">{error}</span>}

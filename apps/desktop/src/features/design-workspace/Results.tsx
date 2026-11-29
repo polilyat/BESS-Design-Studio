@@ -5,10 +5,10 @@ import type { ViewerSelection } from './EngineeringViewer';
 
 type Focus=(selection:ViewerSelection)=>void;
 export const display=(value:unknown):string=>value==null?'—':typeof value==='object'?JSON.stringify(value):String(value);
-export const verdict=(state:string)=>({pass:'Đạt',fail:'Không đạt',insufficient:'Thiếu dữ liệu',unverified:'Chưa kiểm',blocked:'Bị chặn',ready:'Đủ điều kiện',draft:'Bản thiết kế',approved:'Đã duyệt kỹ thuật',step7:'Trả về bước 7',accepted:'Đã chấp thuận',declined:'Đã từ chối'}[state]??state);
+export const verdict=(state:string)=>({current:'Còn hiệu lực',unchanged:'Đầu vào còn nguyên',unchecked:'Chưa kiểm',stale:'Đã cũ',historical:'Lịch sử',modeled:'Đã tính',missing:'Thiếu dữ liệu',pass:'Đạt',fail:'Không đạt',insufficient:'Thiếu dữ liệu',unverified:'Chưa kiểm',blocked:'Bị chặn',ready:'Đủ điều kiện',draft:'Bản thiết kế',approved:'Đã duyệt kỹ thuật',step7:'Trả về bước 7',accepted:'Đã chấp thuận',declined:'Đã từ chối'}[state]??state);
 function Rows({rows}:{rows:Result[]}){
   return <div className="dw-tablewrap"><table><thead><tr><th>Đối tượng / ca</th><th>Quy tắc</th><th>Giá trị</th><th>Ngưỡng</th><th>Ranh giới đo / nguồn</th><th>Kết luận</th></tr></thead>
-  <tbody>{rows.map(r=><tr key={r.id}><td>{r.objectId}<small>{r.caseId} · {r.id}</small></td><td>{r.ruleId}<small>{r.ruleVersion}</small></td><td>{display(r.value)} {r.unit}</td><td>{display(r.threshold)}</td><td>{display(r.boundary)}<small>{display(r.source)}</small></td><td>{verdict(r.status)}</td></tr>)}</tbody></table></div>;
+  <tbody>{rows.map(r=><tr key={r.id}><td>{r.objectId}<small>{r.caseId} · {r.id}</small></td><td>{r.ruleId}<small>{r.ruleVersion}</small>{r.ruleSource&&<small>{r.ruleSource}</small>}</td><td>{display(r.value)} {r.unit}</td><td>{display(r.threshold)}</td><td>{display(r.boundary)}<small>{display(r.source)}</small></td><td>{verdict(r.status)}<small>{verdict(r.validity)}{r.checkedAt&&' · '+r.checkedAt}</small></td></tr>)}</tbody></table></div>;
 }
 export function Results({analysis,focus}:{analysis:Analysis;focus:Focus}){
   const {tmax,delta}=analysis.thermal;
@@ -21,20 +21,20 @@ export function Results({analysis,focus}:{analysis:Analysis;focus:Focus}){
   </section>;
 }
 
-export function Review({snapshot,role,locked,decide,download}:{snapshot:Snapshot;role:string;locked:boolean;decide:(action:string,note:string)=>void;download:(format:'html'|'json')=>void}){
+export function Review({snapshot,role,locked,decide,download,actorId}:{actorId?:string;snapshot:Snapshot;role:string;locked:boolean;decide:(action:string,note:string)=>void;download:(format:'html'|'json')=>void}){
   const [note,setNote]=useState('');
   const {state,checked,technicalReady,decisions}=snapshot;
-  const canReview=role==='reviewer'||role==='owner', canDecide=role==='owner';
+  const canReview=role==='reviewer'||role==='owner', canDecide=role==='owner'&&(!actorId||decisions.at(-1)?.actorId!==actorId);
   return <section className="dw-editor"><h3>Phê duyệt và hồ sơ</h3>
     <p><strong>{verdict(state)}</strong> · {checked?'Kết quả còn hiệu lực':snapshot.check?'Kết quả phiên bản trước':'Chưa có kết quả đã kiểm'}</p>
     {snapshot.analysis.blockers.length>0&&<ul className="dw-blockers">{snapshot.analysis.blockers.map((s,i)=><li key={i}>{display(s)}</li>)}</ul>}
     <label>Ý kiến quyết định<textarea value={note} onChange={e=>setNote(e.target.value)} rows={2}/></label>
     <div className="dw-subgrid"><div><h4>Kỹ sư trưởng</h4>
-    <button className="button" disabled={locked||!canReview||!checked||!technicalReady||!note.trim()||['approved','accepted','declined'].includes(state)} onClick={()=>decide('approve',note)}>Duyệt kỹ thuật</button>
-    <button className="button" disabled={locked||!canReview||!note.trim()||['accepted','declined'].includes(state)} onClick={()=>decide('return',note)}>Trả về bước 7</button></div>
+    <button className="button" disabled={locked||!canReview||!checked||!technicalReady||!note.trim()||decisions.length>0} onClick={()=>decide('approve',note)}>Duyệt kỹ thuật</button>
+    <button className="button" disabled={locked||!canReview||!note.trim()||decisions.length>0} onClick={()=>decide('return',note)}>Trả về bước 7</button></div>
     <div><h4>Chủ đầu tư</h4><button className="button" disabled={locked||!canDecide||state!=='approved'||!note.trim()} onClick={()=>decide('accept',note)}>Chấp thuận</button>
     <button className="button" disabled={locked||!canDecide||state!=='approved'||!note.trim()} onClick={()=>decide('decline',note)}>Từ chối</button></div></div>
-    {decisions.length>0&&<details open><summary>Lịch sử quyết định</summary>{decisions.map((r,i)=><p key={i}><strong>{r.action}</strong> · {r.actorId} · {r.note}</p>)}</details>}
+    {decisions.length>0&&<details open><summary>Lịch sử quyết định</summary>{decisions.map((r,i)=><p key={i}><strong>{{approve:'Duyệt kỹ thuật',return:'Trả về bước 7',accept:'Chấp thuận',decline:'Từ chối'}[r.action]??r.action}</strong> · {r.actorId} · {r.at} · {r.note}</p>)}</details>}
     <div className="dw-download"><button className="button" disabled={locked} onClick={()=>download('html')}><FileDown size={14}/>Xuất báo cáo HTML</button>
     <button className="button" disabled={locked} onClick={()=>download('json')}><FileDown size={14}/>Xuất hồ sơ JSON</button></div>
   </section>;
