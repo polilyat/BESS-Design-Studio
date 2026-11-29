@@ -50,6 +50,10 @@ export function StudyChat({study,frameIndex,caseId,selection,mode,stale,chat,sna
       }
       return 'Bạn muốn đổi chỉ tiêu nào, sang giá trị và đơn vị nào, cho ca nào?';
     }
+    if (/^(?:hay |vui long )?(?:tang|giam|ha|doi|dat|sua|dich|chuyen)\b/.test(query)) {
+      setPreview(null);
+      return 'Bạn muốn thay đổi đối tượng hoặc chỉ tiêu nào? Nêu giá trị, đơn vị và phạm vi áp dụng để xem trước.';
+    }
     const specifiedCase=query.match(/(?:\bca|phuong an)\s+([ab])\b/) ?? query.match(/\b([ab])\s+bi chan\b/);
     const targetCase=(specifiedCase?.[1]?.toUpperCase() as CaseId|undefined)??caseId;
     const stamp=query.match(/(\d+)\s*(?:giay|s\b|phut)/);
