@@ -40,6 +40,9 @@ METHODS = {"get_design_survey_draft": ReadDraft, "save_design_survey_draft": Sav
 def sheet_json(params):
     content = params.model_dump(by_alias=True, exclude_unset=True, include=set(SurveySheet.model_fields))
     content.update(filename=params.filename, sourceVersion=params.source_version)
+    # An empty patch and no site declarations have identical survey semantics across clients.
+    if not content.get("siteSurvey"):
+        content.pop("siteSurvey", None)
     try:
         if len(content["csvText"].encode("utf-8")) > MAX_BYTES:
             raise DesignError("invalid_survey", "Tệp CSV vượt quá 1 MiB.")

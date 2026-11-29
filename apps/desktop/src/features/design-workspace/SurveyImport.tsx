@@ -95,11 +95,12 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
         setDraftState(state);
         const draft=state.draft;
         if (!draft) {clear('Chưa có nháp khảo sát đã lưu.');return;}
-        const restored = {...draft,siteSurvey:draft.siteSurvey??{}};
+        const restored:SurveyDraftContent = {filename:draft.filename,csvText:draft.csvText,
+          sourceVersion:draft.sourceVersion,mapping:draft.mapping,siteSurvey:draft.siteSurvey??{}};
         const headerRequest={...restored,expectedRevision:snapshot.revision,sourceVersion:draft.sourceVersion||'1'};
         await readPreview(headerRequest, preview=>{
           setFile({filename:draft.filename,csvText:draft.csvText,headers:preview.headers});
-          setMapping(draft.mapping);setSourceVersion(draft.sourceVersion);setSiteSurvey(restored.siteSurvey);
+          setMapping(draft.mapping);setSourceVersion(draft.sourceVersion);setSiteSurvey(restored.siteSurvey??{});
           setLinkedVersion(state.draftVersion);setLinkedContent(restored);
           setMessage('Đã mở nháp khảo sát · hồ sơ nền '+draft.baseRevision+'.');
           if(!preview.valid)setReview({input:headerRequest,preview});
