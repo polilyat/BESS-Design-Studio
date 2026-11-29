@@ -140,6 +140,34 @@ def test_nested_world_positions_unicode_names_reuse_and_internal_links(tmp_path)
     assert read_step(path) == (products, tree, leaves, (bounds, volume))
 
 
+def test_step_layer_metadata_and_dxf_flags_follow_occurrences(tmp_path):
+    dispatch = DesignWorkspace(tmp_path / "layers.sqlite", "Tầng thử").dispatch
+    design = design_a()
+    layer = {"id":"cơ khí / 1", "label":"Khung đỡ", "locked":True}
+    design["cadModel"]["layers"] = [layer]
+    design["cadModel"]["instances"][0]["layerId"] = layer["id"]
+    saved = dispatch("save_design_workspace", {"expectedRevision":0, "design":design})
+    def export(fmt):
+        return dispatch("export_design_workspace", {"expectedRevision":saved["revision"], "format":fmt})["content"]
+
+    path = tmp_path / "group.step"
+    path.write_bytes(export("step").encode("ascii"))
+    products, _, leaves, _ = read_step(path)
+    assert products[("project",saved["projectId"])]["mechanicalLayers"] == [layer | {"occurrenceIds":[FIRST]}]
+    assert len(leaves) == 3
+    lines = export("dxf").splitlines()
+    records = []
+    for code,value in zip(map(int, lines[::2]), lines[1::2], strict=True):
+        if code == 0:
+            records.append({})
+        records[-1].setdefault(code, []).append(value)
+    layer_row, = [r for r in records if r[0]==["LAYER"] and 1000 in r]
+    assert layer_row[70]==["4"] and json.loads("".join(layer_row[1000]))==layer
+    geometry, = [r for r in records if r[0]==["LWPOLYLINE"] and r[8]==layer_row[2]]
+    extension = json.loads("".join(geometry[1000]))
+    assert (extension["id"],extension["layerId"],extension["layerLocked"]) == (FIRST,layer["id"],True)
+
+
 def test_another_project_unit_setting_and_no_silent_partial_geometry(tmp_path):
     dispatch = DesignWorkspace(tmp_path / "B.sqlite", "Lab B").dispatch
     empty = dispatch("get_design_workspace", {})
