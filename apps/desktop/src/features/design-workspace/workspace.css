@@ -42,3 +42,10 @@
 .dw-subgrid>div{min-width:0}.dw-loading{margin:auto;padding:30px}.dw-workspace button:focus-visible,.dw-app button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 @media(max-width:900px){.dw-content{grid-template-columns:minmax(0,1fr) 205px}.dw-command{padding:8px 10px;gap:7px}.dw-actions{margin-left:0}.dw-subgrid{grid-template-columns:1fr}.dw-workspace .dw-tabs button{padding:0 6px}.dw-version small{max-width:140px;overflow:hidden;text-overflow:ellipsis}}
 @media(max-width:640px){.dw-content{grid-template-columns:minmax(0,1fr) 145px}.dw-project-grid{grid-template-columns:1fr}.dw-figure nav button{padding:0 5px;font-size:11px}.dw-chatbox{padding:7px}.dw-figure>header{padding:0 4px}.dw-command h1{font-size:15px}.dw-figure>header>span{display:none}.dw-version small{display:none}}
+.dw-main-column{display:flex;flex-direction:column;overflow:hidden;scrollbar-gutter:auto}
+.dw-figure{flex:none;max-height:52%;display:flex;flex-direction:column;min-height:0}
+.dw-figure>header{flex:none}.dw-figure>.engineering-viewer{min-height:0;overflow:auto}
+.dw-detail{min-height:0;flex:1;overflow:auto;scrollbar-gutter:stable}
+.dw-tabs{position:sticky;top:0;z-index:2;background:var(--panel)}
+.dw-endpoint{font:inherit;text-align:left}.dw-endpoint[aria-pressed=true]{font-weight:700;text-decoration:underline;color:var(--accent)}
+@media(max-height:600px){.dw-figure{max-height:43%}}

@@ -24,6 +24,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const [fixture,setFixture]=useState('');
   const [reload,setReload]=useState(0);
   const alive=useRef(false);
+  const cableTable=useRef<HTMLTableElement>(null);
   const dirty=history.length>0;
   const design=history.at(-1)??snapshot?.design;
   const editAllowed=project.role!=='viewer';
@@ -40,6 +41,12 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
     const guard=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
     window.addEventListener('beforeunload',guard);return ()=>window.removeEventListener('beforeunload',guard);
   },[dirty,onDirty]);
+  useEffect(()=>{
+    if(tab==='cables'&&selection?.routeId){
+      const row=cableTable.current?.querySelector('tr[data-selected="true"]');
+      row?.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+  },[selection,tab]);
   const edit=useCallback((next:Design)=>{
     if(!editAllowed || pending.current)return;
     setHistory(h=>[...h,next]);setPreview(undefined);setNotice('');setError('');
@@ -111,8 +118,13 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
             void run(async()=>{accept(await call('import_design_fixture',{expectedRevision:snapshot.revision,fixture}),'Đã nạp bộ dữ liệu mẫu.');setSelection(null);setTab('cables');});
           }}><label>Bộ dữ liệu mẫu<select required value={fixture} onChange={e=>setFixture(e.target.value)}><option value="">Chọn bộ dữ liệu</option><option value="an-phu-ready">An Phú · đủ bằng chứng mẫu</option><option value="an-phu-hold">An Phú · thiếu ca nóng</option></select></label><button className="button" disabled={!fixture||!fixtureAllowed} title={fixtureAllowed?undefined:'Bộ mẫu chỉ nạp vào dự án trống.'}>Nạp bộ dữ liệu</button></form></details>
         </fieldset>}
-        {tab==='cables'&&<><div className="dw-tablewrap"><table aria-label="Bảng cáp"><thead><tr><th>Mã tuyến</th><th>Đi → đến</th>{electricalColumns.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>
-          {design.routes.map(r=>{const values=analysis?.electrical.find(e=>e.routeId===r.id);return <tr key={r.id} data-selected={route?.id===r.id} onClick={()=>choose({kind:'route',id:r.id,routeId:r.id})}><td><button onClick={()=>choose({kind:'route',id:r.id,routeId:r.id})}>{r.id}</button></td><td>{r.fromPortId||'∅'} → {r.toPortId||'∅'}</td>{electricalColumns.map(([key])=><td key={key}>{display(values?.[key])}</td>)}</tr>;})}
+        {tab==='cables'&&<><div className="dw-tablewrap"><table ref={cableTable} aria-label="Bảng cáp"><thead><tr><th>Mã tuyến</th><th>Đi → đến</th>{electricalColumns.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>
+          {design.routes.map(r=>{const values=analysis?.electrical.find(e=>e.routeId===r.id);return <tr key={r.id} data-selected={route?.id===r.id} onClick={()=>choose({kind:'route',id:r.id,routeId:r.id})}><td><button onClick={()=>choose({kind:'route',id:r.id,routeId:r.id})}>{r.id}</button></td><td>{(['from','to'] as const).map((end,i)=>{
+              const actual=end==='from'?r.fromPortId:r.toPortId,expected=end==='from'?r.expectedFromPortId:r.expectedToPortId;
+              const focused=selection?.kind==='port'&&selection.id===expected&&route?.id===r.id;
+              return <span key={end}>{i===1&&' → '}<button className="dw-endpoint" aria-pressed={focused} onClick={e=>{e.stopPropagation();focus({kind:'port',id:expected,routeId:r.id,end});}}>
+                {actual||'∅'}{actual!==expected&&' ('+expected+')'}</button></span>;
+            })}</td>{electricalColumns.map(([key])=><td key={key}>{display(values?.[key])}</td>)}</tr>;})}
           {!design.routes.length&&<tr><td colSpan={6}>Chưa có tuyến cáp.</td></tr>}</tbody></table></div>
            {analysis?.referenceCircuits?.length ? <details className="dw-editor"><summary>Mạch đối chiếu ({analysis.referenceCircuits.length})</summary>{analysis.referenceCircuits.map(c=><p key={c.id}><b>{c.id}</b> · {c.routeId} · {c.resistanceMilliohm} mΩ · {c.voltageDropV} V · {c.lossW} W · {c.source}</p>)}</details>:null}
           <fieldset disabled={!editAllowed||busy}><RouteEditor design={design} edit={edit} route={route} onChoose={id=>choose({kind:'route',id,routeId:id})}/>
