@@ -1,9 +1,9 @@
 # Backlog thương mại · giữ nguyên ID khi tách PR
 Mỗi dòng chỉ đánh dấu x khi có đường dẫn bằng chứng đúng build. Thêm subtask theo thực tế, ghi phụ thuộc và giữ đường về ca nghiệm thu.
 
-- [ ] T01 P03/P04 · Mở từ danh mục dự án tới hai tab kết quả trong desktop hiện hành. Tạo provider cho fixture, gắn nhãn nguồn ở viewer/chat/export. QA A03/A04.
-- [ ] T02 P04 · Render mặt cắt, cell picking, timeline và A/B khóa camera/thang; xử lý tie, thiếu frame và stale. Chạy cả hai nhánh bằng bàn phím/chuột. QA A04/A11.
-- [ ] T03 P03/P07 · Render cây tín hiệu, đồ thị, cursor, SLD, link F01 sang Bảng cáp; truyền selection vào Chat, hỏi rõ ngưỡng và hiển thị diff. QA A03/A07.
+- [x] T01 P03/P04 · Mở từ danh mục dự án tới hai tab kết quả trong desktop hiện hành. Tạo provider cho fixture, gắn nhãn nguồn ở viewer/chat/export. QA A03/A04.
+- [x] T02 P04 · Render mặt cắt, cell picking, timeline và A/B khóa camera/thang; xử lý tie, thiếu frame và stale. Chạy cả hai nhánh bằng bàn phím/chuột. QA A04/A11.
+- [x] T03 P03/P07 · Render cây tín hiệu, đồ thị, cursor, SLD, link F01 sang Bảng cáp; truyền selection vào Chat, hỏi rõ ngưỡng và hiển thị diff. QA A03/A07.
 - [ ] T04 P03/P04/P07 · Chạy checklist results-viewer trên bản có thể mở; so với fixture, lưu ảnh, đường mở, export và phát hiện UI. Giao anh bấm thử mốc M1, nhận phản hồi trước khi đóng UI.
 - [ ] T05 P01 · Hoàn thiện tạo dự án/nhập khảo sát, validation đơn vị và quyền, migration dự án đang có. A01.
 - [ ] T06 P02 · Dựng thư viện part/assembly, tham số, transform, snap/ràng buộc; preview/apply, undo/redo và mở lại. A02.
@@ -23,3 +23,9 @@ Mỗi dòng chỉ đánh dấu x khi có đường dẫn bằng chứng đúng b
 - [ ] T20 P01–10 · Đối chiếu từng ID trong screen-inventory.csv với entry point build thật, task và bằng chứng. Đánh dấu implemented/partial/blocked/out-of-edition và lý do. A12.
 - [ ] T21 P01–10 · QA biệt lập → E2E hai dự án → toàn cục trên môi trường ship. Đo tải, accessibility và retry, LAN hai máy và cài Windows sạch. A01–A12.
 - [ ] T22 P01–10 · Đóng băng commit + hash + evidence, reviewer độc lập, sửa rồi kiểm lại trên build mới. Lập release matrix và hồ sơ quyết định theo edition. A12.
+
+## M1 bàn giao duyệt trải nghiệm ngày 29/11/2026
+
+Bản `21ca888d1819e213fc76a044d51381e682061a66` phục vụ trên [localhost:43186](http://localhost:43186/). Mở dự án **R1 · so sánh làm mát A/B**, rồi mở **Nhiệt** hoặc **Điện** trên thanh Kết quả. Dự án R1 thứ hai có một mẫu thiếu để thử nhánh chặn. T04 đã hoàn thành kiểm phần mềm và được reviewer chấp nhận trong phạm vi viewer minh họa. Phần phản hồi giao diện của chủ sản phẩm đang mở. [Hồ sơ M1](file:///D:/Codex-Resources/20-Research/PV-BESS/BESS-Design-Studio-Desktop/QA-commercial-M1/READOUT.md)
+
+Điểm chạy tiếp là T05 / A01. Backend đã có DesignBasis, bản lưu theo revision và kiểm quyền ở workspace. Phần còn thiếu ở luồng nhập khảo sát là ánh xạ cột tệp hiện trường, nhận diện đơn vị theo đại lượng, báo đúng ô sai, preview có nguồn, lưu nguyên tử và xử lý nhập lặp. Bắt đầu với bảng thiết bị/cổng từ hai dự án, thử hủy và xung đột revision trước khi nối tới CAD. Ước lượng ban đầu 2–4 ngày công cho lát cắt CSV đầu tiên gồm UI, API, lưu/mở lại và QA hai dự án, với giả thiết được chốt một mẫu bảng và một hệ tọa độ cục bộ. T06–T08 ước lượng tiếp sau khi biết độ phức tạp assembly, ràng buộc và phạm vi điện. Solver, hồ sơ OEM và môi trường pilot nhiều máy có điều kiện nghiệm thu riêng.
