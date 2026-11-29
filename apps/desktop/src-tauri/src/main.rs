@@ -123,6 +123,7 @@ async fn bess_request(
             | "get_c1_review" | "preview_c1_review" | "save_c1_review" | "check_c1_review" | "decide_c1_review" | "export_c1_review"
             | "get_design_workspace" | "preview_design_workspace" | "save_design_workspace" | "import_design_fixture"
             | "preview_design_survey" | "commit_design_survey"
+            | "measure_design_cad_clearance"
             | "check_design_workspace" | "decide_design_workspace" | "export_design_workspace"
             | "preview_design_assistant_waypoint" | "confirm_design_assistant_waypoint" | "record_design_assistant_waypoint_input"
             | "studio_local_workspaces" | "studio_local_create_workspace" | "studio_local_workspace_rpc" | "studio_local_notes"

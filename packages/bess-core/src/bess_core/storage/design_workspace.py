@@ -9,6 +9,8 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, model_validator
 
 from ..design_workspace import Dimension, Key, WorkspaceDesign, evaluate, route_values
+from ..design_workspace_bom import export_cad_bom
+from ..design_workspace_clearance import measure_clearance
 from ..design_workspace_dxf import export_workspace_dxf
 from ..design_workspace_report import report
 from ..design_workspace_samples import an_phu
@@ -56,7 +58,12 @@ class Decide(AtRevision):
 
 
 class Export(AtRevision):
-    format: Literal["json", "html", "dxf"]
+    format: Literal["json", "html", "dxf", "bom-csv"]
+
+
+class Clearance(AtRevision):
+    first_id: Key
+    second_id: Key
 
 
 class WaypointTarget(AtRevision):
@@ -93,7 +100,9 @@ PARAMS = {"get_design_workspace": Read, "preview_design_workspace": Save, "save_
           "export_design_workspace": Export, ASSISTANT_PREVIEW: WaypointProposal,
           "confirm_design_assistant_waypoint": ConfirmWaypointProposal,
           "record_design_assistant_waypoint_input": RecordWaypointInput}
-READ = {"get_design_workspace", "preview_design_workspace", "preview_design_survey", "export_design_workspace"}
+PARAMS["measure_design_cad_clearance"] = Clearance
+READ = {"get_design_workspace", "preview_design_workspace", "preview_design_survey", "export_design_workspace",
+        "measure_design_cad_clearance"}
 
 
 def digest(obj):
@@ -385,7 +394,10 @@ def snapshot(project_id, workspace, latest):
 
 def export(snapshot, fmt):
     # Filename uses numbers and a digest so project-controlled identifiers cannot travel outside the export directory.
-    filename = f"BESS-{digest(snapshot['projectId'])[:10]}-r{snapshot['revision']}.{fmt}"
+    base = f"BESS-{digest(snapshot['projectId'])[:10]}-r{snapshot['revision']}"
+    if fmt == "bom-csv":
+        return {"filename": base + "-BOM.csv", "content": export_cad_bom(snapshot)}
+    filename = f"{base}.{fmt}"
     if fmt == "dxf":
         return {"filename": filename, "content": export_workspace_dxf(snapshot)}
     data = json.dumps(snapshot, ensure_ascii=False, indent=2, allow_nan=False)
@@ -429,6 +441,8 @@ class DesignWorkspace:
             if isinstance(params, SurveyImport):
                 return self.survey(conn, method, params, saved, str(actor_id))
             require_revision(params, revision)
+            if isinstance(params, Clearance):
+                return measure_clearance(snapshot(self.project_id, saved, True), params.first_id, params.second_id)
             if isinstance(params, Export):
                 return export(snapshot(self.project_id, saved, True), params.format)
             updated = saved

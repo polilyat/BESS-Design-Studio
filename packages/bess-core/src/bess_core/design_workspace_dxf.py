@@ -3,7 +3,8 @@
 Each entity's BESS_STUDIO XDATA contains an ASCII JSON object split into consecutive 1000
 strings. CABLE_ROUTE follows actual bindings. INTENDED_PORT locates planned terminals without
 drawing a connection. ROUTE_ANCHOR preserves every editable waypoint, including coincidences.
-EQUIPMENT_PORT locates declared terminals. No inferred equipment envelope or elevation is emitted.
+EQUIPMENT_PORT locates declared terminals. CAD_PART stores each placed prism's closed
+footprint, base elevation and height. CAD_ASSEMBLY stores placement frame origins.
 """
 import json
 
@@ -45,9 +46,9 @@ def export_workspace_dxf(snapshot):
         add((1001, "BESS_STUDIO"))
         add(*[(1000, value[i:i + 200]) for i in range(0, len(value), 200)])
 
-    def point(layer, xy, info):
+    def point(layer, xy, info, z=0):
         start("POINT", layer, "AcDbPoint")
-        add((10, xy[0]), (20, xy[1]), (30, 0))
+        add((10, xy[0]), (20, xy[1]), (30, z))
         attach(info)
 
     def text(layer, xy, size, message, info=None):
@@ -56,18 +57,22 @@ def export_workspace_dxf(snapshot):
         if info is not None:
             attach(info)
 
+    instances = (snapshot.get("cadGeometry") or {}).get("instances", [])
+    layers = {**LAYERS, "CAD_PART": 3, "CAD_ASSEMBLY": 4} if instances else LAYERS
     add((0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1015"), (9, "$INSUNITS"), (70, 4),
         (9, "$MEASUREMENT"), (70, 1), (0, "ENDSEC"), (0, "SECTION"), (2, "TABLES"),
         (0, "TABLE"), (2, "APPID"), (70, 1), (0, "APPID"), (100, "AcDbSymbolTableRecord"),
         (100, "AcDbRegAppTableRecord"), (2, "BESS_STUDIO"), (70, 0), (0, "ENDTAB"),
-        (0, "TABLE"), (2, "LAYER"), (70, len(LAYERS)))
-    for name, color in LAYERS.items():
+        (0, "TABLE"), (2, "LAYER"), (70, len(layers)))
+    for name, color in layers.items():
         add((0, "LAYER"), (100, "AcDbSymbolTableRecord"), (100, "AcDbLayerTableRecord"), (2, name),
             (70, 0), (62, color), (6, "CONTINUOUS"))
     add((0, "ENDTAB"), (0, "ENDSEC"), (0, "SECTION"), (2, "ENTITIES"))
 
     ports = {p["id"]: (p["xMm"], p["yMm"]) for eq in design["equipment"] for p in eq["ports"]}
     coords = list(ports.values()) + [(p["xMm"], p["yMm"]) for r in design["routes"] for p in r["points"]]
+    for instance in instances:
+        coords.extend(p[:2] for p in instance["outlineMm"] or [instance["worldOriginMm"]])
     xs, ys = zip(*(coords or [(0, 0)]))
     size = max(1, max(max(xs) - min(xs), max(ys) - min(ys)) / 125)
     meta = {k: snapshot[k] for k in ("projectId", "revision", "designRevision", "cadRevision", "state")}
@@ -86,6 +91,20 @@ def export_workspace_dxf(snapshot):
     text("PROJECT_INFO", (min(xs), max(ys) + size * 5), size,
          f'{snapshot["projectId"]} | R{snapshot["revision"]} | DESIGN {snapshot["designRevision"]} | CAD {snapshot["cadRevision"]}')
     text("PROJECT_INFO", (min(xs), max(ys) + size * 3), size, f'{design["caseId"]} | XY PLAN | mm')
+    for instance in instances:
+        info = {key: instance[key] for key in ("id", "definitionId", "kind", "parentId", "anchorPortId",
+                                                "worldOriginMm", "worldYawDeg", "sizeMm")}
+        origin = instance["worldOriginMm"]
+        if instance["kind"] == "assembly":
+            point("CAD_ASSEMBLY", origin, info, origin[2])
+        else:
+            outline = instance["outlineMm"]
+            start("LWPOLYLINE", "CAD_PART", "AcDbPolyline")
+            add((90, len(outline)), (70, 1), (38, origin[2]), (39, instance["sizeMm"][2]))
+            for x, y, _ in outline:
+                add((10, x), (20, y))
+            attach(info)
+        text("LABEL", (origin[0], origin[1] + size / 2), size, instance["id"])
     for eq in design["equipment"]:
         for p in eq["ports"]:
             xy = ports[p["id"]]
