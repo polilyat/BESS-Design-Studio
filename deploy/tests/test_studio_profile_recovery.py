@@ -11,6 +11,13 @@ from deploy import studio_profile_recovery as recovery
 
 PROJECT = "e2f4e89c-9689-4209-b77c-e9c512c5e6bc"
 ENGINEERING = recovery.CATALOG.parent / PROJECT / "engineering.sqlite"
+DRAFT_TABLE = """
+    CREATE TABLE design_survey_draft (
+        project_id TEXT NOT NULL, actor_id TEXT NOT NULL, version INTEGER NOT NULL, base_revision INTEGER,
+        saved_at TEXT, sheet_json TEXT, commit_signature TEXT, commit_revision INTEGER,
+        PRIMARY KEY (project_id, actor_id)
+    );
+"""
 
 
 class ProfileRecovery(unittest.TestCase):
@@ -111,6 +118,38 @@ class ProfileRecovery(unittest.TestCase):
             receipt = recovery.backup(self.profile, self.bundle)
         recovery.restore(self.bundle, receipt["sha256"], self.target)
         self.assertEqual(self.stored_rows(self.target, ENGINEERING, "design_workspace_revision")[-1], (4, "{}"))
+
+    def test_optional_survey_drafts_keep_actor_scope_after_restore(self):
+        self.create_database(ENGINEERING, DRAFT_TABLE + f"""
+            INSERT INTO design_survey_draft VALUES
+                ('{PROJECT}', 'owner-a', 2, 3, '2026-11-29', '{{"filename":"a.csv"}}', NULL, NULL),
+                ('{PROJECT}', 'editor-b', 3, NULL, NULL, NULL, 'saved signature', 2);
+        """)
+        receipt = recovery.backup(self.profile, self.bundle)
+        recovery.restore(self.bundle, receipt["sha256"], self.target)
+        self.assertEqual(self.stored_rows(self.target, ENGINEERING, "design_survey_draft"),
+                         self.stored_rows(self.profile, ENGINEERING, "design_survey_draft"))
+
+    def test_malformed_draft_schema_is_refused_before_backup_or_restore_publication(self):
+        receipt = recovery.backup(self.profile, self.bundle)
+        malformed = DRAFT_TABLE.replace("PRIMARY KEY (project_id, actor_id)", "PRIMARY KEY (project_id, version)")
+        self.create_database(ENGINEERING, malformed)
+        untrusted = self.root / "untrusted.zip"
+        with self.assertRaisesRegex(ValueError, "Unexpected survey-draft schema"):
+            recovery.backup(self.profile, untrusted)
+        self.assertFalse(untrusted.exists())
+
+        db = self.profile / ENGINEERING
+        with ZipFile(self.bundle) as valid, ZipFile(untrusted, "x") as changed:
+            manifest = json.loads(valid.read("manifest.json"))
+            self.assertEqual(recovery.digest(self.bundle), receipt["sha256"])
+            manifest["files"][ENGINEERING.as_posix()] = recovery.digest(db)
+            changed.writestr("manifest.json", json.dumps(manifest))
+            for name in manifest["files"]:
+                changed.writestr(name, db.read_bytes() if name == ENGINEERING.as_posix() else valid.read(name))
+        with self.assertRaisesRegex(ValueError, "Unexpected survey-draft schema"):
+            recovery.restore(untrusted, recovery.digest(untrusted), self.target)
+        self.assertFalse(self.target.exists())
 
 
 if __name__ == "__main__":

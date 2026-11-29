@@ -21,7 +21,18 @@ FORMAT = "bess-studio-engineering-profile-v1"
 CATALOG = Path("local-workspaces/projects.sqlite")
 LEGACY = Path("studio.sqlite3")
 CATALOG_TABLES = {"projects": ("id", "title", "created"), "notes": ("id", "project", "text", "created", "author")}
-PROJECT_TABLES = {"design_workspace_revision": ("revision", "workspace_json")}
+PROJECT_REQUIRED_TABLES = {"design_workspace_revision"}
+SURVEY_DRAFT_TABLE = "design_survey_draft"
+# Columns, types, nullability and primary-key order match the per-actor draft store.
+SURVEY_DRAFT_SCHEMA = (
+    ("project_id", "TEXT", 1, 1), ("actor_id", "TEXT", 1, 2), ("version", "INTEGER", 1, 0),
+    ("base_revision", "INTEGER", 0, 0), ("saved_at", "TEXT", 0, 0), ("sheet_json", "TEXT", 0, 0),
+    ("commit_signature", "TEXT", 0, 0), ("commit_revision", "INTEGER", 0, 0),
+)
+PROJECT_TABLES = {
+    "design_workspace_revision": ("revision", "workspace_json"),
+    SURVEY_DRAFT_TABLE: tuple(column[0] for column in SURVEY_DRAFT_SCHEMA),
+}
 # Legacy desktop stores can initialize these engineering schemas independently.
 LEGACY_TABLES = {
     "revision": ("id", "number", "parent_id", "design_json", "input_sha256", "checks_version", "evidence_json"),
@@ -121,7 +132,7 @@ def offline(profile):
         yield
 
 
-def check_database(connection, expected, *, complete):
+def check_database(connection, expected, *, required):
     connection.execute("PRAGMA trusted_schema=OFF")
     result = connection.execute("PRAGMA quick_check").fetchall()
     if result != [("ok",)] or connection.execute("PRAGMA foreign_key_check").fetchone():
@@ -129,12 +140,15 @@ def check_database(connection, expected, *, complete):
     actual = {name for (name,) in connection.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
     unexpected = (actual - {"sqlite_sequence"}) - expected.keys()
     extra_objects = connection.execute("SELECT 1 FROM sqlite_schema WHERE type IN ('view','trigger') LIMIT 1").fetchone()
-    if unexpected or extra_objects or (complete and expected.keys() - actual):
+    if unexpected or extra_objects or set(required) - actual:
         raise ValueError("Unexpected SQLite schema. Use the matching Studio recovery tool.")
     for name in expected.keys() & actual:
-        columns = tuple(row[1] for row in connection.execute("SELECT * FROM pragma_table_xinfo(?)", (name,)))
-        if columns != expected[name]:
+        columns = connection.execute("SELECT * FROM pragma_table_xinfo(?)", (name,)).fetchall()
+        if tuple(row[1] for row in columns) != expected[name]:
             raise ValueError(f"Unexpected columns in SQLite table {name}. Use the matching Studio recovery tool.")
+        if name == SURVEY_DRAFT_TABLE and (any(row[6] for row in columns)
+                or tuple((row[1], row[2], row[3], row[5]) for row in columns) != SURVEY_DRAFT_SCHEMA):
+            raise ValueError("Unexpected survey-draft schema. Use the matching Studio recovery tool.")
 
 
 def read_database(path):
@@ -148,27 +162,27 @@ def databases(profile):
     if os.path.lexists(local):
         assert_directory(local)
         with read_database(profile / CATALOG) as connection:
-            check_database(connection, CATALOG_TABLES, complete=True)
+            check_database(connection, CATALOG_TABLES, required=CATALOG_TABLES)
             projects = [project for (project,) in connection.execute("SELECT id FROM projects ORDER BY id")]
-        yield CATALOG, CATALOG_TABLES, True
+        yield CATALOG, CATALOG_TABLES, CATALOG_TABLES
         for project in projects:
             if not isinstance(project, str) or str(UUID(project)) != project:
                 raise ValueError("Invalid project ID in the Studio catalog.")
             folder = local / project
             if os.path.lexists(folder):
                 assert_directory(folder)
-                yield CATALOG.parent / project / "engineering.sqlite", PROJECT_TABLES, True
+                yield CATALOG.parent / project / "engineering.sqlite", PROJECT_TABLES, PROJECT_REQUIRED_TABLES
         if any(path.parent.name not in projects for path in local.glob("*/engineering.sqlite")):
             raise ValueError("Found an engineering database outside the project catalog.")
     if os.path.lexists(profile / LEGACY):
-        yield LEGACY, LEGACY_TABLES, False
+        yield LEGACY, LEGACY_TABLES, ()
 
 
-def snapshot(source, destination, expected, complete):
+def snapshot(source, destination, expected, required):
     destination.parent.mkdir(parents=True, exist_ok=True)
     with read_database(source) as original, closing(sqlite3.connect(destination)) as saved:
         original.backup(saved)
-        check_database(saved, expected, complete=complete)
+        check_database(saved, expected, required=required)
         # Rebuild free pages, keeping only the live engineering rows.
         saved.execute("PRAGMA journal_mode=DELETE")
         saved.execute("VACUUM")
@@ -182,8 +196,8 @@ def backup(profile, bundle):
         stage = Path(temporary_directory)
         files = {}
         with offline(profile):
-            for path, expected, complete in databases(profile):
-                snapshot(profile / path, stage / path, expected, complete)
+            for path, expected, required in databases(profile):
+                snapshot(profile / path, stage / path, expected, required)
                 files[path.as_posix()] = digest(stage / path)
         if not files:
             raise ValueError("No Studio engineering databases were found in the profile.")
@@ -233,9 +247,9 @@ def unpack(bundle, sha256, stage):
     verified = list(databases(stage))
     if {path.as_posix() for path, _, _ in verified} != files.keys():
         raise ValueError("The recovery bundle does not match its project catalog.")
-    for path, expected, complete in verified:
+    for path, expected, required in verified:
         with read_database(stage / path) as connection:
-            check_database(connection, expected, complete=complete)
+            check_database(connection, expected, required=required)
     return len(verified)
 
 
