@@ -9,3 +9,6 @@
 .cad-inspection-view [aria-pressed=true] polygon,.cad-inspection-view g:focus polygon{stroke:var(--accent);fill:var(--accent-bg);stroke-width:2}
 .cad-measure output{display:block;padding:.5rem;background:var(--raised)}
 .cad-measure small{display:block}
+.cad-section-reading{display:block;font-size:12px;margin-block:4px;color:var(--ink)}
+.cad-inspection-view .cad-contact{stroke:var(--ink-muted);stroke-width:2;vector-effect:non-scaling-stroke}
+.cad-inspection-view [aria-pressed=true] .cad-contact{stroke:var(--accent)}
