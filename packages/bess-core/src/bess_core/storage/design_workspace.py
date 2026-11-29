@@ -10,6 +10,7 @@ from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from ..design_workspace import Dimension, Key, WorkspaceDesign, evaluate, route_values
 from ..design_workspace_bom import export_cad_bom
+from ..design_workspace_bends import BendRequirement, RULE as BEND_RULE
 from ..design_workspace_cad import evaluate_cad_model, world_instances
 from ..design_workspace_clearance import measure_clearance
 from ..design_workspace_dxf import export_workspace_dxf
@@ -316,16 +317,34 @@ def waypoint_change(saved, params, actor_id):
     return change, {**design, "routes": new_routes}
 
 
-def retain_elevations(draft, previous):
+def retain_route_declarations(draft, previous):
     # Older XY editors omit Z. An explicitly supplied null clears the declaration.
     old_ports = {p["id"]: p for eq in previous["equipment"] for p in eq["ports"] if "zMm" in p}
     for equipment in draft.equipment:
         for port in equipment.ports:
             if "z_mm" not in port.model_fields_set and port.id in old_ports:
                 port.z_mm = old_ports[port.id]["zMm"]
-    routes = {r["id"]: r["points"] for r in previous["routes"]}
+    routes = {r["id"]: r for r in previous["routes"]}
     for route in draft.routes:
-        old = routes.get(route.id, [])
+        prior = routes.get(route.id, {})
+        if prior.get("bendRequirement") is not None and "bend_requirement" not in route.model_fields_set:
+            route.bend_requirement = BendRequirement.model_validate(prior["bendRequirement"])
+        old = prior.get("points", [])
+        if any("bendRadiusMm" in p for p in old):
+            by_vertex = {}
+            for p in old[1:-1]:
+                by_vertex.setdefault((p["xMm"], p["yMm"], p.get("zMm")), set()).add(p.get("bendRadiusMm"))
+            for i, point in enumerate(route.points[1:-1], start=1):
+                if "bend_radius_mm" in point.model_fields_set:
+                    continue
+                radii = by_vertex.get((point.x_mm, point.y_mm, point.z_mm), set())
+                if len(radii) == 1:
+                    point.bend_radius_mm = next(iter(radii))
+                elif len(old) == len(route.points):
+                    point.bend_radius_mm = old[i].get("bendRadiusMm")
+                elif radii:
+                    raise DesignError("ambiguous_bend_radius", f"{route.id} · xác nhận bán kính tại đỉnh {i + 1}.",
+                                      routeId=route.id, pointIndex=i)
         if not any("zMm" in p for p in old):
             continue
         by_xy = {}
@@ -397,11 +416,19 @@ def snapshot(project_id, workspace, latest):
     records = check["records"] if check else {}
     changes = []
     conditions = design.design_basis.calculation_conditions() if design.design_basis else None
+    bend_by_route = {b["routeId"]: b for b in analysis.get("bends", [])}
+    for b in bend_by_route.values():
+        b.update(projectId=project_id, designRevision=version, cadRevision=workspace["cadRevision"], caseId=design.case_id)
     for row in analysis["results"]:
         domain = row["domain"]
         if domain in {"electrical", "erc"}:
             r = routes[row["objectId"]]
-            dependency = [r, [ports[p] for p in (r["expectedFromPortId"], r["expectedToPortId"])]]
+            path = r
+            if r["id"] in bend_by_route:
+                # Declared tangent lengths do not change the electrical polyline solver.
+                path = {k: v for k, v in r.items() if k != "bendRequirement"}
+                path["points"] = [{k: v for k, v in p.items() if k != "bendRadiusMm"} for p in r["points"]]
+            dependency = [path, [ports[p] for p in (r["expectedFromPortId"], r["expectedToPortId"])]]
             if domain == "electrical" and row.get("geometryMode"):
                 actual = sorted({r["fromPortId"], r["toPortId"]} - {"", r["expectedFromPortId"], r["expectedToPortId"]})
                 dependency.extend(ports[p] for p in actual)
@@ -409,6 +436,10 @@ def snapshot(project_id, workspace, latest):
                 dependency.append(conditions)
             if domain == "electrical" and design.site_survey:
                 dependency.append(design.site_survey.model_dump(by_alias=True, exclude_none=True))
+        elif domain == "cad" and row["ruleId"] == BEND_RULE:
+            b = bend_by_route[row["objectId"]]
+            dependency = [routes[row["objectId"]]["points"], {k: v for k, v in b.items()
+                          if k not in {"projectId", "designRevision", "cadRevision", "caseId"}}]
         elif domain == "thermal":
             d = workspace["design"]
             dependency = [d["frames"], d["cells"], d["thermalSource"], d["timeZone"], row.get("ruleSource")]
@@ -434,6 +465,9 @@ def snapshot(project_id, workspace, latest):
     if active:
         for row in analysis["results"]:
             row["validity"] = "current" if latest else "historical"
+    for row in analysis["results"]:
+        if row["domain"] == "cad" and row["ruleId"] == BEND_RULE:
+            bend_by_route[row["objectId"]].update(resultId=row["id"], validity=row["validity"], checkedAt=row["checkedAt"])
     if not latest:
         thermal["reasons"].append("Kết quả nhiệt thuộc phiên bản chưa hiện hành.")
     if stale_frames or not latest:
@@ -536,7 +570,7 @@ class DesignWorkspace:
                 else:
                     updated = revised(saved, an_phu(params.fixture))
             elif isinstance(params, Save):
-                retain_elevations(params.design, saved["design"])
+                retain_route_declarations(params.design, saved["design"])
                 survey = saved["design"].get("siteSurvey")
                 if "site_survey" in params.design.model_fields_set:
                     supplied = params.design.site_survey

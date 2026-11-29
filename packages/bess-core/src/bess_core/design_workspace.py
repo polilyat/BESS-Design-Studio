@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, FiniteFloat, StringConstraints, ValidationInfo, model_validator
 
 from .design_workspace_basis import DesignBasis, OemBasis
+from .design_workspace_bends import BendRequirement, DeclaredRadius, evaluate_bends
 from .design_workspace_cad import WorkspaceCad, world_instances
 from .models import Model
 
@@ -31,6 +32,10 @@ class Point(Model):
 
 class Port(Point):
     id: Key
+
+
+class RoutePoint(Point):
+    bend_radius_mm: DeclaredRadius | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Equipment(Model):
@@ -86,7 +91,8 @@ class Route(Conductor):
     expected_to_port_id: Key
     from_port_id: Ref = ""
     to_port_id: Ref = ""
-    points: list[Point] = Field(min_length=2, max_length=1024)
+    points: list[RoutePoint] = Field(min_length=2, max_length=1024)
+    bend_requirement: BendRequirement | None = Field(default=None, exclude_if=lambda value: value is None)
     base_length_m: Nonnegative
     return_length_m: Nonnegative = 0
     reference_geometry_mm: Nonnegative
@@ -230,6 +236,8 @@ class WorkspaceDesign(Model):
         if self.cad_model is not None:
             world_instances(self.cad_model, positions)
         for r in self.routes:
+            if r.points[0].bend_radius_mm is not None or r.points[-1].bend_radius_mm is not None:
+                raise ValueError(f"{r.id} · chỉ khai báo bán kính tại đỉnh bên trong đường gấp khúc.")
             if (r.expected_from_port_id == r.expected_to_port_id
                     or not {r.expected_from_port_id, r.expected_to_port_id} <= ports
                     or not {r.from_port_id, r.to_port_id} <= (ports | {""})):
@@ -250,6 +258,7 @@ class WorkspaceDesign(Model):
 
 def evaluate(design):
     results, erc, electrical, blockers = [], [], [], []
+    bends = []
     thermal_gaps, thermal_breaches = design.time_axis_errors(), []
     ports = {p.id: p for eq in design.equipment for p in eq.ports}
     profile = next((p for p in design.profiles if p.id == design.profile_id), None)
@@ -258,7 +267,7 @@ def evaluate(design):
         results.append({"id": f"{domain}/{len(obj)}:{obj}/{metric}", "domain": domain, "objectId": obj,
                         "caseId": design.case_id, "source": source, "boundary": boundary, "value": value,
                         "unit": unit, "ruleId": rule, "ruleVersion": version, "threshold": threshold,
-                        "status": status, "evidenceKind": {"erc": "computed-connectivity", "electrical": "modeled",
+                        "status": status, "evidenceKind": {"erc": "computed-connectivity", "electrical": "modeled", "cad": "declared-bend-fit",
                         "thermal": "derived-from-" + design.thermal_data_kind, "evidence": "declared-source"}[domain], **extra})
 
     for r in design.routes:
@@ -275,6 +284,16 @@ def evaluate(design):
                 blockers.append(f"{r.id} · {message}")
         values = route_values(r, ports)
         electrical.append(values)
+        bend = evaluate_bends(r, values.get("geometryMode", "xy"))
+        if bend:
+            bends.append(bend)
+            status = bend["status"]
+            source = " · ".join(bend[k] for k in ("documentId", "edition", "locator") if bend[k])
+            row("cad", r.id, "bend-envelope", source, bend["scope"], status, "assessment", bend["ruleId"],
+                bend["ruleVersion"], "pass", "missing" if status == "insufficient" else status,
+                minimumRadiusMm=bend["minimumRadiusMm"])
+            if status != "pass":
+                blockers.append(f"{r.id} · bán kính uốn · {bend['reasons'][0]}")
         spatial_details = {k: values[k] for k in ("geometryMode", "missingElevations", "leadLengthMm") if k in values}
         for field, unit in (("lengthM", "m"), ("resistanceMilliohm", "mΩ"), ("voltageDropV", "V"), ("lossW", "W")):
             boundary = f"{r.expected_from_port_id} → {r.expected_to_port_id} (một chiều)" if field == "lengthM" else r.boundary
@@ -364,7 +383,7 @@ def evaluate(design):
         references.append({**base.model_dump(by_alias=True), **base.series_results(base.length_m + base.return_length_m)})
     thermal = {"tmax": tmax, "delta": delta, "assessment": "insufficient" if thermal_gaps else "unchecked",
                "reasons": thermal_reasons}
-    return {"erc": erc, "electrical": electrical, "referenceCircuits": references, "thermal": thermal,
+    return {**({"bends": bends} if bends else {}), "erc": erc, "electrical": electrical, "referenceCircuits": references, "thermal": thermal,
             "results": results, "blockers": blockers, "oemQualification": qualification,
             "sampleCount": sum(len(f.temperatures) for f in design.frames),
             "frameCount": len(design.frames)}
