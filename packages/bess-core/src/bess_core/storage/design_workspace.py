@@ -32,6 +32,7 @@ class Read(Model):
 
 class Save(AtRevision):
     design: WorkspaceDesign
+    replace_thermal_dataset: bool = False
 
     @model_validator(mode="after")
     def valid_time_axis(self):
@@ -103,6 +104,7 @@ def initial(name):
     design = WorkspaceDesign.model_validate({"name": name}).model_dump(by_alias=True)
     return {"revision": 0, "designRevision": 0, "cadRevision": 0, "design": design, "check": None,
             "thermalBasisVersion": 2, "thermalBasis": None, "thermalSourceBoundary": None,
+            "thermalDatasetBinding": None,
             "decisions": [], "assistantHistory": []}
 
 
@@ -148,22 +150,66 @@ def supplied_frames(design):
     return (design["thermalSource"], design["frames"])
 
 
+def frames_digest(design):
+    return digest(sorted(design["frames"], key=lambda frame: frame["time"]))
+
+
+def dataset_matches(binding, design):
+    return binding["source"] == design["thermalSource"] and binding["framesDigest"] == frames_digest(design)
+
+
+def bind_thermal_dataset(previous, design, prior_design, replace=False):
+    if replace and (not design["frames"] or not design["thermalSource"] or not design["thermalBoundary"]):
+        raise DesignError("incomplete_thermal_replacement", "Cần nguồn, ranh giới đo và các khung của bộ dữ liệu nhiệt thay thế.")
+    if not design["frames"]:
+        return previous
+    boundary = WorkspaceDesign.model_validate(design).thermal_boundary
+    source = design["thermalSource"]
+    case = thermal_basis(design)
+    if previous and not replace:
+        if boundary != previous["boundary"] or case != previous["caseBasis"]:
+            return previous
+        # Reverting a case restores only the original data. Edits made while stale need a full replacement.
+        if prior_design and (not dataset_matches(previous, prior_design)
+                             or previous["boundary"] != WorkspaceDesign.model_validate(prior_design).thermal_boundary
+                             or previous["caseBasis"] != thermal_basis(prior_design)):
+            return previous
+    samples = frames_digest(design)
+    if replace and previous and (source.casefold() == previous["source"].casefold()
+                                 or samples in {previous["framesDigest"], frames_digest(prior_design)}):
+        raise DesignError("unchanged_thermal_replacement",
+                          "Nhập nguồn hoặc phiên bản nguồn mới và thay toàn bộ khung nhiệt của ca đang xét.")
+    return {"boundary": boundary, "caseBasis": case, "source": source, "framesDigest": samples}
+
+
+def thermal_binding_fields(binding, has_frames):
+    return {
+        "thermalDatasetBinding": binding,
+        "thermalBasis": binding["caseBasis"] if has_frames else None,
+        "thermalSourceBoundary": binding["boundary"] if has_frames else None,
+    }
+
+
 def restore_basis(conn, workspace):
-    has_basis = workspace.get("thermalBasisVersion") == 2
-    if has_basis and "thermalSourceBoundary" in workspace:
+    if "thermalDatasetBinding" in workspace:
         return
     design = workspace["design"]
+    binding = previous_design = None
     first = design
-    # Recover the source measurement boundary from its introduction, even on an already checked design.
-    for (payload,) in conn.execute("SELECT workspace_json FROM design_workspace_revision WHERE revision<=? ORDER BY revision DESC",
+    # Replay pre-upgrade revisions without assigning old samples to a changed measurement case.
+    for (payload,) in conn.execute("SELECT workspace_json FROM design_workspace_revision WHERE revision<=? ORDER BY revision",
                                    (workspace["revision"],)):
-        candidate = json.loads(payload)["design"]
-        if supplied_frames(candidate) != supplied_frames(design):
-            break
-        first = candidate
-    workspace["thermalSourceBoundary"] = WorkspaceDesign.model_validate(first).thermal_boundary if design["frames"] else None
-    if not has_basis:
-        workspace["thermalBasis"] = thermal_basis(first) if design["frames"] else None
+        historic = json.loads(payload)
+        candidate = historic["design"]
+        if previous_design is None or supplied_frames(candidate) != supplied_frames(previous_design):
+            first = candidate
+        if "thermalDatasetBinding" in historic:
+            binding = historic["thermalDatasetBinding"]
+        elif candidate != previous_design:
+            binding = bind_thermal_dataset(binding, candidate, previous_design)
+        previous_design = candidate
+    workspace.update(thermal_binding_fields(binding, bool(design["frames"])))
+    if workspace.get("thermalBasisVersion") != 2:
         workspace["thermalBasisVersion"] = 2
         design.setdefault("requiredEvidenceIds", [item["id"] for item in first["evidence"]])
 
@@ -182,7 +228,7 @@ def restore_assistant_history(conn, workspace):
     workspace["assistantHistory"] = history
 
 
-def revised(old, design):
+def revised(old, design, replace_thermal_dataset=False):
     updated = design.model_dump(by_alias=True)
     if "design_basis" not in design.model_fields_set and "designBasis" in old["design"]:
         updated["designBasis"] = old["design"]["designBasis"]
@@ -192,15 +238,11 @@ def revised(old, design):
     if "required_evidence_ids" not in design.model_fields_set:
         updated["requiredEvidenceIds"] = old["design"].get("requiredEvidenceIds", [])
     updated["requiredEvidenceIds"] = list(dict.fromkeys([*updated["requiredEvidenceIds"], *(e.id for e in design.evidence)]))
-    if updated == old["design"]:
+    binding = bind_thermal_dataset(old["thermalDatasetBinding"], updated, old["design"], replace_thermal_dataset)
+    if updated == old["design"] and binding == old["thermalDatasetBinding"]:
         return old
-    basis = old.get("thermalBasis")
-    source_boundary = old["thermalSourceBoundary"]
-    if supplied_frames(updated) != supplied_frames(old["design"]):
-        basis = thermal_basis(updated) if updated["frames"] else None
-        source_boundary = updated["thermalBoundary"] if updated["frames"] else None
-    result = {**old, "designRevision": old["designRevision"] + 1, "design": updated, "decisions": [], "thermalBasis": basis,
-              "thermalSourceBoundary": source_boundary,
+    result = {**old, "designRevision": old["designRevision"] + 1, "design": updated, "decisions": [],
+              **thermal_binding_fields(binding, bool(updated["frames"])),
               "cadRevision": old["cadRevision"] + (geometry(updated) != geometry(old["design"]))}
     result.pop("assistantChange", None)
     return result
@@ -251,13 +293,20 @@ def snapshot(project_id, workspace, latest):
     current_basis = thermal_basis(workspace["design"]) if design.frames else None
     source_boundary = workspace["thermalSourceBoundary"]
     changed_boundary = bool(design.frames and source_boundary != design.thermal_boundary)
-    stale_frames = bool(design.frames and (source_basis != current_basis or changed_boundary))
+    binding = workspace["thermalDatasetBinding"]
+    changed_case = source_basis != current_basis
+    different_dataset = bool(binding and not dataset_matches(binding, workspace["design"]))
+    stale_frames = bool(design.frames and (changed_case or changed_boundary or different_dataset))
     thermal = analysis["thermal"]
     thermal.update(sourceCaseBasis=source_basis, designCaseBasis=current_basis,
                    sourceMatchesCase=bool(source_basis and not stale_frames))
     if stale_frames:
-        reason = ("Ranh giới đo nhiệt đã đổi. Cần nguồn hoặc khung nhiệt theo ranh giới hiện tại."
-                  if changed_boundary else "Cơ sở tính đã đổi. Cần nguồn hoặc khung nhiệt của ca tính hiện tại.")
+        if changed_boundary:
+            reason = "Ranh giới đo nhiệt đã đổi. Hãy thay bộ dữ liệu nhiệt bằng nguồn và các khung theo ranh giới hiện tại."
+        elif changed_case:
+            reason = "Cơ sở tính đã đổi. Hãy thay bộ dữ liệu nhiệt bằng nguồn và các khung của ca hiện tại."
+        else:
+            reason = "Nguồn hoặc khung đã sửa khi dữ liệu bị cũ. Hãy thay bộ dữ liệu nhiệt cho ca hiện tại."
         thermal["reasons"].append(reason)
         analysis["blockers"].append(reason)
     check = workspace["check"]
@@ -381,7 +430,7 @@ class DesignWorkspace:
                 else:
                     updated = revised(saved, an_phu(params.fixture))
             elif isinstance(params, Save):
-                updated = revised(saved, params.design)
+                updated = revised(saved, params.design, params.replace_thermal_dataset)
                 if method == "preview_design_workspace":
                     return snapshot(self.project_id, updated, updated is saved) | {"preview": True}
             elif isinstance(params, RecordWaypointInput):

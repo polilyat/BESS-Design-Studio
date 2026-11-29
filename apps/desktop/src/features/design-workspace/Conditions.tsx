@@ -3,8 +3,8 @@ import { BasisEditor } from './BasisEditor';
 import { OemBasisEditor } from './OemBasisEditor';
 import type { Design } from './contracts';
 
-type Props={design:Design;edit:(design:Design)=>void;importDesign:(input:Design)=>void};
-export function Conditions({design,edit,importDesign}:Props){
+type Props={design:Design;edit:(design:Design)=>void;importDesign:(input:Design)=>void;replaceThermalDataset:(input:Design)=>void};
+export function Conditions({design,edit,importDesign,replaceThermalDataset}:Props){
   const [error,setError]=useState('');
   function submit(event:FormEvent<HTMLFormElement>,action:(get:(k:string)=>string)=>void){
     event.preventDefault();const data=new FormData(event.currentTarget);
@@ -36,6 +36,21 @@ export function Conditions({design,edit,importDesign}:Props){
     <button className="button">Áp dụng tiêu chí</button>
   </form>
   <h4>Dữ liệu theo cell và thời điểm</h4>
+  <details><summary>Thay bộ dữ liệu nhiệt</summary>
+    <p>Nhập toàn bộ danh sách cell và khung của ca đo hiện tại. Hồ sơ trước vẫn xem được trong lịch sử.</p>
+    <p>Ranh giới đo · {design.thermalBoundary || 'Chưa khai báo'}</p>
+    <form onSubmit={e=>submit(e,get=>{
+      const imported=JSON.parse(get('replacement'));
+      const dataset=imported?.design ?? imported;
+      if(!Array.isArray(dataset?.cells)||!dataset.cells.length||!Array.isArray(dataset?.frames)||!dataset.frames.length)
+        throw Error('Bộ thay thế cần đủ danh sách cells và frames.');
+      replaceThermalDataset({...design,cells:dataset.cells,frames:dataset.frames,thermalSource:get('replacementSource')});
+    })}>
+      <label>Nguồn mới và phiên bản dữ liệu<input name="replacementSource" required maxLength={1200}/></label>
+      <label>Toàn bộ cells và frames (JSON)<textarea name="replacement" required rows={6}/></label>
+      <button className="button">Thay toàn bộ khung và lưu phiên bản</button>
+    </form>
+  </details>
   <form className="dw-fields" onSubmit={e=>submit(e,get=>{
     const id=get('id'),time=get('time'),value=Number(get('temperature'));
     const frame=design.frames.find(row=>row.time===time);

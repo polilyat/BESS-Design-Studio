@@ -82,7 +82,7 @@ export type WorkspaceCalls = {
   confirm_design_assistant_waypoint: {params:WaypointRequest & {token:string};result:Snapshot};
   get_design_workspace: {params:Record<string,never>;result:Snapshot};
   preview_design_workspace: {params:{expectedRevision:number;design:Design};result:Snapshot};
-  save_design_workspace: {params:{expectedRevision:number;design:Design};result:Snapshot};
+  save_design_workspace: {params:{expectedRevision:number;design:Design;replaceThermalDataset?:boolean};result:Snapshot};
   check_design_workspace: {params:{expectedRevision:number};result:Snapshot};
   decide_design_workspace: {params:{expectedRevision:number;action:string;note:string};result:Snapshot};
   import_design_fixture: {params:{expectedRevision:number;fixture:string};result:Snapshot};

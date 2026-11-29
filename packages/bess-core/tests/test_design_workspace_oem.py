@@ -14,8 +14,8 @@ def check(dispatch, snapshot):
     return dispatch("check_design_workspace", {"expectedRevision": snapshot["revision"]})
 
 
-def save(dispatch, snapshot, design):
-    return dispatch("save_design_workspace", {"expectedRevision": snapshot["revision"], "design": design})
+def save(dispatch, snapshot, design, **params):
+    return dispatch("save_design_workspace", {"expectedRevision": snapshot["revision"], "design": design, **params})
 
 
 def approve(dispatch, snapshot):
@@ -99,11 +99,16 @@ def test_changed_measurement_boundary_requires_current_thermal_source_even_for_l
     path = tmp_path / "legacy.db"
     dispatch = DesignWorkspace(path).dispatch
     initial, design = ready_design(dispatch)
-    signed = approve(dispatch, check(dispatch, save(dispatch, initial, design)))
+    same_case = check(dispatch, save(dispatch, initial, design))
+    design["frames"][0]["temperatures"]["C12"] -= 0.1
+    same_case_edit = check(dispatch, save(dispatch, same_case, design))
+    assert same_case_edit["analysis"]["checkedSampleCount"] == 4
+    signed = approve(dispatch, same_case_edit)
     with sqlite3.connect(path) as db:
         for number, payload in db.execute("SELECT revision, workspace_json FROM design_workspace_revision").fetchall():
             legacy = json.loads(payload)
             del legacy["thermalSourceBoundary"]
+            del legacy["thermalDatasetBinding"]
             db.execute("UPDATE design_workspace_revision SET workspace_json=? WHERE revision=?",
                        (json.dumps(legacy), number))
         prior_rows = db.execute("SELECT * FROM design_workspace_revision ORDER BY revision").fetchall()
@@ -122,21 +127,54 @@ def test_changed_measurement_boundary_requires_current_thermal_source_even_for_l
     with pytest.raises(DesignError, match="Chưa đủ kết quả đạt và bằng chứng"):
         approve(dispatch, rerun)
 
-    # Models saved by RC2 after the boundary edit also need to recover the original source boundary.
+    edited = deepcopy(rerun["design"])
+    edited["frames"][0]["temperatures"]["C12"] -= 0.1
+    partial = check(dispatch, save(dispatch, rerun, edited))
+    assert not partial["analysis"]["thermal"]["sourceMatchesCase"]
+    assert partial["analysis"]["checkedSampleCount"] == 0 and not partial["technicalReady"]
+    assert partial["analysis"]["thermal"]["tmax"]["value"] != thermal["tmax"]["value"]
+    renamed = check(dispatch, save(dispatch, partial, edited | {"thermalSource": "QA relabel, no new frames"}))
+    assert renamed["analysis"]["checkedSampleCount"] == 0 and not renamed["technicalReady"]
+    with pytest.raises(DesignError, match="Nhập nguồn hoặc phiên bản nguồn mới"):
+        save(dispatch, renamed, renamed["design"], replaceThermalDataset=True)
+
+    # Recover the original binding even if a pre-upgrade row had rebound the partial edit.
     with sqlite3.connect(path) as db:
         for number, payload in db.execute("SELECT revision, workspace_json FROM design_workspace_revision WHERE revision>?",
                                           (signed["revision"],)).fetchall():
             legacy = json.loads(payload)
             del legacy["thermalSourceBoundary"]
+            del legacy["thermalDatasetBinding"]
+            legacy["thermalSourceBoundary"] = legacy["design"]["thermalBoundary"]
             db.execute("UPDATE design_workspace_revision SET workspace_json=? WHERE revision=?",
                        (json.dumps(legacy), number))
-    assert dispatch("get_design_workspace", {}) == rerun
-    updated = deepcopy(rerun["design"])
-    updated["frames"][0]["temperatures"]["C12"] -= 0.1
-    refreshed = check(dispatch, save(dispatch, rerun, updated))
+    recovered = dispatch("get_design_workspace", {})
+    assert recovered == renamed
+    original = deepcopy(signed["design"]["frames"])
+    updated = recovered["design"] | {"thermalSource": "QA full acquisition version 2", "frames": original}
+    with pytest.raises(DesignError, match="Nhập nguồn hoặc phiên bản nguồn mới"):
+        save(dispatch, recovered, updated, replaceThermalDataset=True)
+    updated["frames"] = [{**frame, "time": time} for frame, time in zip(original, ("15:45", "17:10"))]
+    same_source = updated | {"thermalSource": signed["design"]["thermalSource"]}
+    with pytest.raises(DesignError, match="Nhập nguồn hoặc phiên bản nguồn mới"):
+        save(dispatch, recovered, same_source, replaceThermalDataset=True)
+    auto = check(dispatch, save(dispatch, recovered, updated))
+    assert not auto["technicalReady"] and not auto["analysis"]["thermal"]["sourceMatchesCase"]
+    updated["frames"] = [{**frame, "time": time} for frame, time in zip(original, ("15:46", "17:11"))]
+    refreshed = check(dispatch, save(dispatch, auto, updated, replaceThermalDataset=True))
     assert refreshed["state"] == "ready" and refreshed["analysis"]["checkedSampleCount"] == 4
     assert refreshed["analysis"]["thermal"]["sourceMatchesCase"]
     assert "Kết luận nhiệt · Đạt" in verify_exports(dispatch, refreshed)
+    mixed = deepcopy(refreshed["design"])
+    mixed["thermalBoundary"] = "QA another physical boundary"
+    mixed["frames"][0]["temperatures"]["C12"] -= 0.1
+    stale = check(dispatch, save(dispatch, refreshed, mixed))
+    mixed["thermalBoundary"] = refreshed["design"]["thermalBoundary"]
+    reverted = check(dispatch, save(dispatch, stale, mixed))
+    assert not reverted["technicalReady"] and reverted["analysis"]["checkedSampleCount"] == 0
+    assert "đã sửa khi dữ liệu bị cũ" in verify_exports(dispatch, reverted)
+    exact = check(dispatch, save(dispatch, reverted, refreshed["design"]))
+    assert exact["technicalReady"] and exact["analysis"]["checkedSampleCount"] == 4
     with sqlite3.connect(path) as db:
         assert db.execute("SELECT * FROM design_workspace_revision WHERE revision<=? ORDER BY revision",
                           (signed["revision"],)).fetchall() == prior_rows

@@ -306,7 +306,8 @@ def test_source_frames_and_required_register_gate_physical_edits(tmp_path):
     assert hot["analysis"]["checkedSampleCount"] == 0 and not hot["analysis"]["thermal"]["sourceMatchesCase"]
     assert all(r["status"] == "stale" for r in hot["analysis"]["results"] if r["domain"] == "thermal")
     design["thermalSource"] = "Test dataset for revised 800 A case"
-    api("save_design_workspace", {"expectedRevision": 5, "design": design})
+    design["frames"] = [{**frame, "time": time} for frame, time in zip(design["frames"], ("15:50", "17:15"))]
+    api("save_design_workspace", {"expectedRevision": 5, "design": design, "replaceThermalDataset": True})
     assert api("check_design_workspace", {"expectedRevision": 6})["technicalReady"]
 
 

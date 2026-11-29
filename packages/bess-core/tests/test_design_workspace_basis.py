@@ -71,7 +71,9 @@ def test_basis_source_change_invalidates_dependent_results_and_preserves_old_che
     design["designBasis"] = {"sourceKind": "synthetic", "deviceConfiguration": "Rack A / two strings",
                              "deviceSource": "Mock OEM R1", "operatingBoundaries": "40 °C ambient"}
     design["thermalSource"] = "Mock frame for Rack A under OEM R1 limits"
-    saved = save(dispatch, initial, design)
+    design["frames"] = [{**frame, "time": time} for frame, time in zip(design["frames"], ("15:42", "17:07"))]
+    saved = dispatch("save_design_workspace", {"expectedRevision": initial["revision"], "design": design,
+                                               "replaceThermalDataset": True})
     checked = dispatch("check_design_workspace", {"expectedRevision": saved["revision"]})
     assert checked["technicalReady"] and checked["analysis"]["thermal"]["sourceMatchesCase"]
     note = {"expectedRevision": checked["revision"], "action": "approve", "note": "Mock only"}
@@ -95,7 +97,9 @@ def test_basis_source_change_invalidates_dependent_results_and_preserves_old_che
     rechecked = dispatch("check_design_workspace", {"expectedRevision": changed["revision"]})
     assert not rechecked["technicalReady"] and rechecked["analysis"]["checkedSampleCount"] == 0
     design["thermalSource"] = "Mock frame for Rack A under OEM R2 limits"
-    updated = save(dispatch, rechecked, design)
+    design["frames"] = [{**frame, "time": time} for frame, time in zip(design["frames"], ("15:45", "17:10"))]
+    updated = dispatch("save_design_workspace", {"expectedRevision": rechecked["revision"], "design": design,
+                                                "replaceThermalDataset": True})
     assert dispatch("check_design_workspace", {"expectedRevision": updated["revision"]})["technicalReady"]
 
 

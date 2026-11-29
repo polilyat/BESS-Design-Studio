@@ -163,7 +163,12 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
            {analysis?.referenceCircuits?.length ? <details className="dw-editor"><summary>Mạch đối chiếu ({analysis.referenceCircuits.length})</summary>{analysis.referenceCircuits.map(c=><p key={c.id}><b>{c.id}</b> · {c.routeId} · {c.resistanceMilliohm} mΩ · {c.voltageDropV} V · {c.lossW} W · {c.source}</p>)}</details>:null}
           <fieldset disabled={!editAllowed||busy}><RouteEditor design={design} edit={edit} route={route} onChoose={id=>choose({kind:'route',id,routeId:id})}/>
           {route&&<PointsEditor design={design} edit={edit} route={route}/>}</fieldset></>}
-        {tab==='conditions'&&<fieldset disabled={!editAllowed||busy}><Conditions key={reload} design={design} edit={edit} importDesign={input=>void run(async()=>{
+        {tab==='conditions'&&<fieldset disabled={!editAllowed||busy}><Conditions key={reload} design={design} edit={edit}
+          replaceThermalDataset={input=>void run(async()=>{
+            const result=await call('save_design_workspace',{expectedRevision:snapshot.revision,design:input,replaceThermalDataset:true});
+            accept(result,'Đã lưu bộ dữ liệu thay thế. Chạy kiểm tra trên phiên bản mới.');
+          })}
+          importDesign={input=>void run(async()=>{
           const validated=await call('preview_design_workspace',{expectedRevision:snapshot.revision,design:input});
           setHistory(h=>[...h,validated.design]);setPreview(validated);setNotice('Đã nạp và kiểm tra cấu trúc mô hình.');
         })}/></fieldset>}
