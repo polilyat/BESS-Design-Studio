@@ -10,6 +10,7 @@ from pydantic import Field, StringConstraints, model_validator
 
 from ..design_workspace import Dimension, Key, WorkspaceDesign, evaluate, route_values
 from ..design_workspace_bom import export_cad_bom
+from ..design_workspace_cad import evaluate_cad_model, world_instances
 from ..design_workspace_clearance import measure_clearance
 from ..design_workspace_dxf import export_workspace_dxf
 from ..design_workspace_report import report
@@ -110,7 +111,8 @@ def digest(obj):
 
 
 def geometry(design):
-    return [(design.get("siteSurvey") or {}).get("coordinateBasis"), design["equipment"], [[r[k] for k in ("id", "expectedFromPortId", "expectedToPortId",
+    return [(design.get("siteSurvey") or {}).get("coordinateBasis"), design.get("cadModel"),
+            design["equipment"], [[r[k] for k in ("id", "expectedFromPortId", "expectedToPortId",
              "fromPortId", "toPortId", "points", "referenceGeometryMm", "tailMm", "baseLengthM", "returnLengthM")]
              for r in design["routes"]]]
 
@@ -160,6 +162,11 @@ def thermal_basis(design):
         inputs.append(conditions)
     if model.site_survey:
         inputs.append(model.site_survey.model_dump(by_alias=True, exclude_none=True))
+    if model.cad_model:
+        solids = sorted((p["id"], p["definitionId"], p["worldOriginMm"], p["worldYawDeg"], p["sizeMm"])
+                        for p in world_instances(model.cad_model, ports) if p["kind"] == "part")
+        if solids:
+            inputs.append(solids)
     return digest(inputs)
 
 
@@ -246,6 +253,10 @@ def restore_assistant_history(conn, workspace):
 
 
 def revised(old, design, replace_thermal_dataset=False):
+    if "cad_model" not in design.model_fields_set and old["design"].get("cadModel") is not None:
+        # Previous clients can still edit the rest of the design. Recheck anchors after any port edits.
+        design = WorkspaceDesign.model_validate(design.model_dump(by_alias=True, exclude_unset=True)
+                                               | {"cadModel": old["design"]["cadModel"]})
     updated = design.model_dump(by_alias=True)
     if "design_basis" not in design.model_fields_set and "designBasis" in old["design"]:
         updated["designBasis"] = old["design"]["designBasis"]
@@ -306,6 +317,9 @@ def snapshot(project_id, workspace, latest):
     bind_reference_temperatures(workspace["design"], workspace["design"])
     design = WorkspaceDesign.model_validate(workspace["design"])
     analysis = evaluate(design)
+    cad_geometry = evaluate_cad_model(design.cad_model, {p.id: p for eq in design.equipment for p in eq.ports})
+    for clash in cad_geometry["clashes"]:
+        analysis["blockers"].append(f"Va chạm CAD · {clash['firstId']} / {clash['secondId']}")
     source_basis = workspace["thermalBasis"]
     current_basis = thermal_basis(workspace["design"]) if design.frames else None
     source_boundary = workspace["thermalSourceBoundary"]
@@ -387,7 +401,7 @@ def snapshot(project_id, workspace, latest):
     state = ({"approve": "approved", "return": "step7", "accept": "accepted", "decline": "declined"}[decisions[-1]["action"]]
              if decisions and (active or decisions[-1]["action"] == "return") else "ready" if ready else "blocked" if active else "draft")
     public_check = {k: v for k, v in check.items() if k != "records"} if check else None
-    return {**workspace, "surveyImports": workspace.get("surveyImports", []),
+    return {**workspace, "surveyImports": workspace.get("surveyImports", []), "cadGeometry": cad_geometry,
             "projectId": project_id, "check": public_check, "checked": active,
             "current": latest, "technicalReady": ready, "analysis": analysis, "state": state}
 
@@ -447,7 +461,9 @@ class DesignWorkspace:
                 return export(snapshot(self.project_id, saved, True), params.format)
             updated = saved
             if isinstance(params, Import):
-                if any(saved["design"][k] for k in ("routes", "cells", "frames", "equipment", "profiles", "evidence")):
+                cad = saved["design"].get("cadModel") or {}
+                if (any(saved["design"][k] for k in ("routes", "cells", "frames", "equipment", "profiles", "evidence"))
+                        or cad.get("instances") or cad.get("definitions") or saved["design"].get("siteSurvey")):
                     raise DesignError("workspace_not_empty", "Chỉ nhập bộ mẫu vào một thiết kế trống.")
                 if params.fixture in STUDIES:
                     design, study = demonstration(params.fixture)

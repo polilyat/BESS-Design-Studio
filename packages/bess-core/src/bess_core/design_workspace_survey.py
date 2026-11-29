@@ -9,6 +9,7 @@ from typing import Annotated
 from pydantic import Field, StringConstraints, ValidationError
 
 from .design_workspace import Key, SiteSurvey, WorkspaceDesign
+from .design_workspace_cad import CadConstraintError
 from .models import Model
 
 
@@ -170,12 +171,16 @@ def survey_preview(project_id, saved, sheet, size_bytes, file_hash):
         issue(line, "$file", "Cú pháp CSV không hợp lệ hoặc ô quá dài.")
     old_basis = (prior_site or {}).get("coordinateBasis")
     new_basis = (site or {}).get("coordinateBasis")
-    if old_basis and old_basis != new_basis and (design["routes"] or owners.keys() - seen):
-        issue(1, "coordinateBasis", "Đổi mốc tọa độ cần khảo sát lại toàn bộ cổng và chuyển hệ các tuyến hiện có.")
+    installed = (design.get("cadModel") or {}).get("instances")
+    if old_basis and old_basis != new_basis and (installed or design["routes"] or owners.keys() - seen):
+        issue(1, "coordinateBasis", "Đổi mốc tọa độ cần khảo sát lại toàn bộ cổng và chuyển hệ các tuyến, cụm CAD hiện có.")
     if issues:
         return report, None
     try:
         candidate = WorkspaceDesign.model_validate(design)
+    except CadConstraintError as failure:
+        issue(1, "$file", str(failure))
+        return report, None
     except ValidationError as failure:
         issue(1, "$file", "Tọa độ không phù hợp với mô hình hiện có: " + failure.errors()[0]["msg"])
         return report, None

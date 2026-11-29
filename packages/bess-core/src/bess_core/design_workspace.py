@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import Field, FiniteFloat, StringConstraints, model_validator
 
 from .design_workspace_basis import DesignBasis, OemBasis
+from .design_workspace_cad import WorkspaceCad, world_instances
 from .models import Model
 
 Key = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -187,6 +188,7 @@ class WorkspaceDesign(Model):
     scope: Description = "Kiểm tra mô hình theo đầu vào và tiêu chí của dự án"
     design_basis: DesignBasis | None = Field(default=None, exclude_if=lambda value: value is None)
     site_survey: SiteSurvey | None = Field(default=None, exclude_if=lambda value: value is None)
+    cad_model: WorkspaceCad | None = Field(default=None, exclude_if=lambda value: value is None)
 
     oem_basis: OemBasis | None = Field(default=None, exclude_if=lambda value: value is None)
 
@@ -203,6 +205,8 @@ class WorkspaceDesign(Model):
         unique(self.required_evidence_ids, "required evidence")
         ports = unique((p.id for eq in self.equipment for p in eq.ports), "port")
         positions = {p.id: p for eq in self.equipment for p in eq.ports}
+        if self.cad_model is not None:
+            world_instances(self.cad_model, positions)
         for r in self.routes:
             if (r.expected_from_port_id == r.expected_to_port_id
                     or not {r.expected_from_port_id, r.expected_to_port_id} <= ports
