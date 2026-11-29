@@ -175,6 +175,27 @@ class Desktop:
         return self.call("/v1/host-runtime?" + urlencode({"device": self.device}), timeout=8)
 
     def dispatch(self, method, params):
+        if method in {"studio_local_workspaces", "studio_local_create_workspace", "studio_local_notes",
+                      "studio_local_workspace_rpc"}:
+            from .storage.local_projects import InputError, LocalProjects, text_field
+
+            if self.binding.get("serverUrl"):
+                raise DesignError("forbidden", "Hãy chuyển sang workspace cục bộ trước.")
+            catalog = LocalProjects(self.directory / "local-workspaces")
+            try:
+                if method == "studio_local_workspaces":
+                    return catalog.list_projects()
+                if method == "studio_local_create_workspace":
+                    return catalog.create_project(text_field(params, "title", 200))
+                project = catalog.require_project(text_field(params, "projectId", 36))
+                if method == "studio_local_notes":
+                    return catalog.notes(project["id"], text_field(params, "text", 4000) if "text" in params else None)
+                command, body = params.get("method"), params.get("params", {})
+                if not isinstance(command, str) or not isinstance(body, dict):
+                    raise DesignError("invalid_params", "Thiếu lệnh hoặc tham số workspace.")
+                return catalog.dispatch(project, command, body)
+            except InputError as error:
+                raise DesignError("invalid_workspace_request", str(error)) from error
         if method == "studio_connection":
             return self.info(check=True)
         if method == "studio_host_runtime":
