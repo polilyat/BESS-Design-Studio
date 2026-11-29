@@ -60,7 +60,8 @@ function NativeStudio() {
 }
 
 function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; account: ReturnType<typeof useChatGPTAccount>; catalog: ChatGPTCatalog }) {
-  const [engineeringOpen, setEngineeringOpen] = useState(false);
+  const [engineeringOpen, setEngineeringOpen] = useState(() =>
+    !!studio.connection && !studio.connection.serverUrl && localStorage.getItem('bess-start-view')!=='tools');
   const [engineeringDirty, setEngineeringDirty] = useState(false);
   const connection = studio.connection;
   const selectedProject = studio.projects.find(({ id }) => id === connection?.projectId);
@@ -68,7 +69,7 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
   const layoutMode = moduleProject ? 'module' : 'study';
   const panelTitles = titlesFor(layoutMode);
   const canUseWorkspaces = !!connection && (!connection.serverUrl || !!connection.user && !!selectedProject);
-  const useDemoWorkspace = canUseWorkspaces && !moduleProject;
+  const useDemoWorkspace = canUseWorkspaces && !moduleProject && !engineeringOpen;
   const [dossierTarget, setDossierTarget] = useState<{ id: string; sequence: number }>();
   const [simulationTarget, setSimulationTarget] = useState<{ id: string; sequence: number }>();
   const [revisionTarget, setRevisionTarget] = useState<string>();
@@ -530,11 +531,12 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
 
   const closeEngineering = () => {
     if (engineeringDirty && !window.confirm('Bỏ thay đổi chưa lưu để đóng workspace?')) return false;
+    if (!connection?.serverUrl) localStorage.setItem('bess-start-view','tools');
     setEngineeringOpen(false);
     setEngineeringDirty(false);
     return true;
   };
-  if (engineeringOpen && !selectedProject) return <BrowserHost skin={theme} onExit={() => setEngineeringOpen(false)} />;
+  if (engineeringOpen && connection && !connection.serverUrl) return <BrowserHost skin={theme} onExit={closeEngineering} />;
   return <div className="studio" data-skin={theme}>
     {atlasOpen&&<ReferenceAtlas close={()=>setAtlasOpen(false)} navigate={openFromAtlas} available={destinations}/>}
     <header className="titlebar">
@@ -551,7 +553,10 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
         }}><input name="title" aria-label="Đổi tên dự án" placeholder="Đổi tên dự án" maxLength={200} /></form>}
       </div></>}
       <div className="title-actions">
-        <button className="button" type="button" aria-pressed={engineeringOpen} onClick={() => { if (engineeringOpen) closeEngineering(); else setEngineeringOpen(true); }}><DraftingCompass size={15} />{engineeringOpen ? 'Công cụ Studio' : 'Workspace thiết kế'}</button>
+        <button className="button" type="button" aria-pressed={engineeringOpen} disabled={!canUseWorkspaces} title={!canUseWorkspaces?'Mở một dự án có quyền truy cập để vào workspace':undefined} onClick={() => {
+          if (engineeringOpen) closeEngineering();
+          else {if (!connection?.serverUrl) localStorage.setItem('bess-start-view','design');setEngineeringOpen(true);}
+        }}><DraftingCompass size={15} />{engineeringOpen ? 'Công cụ Studio' : 'Workspace thiết kế'}</button>
         {connection?.user && !engineeringDirty && <ProjectManager studio={studio} />}
         {showDemo && <span className="tag demo">DỮ LIỆU GIẢ LẬP</span>}
         {showDemo && <span className="revision-label" title={study.revisionId}><span className="status-dot" /> Nền 40HC · r{study.revisionNumber}</span>}
