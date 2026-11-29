@@ -17,9 +17,9 @@ from ..simulations import SolverResult
 from ..storage.c1_review import C1Review, PARAMS as C1_METHODS
 from ..storage.design_workspace import DesignWorkspace, PARAMS as WORKSPACE_METHODS, READ as WORKSPACE_READ
 from ..storage.postgres import ProjectDatabase
-from ..storage.solver_jobs import PARAMS as SOLVER_JOB_METHODS, READ as SOLVER_JOB_READ
+from ..storage.solver_jobs import PARAMS as SOLVER_JOB_METHODS, READ as SOLVER_JOB_READ, SolverJobs
 from . import auth, chat, host_worker, jobs, module_workflow, powerstack_workflow
-from . import concept_analysis, concept_assembly
+from . import concept_analysis, concept_assembly, workspace_solver
 from .database import connect, dsn, notify, setting
 from .engineering import fixtures, project
 
@@ -506,8 +506,10 @@ def engineering(project_id: UUID, method: str, body: dict, authorization: Author
             return invoke_validated(project(project_id).c1_review.dispatch, method, body, str(user["id"]))
         if method in SOLVER_JOB_METHODS:
             technical_db = ProjectDatabase(dsn(), project_id)
-            return invoke_validated(DesignWorkspace(technical_db, fixtures=fixtures()).dispatch, method, body,
-                                    str(user["id"]), user["projectRole"])
+            # Ensure the design schema exists even when the first action opens solver history.
+            DesignWorkspace(technical_db, fixtures=fixtures())
+            solver = SolverJobs(technical_db, str(project_id), fixtures(), external=workspace_solver.enabled())
+            return invoke_validated(solver.dispatch, method, body, str(user["id"]), user["projectRole"])
         if method in WORKSPACE_METHODS:
             return invoke_validated(project(project_id).design_workspace.dispatch, method, body,
                                     str(user["id"]), user["projectRole"])

@@ -18,6 +18,7 @@ from ..integrations import workspace_solver
 from ..models import DesignError, Model
 from ..simulations import SolverResult
 from .database import begin, connect, initialize
+from . import solver_queue
 
 
 SCHEMA = """
@@ -124,7 +125,8 @@ def export_files(result):
 
 
 class SolverJobs:
-    def __init__(self, database, project_id, fixtures):
+    def __init__(self, database, project_id, fixtures, *, external=False):
+        self.external = external
         self.database = database
         self.project_id = project_id
         self.fixtures = fixtures or Path(__file__).resolve().parents[5] / "fixtures"
@@ -185,7 +187,7 @@ class SolverJobs:
                 if method == "export_solver_job":
                     return self.export(job, params.format, current)
                 response = job
-        if new:
+        if new and not self.external:
             Thread(target=self.work, args=(new,), name="workspace-solver", daemon=True).start()
         return self.current(response, current)
 
@@ -211,20 +213,36 @@ class SolverJobs:
                "snapshot": current, "requestedBy": actor, "input": values, "state": "queued",
                "createdAt": created.isoformat(), "deadlineAt": (created + timedelta(seconds=request.timeout_seconds)).isoformat(),
                "timeoutSeconds": request.timeout_seconds, "retryOf": lineage, "measurementBoundary": boundary,
+               "executionMode": "external-worker" if self.external else "inline",
                "rootRunId": base["rootRunId"] if base else None}
         if not job["rootRunId"]:
             job["rootRunId"] = job["runId"]
         conn.execute("INSERT INTO workspace_solver_job VALUES (?,?,?,?,?,?)",
                      (job["runId"], actor, request.request_id, signature, job["createdAt"], encoded(job)))
+        if self.external:
+            solver_queue.submit(conn, job)
         return job, True
 
-    def work(self, run_id):
+    def finish_external(self, run_id, code, message):
+        with closing(connect(self.database)) as conn, conn:
+            begin(conn, write=True)
+            job = self.read(conn, run_id)
+            if job["state"] in ACTIVE:
+                self.fail(job, code, message)
+                self.save(conn, job)
+            solver_queue.remove(conn, run_id)
+
+    def work(self, run_id, *, worker_id=None):
         with closing(connect(self.database)) as conn, conn:
             begin(conn, write=True)
             job = self.read(conn, run_id)
             if job["state"] != "queued":
+                if self.external:
+                    solver_queue.remove(conn, run_id)
                 return
             job.update(state="running", startedAt=utc().isoformat())
+            if worker_id is not None:
+                job["workerId"] = worker_id
             self.save(conn, job)
         remaining = (datetime.fromisoformat(job["deadlineAt"]) - utc()).total_seconds()
         deadline = monotonic() + remaining
@@ -247,7 +265,8 @@ class SolverJobs:
                 outcome = {key: candidate[key] for key in ("sourceLocator", "measurementBoundary", "timeBasis", "coverage")}
                 outcome.update(inputSha256=checksum(candidate), solverRun=False)
             else:
-                output = workspace_solver.execute(job["caseId"], self.fixtures, interrupted, remaining)
+                options = {"run_id": run_id} if self.external else {}
+                output = workspace_solver.execute(job["caseId"], self.fixtures, interrupted, remaining, **options)
                 result = SolverResult.model_validate(output["result"]).model_dump(mode="json", by_alias=True)
                 if job["sourceKind"] == "calculated" and (result["solver"] != job["caseId"] or not output.get("inputSha256")):
                     raise DesignError("invalid_result", "Kết quả hoặc mã đầu vào không khớp solver đã đăng ký.")
@@ -277,6 +296,8 @@ class SolverJobs:
             current = self.read(conn, run_id)
             if current["state"] == "running":
                 self.save(conn, current | outcome)
+            if self.external:
+                solver_queue.remove(conn, run_id)
 
     @staticmethod
     def export(job, fmt, current):

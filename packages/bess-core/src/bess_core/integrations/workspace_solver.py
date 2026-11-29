@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -44,7 +45,29 @@ def openfoam_adapter(path):
     return module
 
 
-def openfoam(fixtures, cancelled, timeout):
+def container_name(run_id):
+    return "bess-workspace-job-" + run_id
+
+
+def cleanup_openfoam(run_id):
+    docker = shutil.which("docker")
+    if docker is None or not re.fullmatch(r"[a-f0-9]{32}", run_id):
+        return
+    options = {"timeout": 5, "stderr": subprocess.DEVNULL,
+               "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+    name = container_name(run_id)
+    try:
+        info = subprocess.run([docker, "inspect", "--type", "container",
+                               "--format", '{{index .Config.Labels "com.bess.workspace-run"}}', name],
+                              stdout=subprocess.PIPE, text=True, check=False, **options)
+        if info.returncode == 0 and info.stdout.strip() == run_id:
+            subprocess.run([docker, "stop", "--time", "1", name],
+                           stdout=subprocess.DEVNULL, check=False, **options)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def openfoam(fixtures, cancelled, timeout, *, run_id=None):
     root = fixtures.parent
     module = openfoam_adapter(root / "simulation/openfoam/run.py")
     case = fixtures / "simulation/openfoam"
@@ -54,11 +77,15 @@ def openfoam(fixtures, cancelled, timeout):
     image = "bess-studio-openfoam:local"
     docker = shutil.which("docker")
     container = None
+    run_id = run_id or uuid4().hex
+    if not re.fullmatch(r"[a-f0-9]{32}", run_id):
+        raise DesignError("invalid_result", "Mã lượt OpenFOAM không hợp lệ.")
     if Path("/openfoam/run").is_file():
         command = ["/openfoam/run"]
     elif docker:
-        container = "bess-workspace-job-" + uuid4().hex
+        container = container_name(run_id)
         command = [docker, "run", "--rm", "--pull", "never", "--name", container,
+                   "--label", "com.bess.workspace-run=" + run_id,
                    "--network", "none", "--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,mode=1777,size=128m",
                    "--cpus", "1", "--memory", "512m", "--pids-limit", "64",
                    "-i", "--entrypoint", "/openfoam/run", image]
@@ -84,12 +111,7 @@ def openfoam(fixtures, cancelled, timeout):
                     data = None
         except BaseException:
             if container:
-                try:
-                    subprocess.run([docker, "rm", "-f", container], check=False, timeout=5,
-                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                except (OSError, subprocess.TimeoutExpired):
-                    pass
+                cleanup_openfoam(run_id)
             if process.poll() is None:
                 if os.name != "nt":
                     import signal
@@ -108,7 +130,7 @@ def openfoam(fixtures, cancelled, timeout):
     return {"inputSha256": digest, "result": module.evaluate(output.decode("utf-8")) | {"solver": "openfoam"}}
 
 
-def execute(case_id, fixtures, cancelled, timeout):
+def execute(case_id, fixtures, cancelled, timeout, *, run_id=None):
     if case_id == "illustrative":
         return {"result": illustrative()}
     if case_id == "simscape":
@@ -119,4 +141,6 @@ def execute(case_id, fixtures, cancelled, timeout):
             if toolbox.is_dir() and not any(toolbox.glob("**/batteryModule.m")):
                 raise DesignError("toolbox_missing", "MATLAB không có Battery Builder của Simscape Battery.")
         return run_simscape(fixtures, cancelled=cancelled)
-    return openfoam(fixtures, cancelled, timeout)
+    if case_id == "openfoam":
+        return openfoam(fixtures, cancelled, timeout, run_id=run_id)
+    raise DesignError("invalid_params", "Ca solver chưa đăng ký.")

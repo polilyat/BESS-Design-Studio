@@ -153,6 +153,7 @@ export function SolverJobsPanel({ call, designRevision, cadRevision, editable, p
     {job && <div className="solver-job-details" aria-label={'Lượt tính ' + job.runId}>
       <p><strong>{states[job.state]}</strong> · {sourceLabel[job.sourceKind]}{job.stale && ' · Kết quả của phiên bản cũ'}</p>
       <p>Thiết kế {job.snapshot.designRevision} · CAD {job.snapshot.cadRevision} · <code>{job.runId}</code></p>
+      {job.executionMode === 'external-worker' && <p>Hàng đợi máy chủ{job.workerId && <> · Worker <code>{job.workerId}</code></>}</p>}
       {job.retryOf && <p>Chạy lại từ <code>{job.retryOf}</code></p>}
       {job.error && <p role="alert" className="simulation-message failed">{job.error.message} · <code>{job.error.code}</code></p>}
       <div className="solver-job-actions">

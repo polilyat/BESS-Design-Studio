@@ -6,6 +6,8 @@ import psycopg
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+from ..storage.solver_queue import SCHEMA as SOLVER_QUEUE_SCHEMA
+
 def setting(name: str) -> str | None:
     if path := os.getenv(name + "_FILE"):
         return Path(path).read_text(encoding="utf-8").strip()
@@ -248,6 +250,7 @@ def migrate():
     with connect() as conn:
         conn.execute("SELECT pg_advisory_xact_lock(85580293)")
         conn.execute(SCHEMA)
+        conn.execute(SOLVER_QUEUE_SCHEMA)
         conn.execute("ALTER TABLE projects DROP CONSTRAINT IF EXISTS projects_kind_check")
         conn.execute("ALTER TABLE projects ADD CONSTRAINT projects_kind_check CHECK(kind IN ('demo','module','design'))")
         conn.execute("ALTER TABLE projects ALTER COLUMN kind SET DEFAULT 'design'")

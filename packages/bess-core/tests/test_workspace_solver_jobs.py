@@ -155,3 +155,52 @@ def test_solver_jobs_via_api_and_mcp_permissions(monkeypatch):
     post(f"/v1/projects/{second}/engineering/get_solver_job", {"runId": begun["runId"]}, status=404)
     post(f"/v1/projects/{second}/engineering/list_solver_jobs", {}, {"Authorization": "Bearer " + editor}, 403)
     assert post(base + "start_solver_job", start, {"Authorization": "Bearer " + editor})["runId"] == begun["runId"]
+
+@pytest.mark.skipif(not os.environ.get("BESS_TEST_POSTGRES_DSN"), reason="External PostgreSQL QA DSN required")
+def test_workspace_queue_claims_once_and_expires_without_a_publish(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from uuid import UUID
+
+    from fastapi.testclient import TestClient
+
+    from bess_core.server.api import app
+    from bess_core.server.auth import bootstrap, start_session
+    from bess_core.server.database import connect, migrate
+    from bess_core.server.workspace_solver import pending
+    from bess_core.storage.solver_queue import claim
+
+    monkeypatch.setenv("BESS_POSTGRES_DSN", os.environ["BESS_TEST_POSTGRES_DSN"])
+    monkeypatch.setenv("BESS_BOOTSTRAP", uuid4().hex)
+    monkeypatch.setenv("BESS_WORKSPACE_SOLVER_QUEUE", "external")
+    migrate()
+    bootstrap()
+    with connect() as conn:
+        admin = start_session(conn, conn.execute("SELECT * FROM users WHERE username='admin'").fetchone())
+    client = TestClient(app)
+    auth = {"Authorization": "Bearer " + admin["token"]}
+    project = client.post("/v1/projects", json={"title": "Queue regression", "kind": "design"}, headers=auth).json()["id"]
+
+    def call(method, body):
+        result = client.post(f"/v1/projects/{project}/engineering/{method}", json=body, headers=auth)
+        assert result.status_code == 200, result.text
+        return result.json()
+
+    job = call("start_solver_job", request("openfoam", timeoutSeconds=20))
+    assert call("get_solver_job", {"runId": job["runId"]})["state"] == "queued"
+
+    def compete(_):
+        with connect() as conn:
+            return claim(conn, ("openfoam",), uuid4())
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        tickets = list(executor.map(compete, range(2)))
+    acquired = [ticket for ticket in tickets if ticket and ticket["project_id"] == UUID(project)]
+    assert len(acquired) == 1 and acquired[0]["run_id"] == job["runId"]
+    with connect() as conn:
+        # Simulate expiry of a claimed ticket after the worker process disappears.
+        conn.execute("UPDATE workspace_solver_dispatch SET deadline_at=now()-interval '1 second' WHERE run_id=%s",
+                     (job["runId"],))
+    assert pending(("openfoam",), uuid4())
+    expired = call("get_solver_job", {"runId": job["runId"]})
+    assert expired["state"] == "failed" and expired["error"]["code"] == "solver_timeout"
+    assert not expired.get("artifactManifest")

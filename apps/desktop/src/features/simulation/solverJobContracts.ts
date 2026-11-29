@@ -24,6 +24,8 @@ export type SolverJob = {
   title: string;
   state: SolverState;
   requestedBy: string;
+  executionMode?: 'inline' | 'external-worker';
+  workerId?: string;
   sourceKind: SourceKind;
   scope: 'declared' | 'reference-fixture';
   snapshot: Snapshot & { sha256: string | null };

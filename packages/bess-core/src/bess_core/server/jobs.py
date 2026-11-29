@@ -709,6 +709,10 @@ def expire_waiting():
 
 
 def work(kind):
+    from . import workspace_solver
+
+    workspace_cases = workspace_solver.ROUTES.get(kind) if workspace_solver.enabled() else None
+    workspace_worker_id = uuid4()
     redis_url = setting("BESS_REDIS_URL")
     wake = None
     while True:
@@ -717,6 +721,8 @@ def work(kind):
                 expire_waiting()
             if row := claim(kind):
                 process(row)
+                continue
+            if workspace_cases and workspace_solver.pending(workspace_cases, workspace_worker_id):
                 continue
             if redis_url:
                 from redis import Redis
