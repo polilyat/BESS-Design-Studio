@@ -553,6 +553,18 @@ def snapshot(project_id, workspace, latest, *, archived=False):
             "current": latest, "technicalReady": ready, "analysis": analysis, "state": state}
 
 
+def saved_snapshot(project_id, workspace, current_revision):
+    # A saved revision keeps its assessment at issue. A historical read is different from a draft preview.
+    record = snapshot(project_id, workspace, True)
+    if record["revision"] != current_revision:
+        record.update(current=False, currentRevision=current_revision)
+        analysis = record["analysis"]
+        for rows in (analysis["results"], analysis.get("bends", ())):
+            for row in rows:
+                row.update(validityAtIssue=row["validity"], validity="historical")
+    return record
+
+
 def export(snapshot, fmt):
     # Filename uses numbers and a digest so project-controlled identifiers cannot travel outside the export directory.
     base = f"BESS-{digest(snapshot['projectId'])[:10]}-r{snapshot['revision']}"
@@ -621,7 +633,7 @@ class DesignWorkspace:
                     saved = json.loads(row[0]) if row else initial(self.name)
                     restore_assistant_history(conn, saved)
                     restore_basis(conn, saved)
-                return snapshot(self.project_id, saved, saved["revision"] == revision)
+                return saved_snapshot(self.project_id, saved, revision)
             if isinstance(params, SurveyImport):
                 if isinstance(params, CommitSurvey) and params.draft_version is not None:
                     draft = SurveyDraft(conn, self.project_id, str(actor_id), revision)
@@ -646,9 +658,9 @@ class DesignWorkspace:
                     restore_basis(conn, saved)
                 # Rendering uses immutable input and may take several seconds.
                 conn.commit()
-                record = snapshot(self.project_id, saved, True)
-                if saved["revision"] != revision:
-                    record.update(current=False, exportedAgainstRevision=revision)
+                record = saved_snapshot(self.project_id, saved, revision)
+                if not record["current"]:
+                    record["exportedAgainstRevision"] = revision
                 file = export(record, params.format)
                 raw = (b64decode(file["content"]) if file.get("encoding") == "base64" else file["content"].encode("utf-8"))
                 return {**file, "sha256": sha256(raw).hexdigest(), "byteLength": len(raw),

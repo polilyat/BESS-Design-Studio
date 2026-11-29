@@ -100,10 +100,12 @@ def test_stale_and_historical_thermal_displays_keep_review_fingerprints(tmp_path
 
     historical = dispatch("get_design_workspace", {"revision": checked["revision"]})
     assert not historical["current"] and historical["checked"]
-    assert historical["analysis"]["thermal"]["assessment"] == "insufficient"
-    assert historical["analysis"]["thermal"]["reasons"] == [NONCURRENT]
-    assert historical["analysis"]["thermal"]["tmax"] == checked["analysis"]["thermal"]["tmax"]
-    assert historical["analysis"]["checkedSampleCount"] == 0
+    assert historical["currentRevision"] == rerun["revision"]
+    assert historical["analysis"]["thermal"] == checked["analysis"]["thermal"]
+    assert historical["analysis"]["thermal"]["assessment"] == "pass"
+    assert historical["analysis"]["checkedSampleCount"] == 4
+    assert {row["validity"] for row in historical["analysis"]["results"]} == {"historical"}
+    assert {row["validityAtIssue"] for row in historical["analysis"]["results"]} == {"current"}
     assert [(row["id"], row["fingerprint"], row["checkedAt"]) for row in historical["analysis"]["results"]] == [
         (row["id"], row["fingerprint"], row["checkedAt"]) for row in checked["analysis"]["results"]
     ]
