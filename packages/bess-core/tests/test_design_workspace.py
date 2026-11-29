@@ -13,6 +13,48 @@ from bess_core.models import DesignError
 from bess_core.storage.design_workspace import DesignWorkspace
 
 
+def test_signed_ohmic_route_and_ampacity_receipts(tmp_path):
+    dispatch = DesignWorkspace(tmp_path / "electrical.sqlite", "design-A").dispatch
+    design = dispatch("get_design_workspace", {})["design"]
+    design["equipment"] = [{"id": "BAT-Q", "ports": [{"id": "Q.DC-", "xMm": 0, "yMm": 0}]},
+                           {"id": "PCS-R", "ports": [{"id": "R.DC-", "xMm": 4000, "yMm": 0}]}]
+    route = {"id": "FEED-Q17", "expectedFromPortId": "Q.DC-", "expectedToPortId": "R.DC-",
+             "fromPortId": "Q.DC-", "toPortId": "", "points": [{"xMm": 0, "yMm": 0}, {"xMm": 4000, "yMm": 0}],
+             "baseLengthM": 4, "returnLengthM": 1, "referenceGeometryMm": 4000, "temperatureC": 25,
+             "conductorMilliohmPerM": 1, "currentA": 200, "fixedMilliohm": 0, "source": "Analytic QA"}
+    design["routes"] = [route]
+
+    def save(revision):
+        return dispatch("save_design_workspace", {"expectedRevision": revision, "design": design})
+
+    def check(revision):
+        return dispatch("check_design_workspace", {"expectedRevision": revision})
+
+    opened = check(save(0)["revision"])
+    assert opened["analysis"]["electrical"][0]["voltageDropV"] is None
+    route["toPortId"] = "R.DC-"
+    connected = check(save(opened["revision"])["revision"])
+    forward = connected["analysis"]["electrical"][0]
+    assert (forward["resistanceMilliohm"], forward["voltageDropV"], forward["lossW"], forward["ampacity"]["status"]) == (5, 1, 200, "missing")
+    route["currentA"] = -200
+    route["ampacityProfile"] = {"documentId": "QA-CBL", "edition": "R1", "locator": "table 2, row Q17",
+                                 "allowedA": 180, "installationConditions": "QA fixture, free air at 25 °C"}
+    reversed_draft = save(connected["revision"])
+    signed = next(r for r in reversed_draft["analysis"]["results"] if r["id"].endswith("/voltageDropV"))
+    assert (signed["value"], signed["unit"], signed["validity"]) == (-1, "V", "stale")
+    assert signed["previousCheck"]["value"] == 1 and signed["previousCheck"]["revision"] == connected["revision"]
+    reversed_check = check(reversed_draft["revision"])
+    reverse = reversed_check["analysis"]["electrical"][0]
+    assert (reverse["voltageDropV"], reverse["lossW"], reverse["ampacity"]["status"]) == (-1, 200, "fail")
+    assert reverse["ampacity"]["demandA"] == 200 and reverse["ampacity"]["source"] == "QA-CBL · R1 · table 2, row Q17"
+    route["ampacityProfile"]["allowedA"] = 200
+    amended = save(reversed_check["revision"])
+    assert amended["analysis"]["affectedResultIds"] == ["electrical/8:FEED-Q17/ampacity"]
+    assert amended["analysis"]["electrical"][0]["ampacity"]["status"] == "pass"
+    del route["ampacityProfile"]
+    assert save(amended["revision"])["design"]["routes"][0]["ampacityProfile"]["allowedA"] == 200
+
+
 @pytest.mark.parametrize("fixture", ["an-phu-hold", "an-phu-ready"])
 def test_revision_check_gate_and_report(tmp_path, fixture):
     store = DesignWorkspace(tmp_path / "study.sqlite", project_id="p1", project_name="Hồ sơ")

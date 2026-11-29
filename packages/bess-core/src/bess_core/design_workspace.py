@@ -62,7 +62,7 @@ class SiteSurvey(Model):
 class Conductor(Model):
     temperature_c: Temperature
     conductor_milliohm_per_m: Nonnegative
-    current_a: Nonnegative
+    current_a: Annotated[FiniteFloat, Field(ge=-1e9, le=1e9)]
     fixed_milliohm: Nonnegative
     reference_temperature_c: Temperature | None = None
     temperature_coefficient_per_k: Annotated[FiniteFloat, Field(ge=0, le=1)] | None = None
@@ -85,6 +85,14 @@ class Conductor(Model):
                 "lossW": round(self.current_a ** 2 * resistance / 1000, 8)}
 
 
+class AmpacityProfile(Model):
+    allowed_a: Annotated[FiniteFloat, Field(gt=0, le=1e9)]
+    document_id: Key
+    edition: Key
+    locator: Key
+    installation_conditions: Annotated[Description, StringConstraints(min_length=1)]
+
+
 class Route(Conductor):
     id: Key
     dimension_intent: Literal["xy", "xyz"] | None = Field(default=None, exclude_if=lambda v: v is None)
@@ -94,6 +102,7 @@ class Route(Conductor):
     to_port_id: Ref = ""
     points: list[RoutePoint] = Field(min_length=2, max_length=1024)
     bend_requirement: BendRequirement | None = Field(default=None, exclude_if=lambda value: value is None)
+    ampacity_profile: AmpacityProfile | None = Field(default=None, exclude_if=lambda value: value is None)
     base_length_m: Nonnegative
     return_length_m: Nonnegative = 0
     reference_geometry_mm: Nonnegative
@@ -200,6 +209,9 @@ def route_values(r, ports):
             "temperatureC": r.temperature_c, "currentA": r.current_a, "boundary": r.boundary, "source": r.source}
 
 
+CURRENT_CONVENTION = "I > 0 từ cổng đi đến cổng đến; ΔV = I × R vòng; tổn hao = I² × R vòng."
+
+
 class WorkspaceDesign(Model):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] = "Thiết kế mới"
     case_id: Key = "CASE-01"
@@ -276,6 +288,7 @@ def evaluate(design):
                         "thermal": "derived-from-" + design.thermal_data_kind, "evidence": "declared-source"}[domain], **extra})
 
     for r in design.routes:
+        connected = r.from_port_id == r.expected_from_port_id and r.to_port_id == r.expected_to_port_id
         for end, expected, actual in (("from", r.expected_from_port_id, r.from_port_id),
                                       ("to", r.expected_to_port_id, r.to_port_id)):
             valid = actual == expected
@@ -288,6 +301,29 @@ def evaluate(design):
             if not valid:
                 blockers.append(f"{r.id} · {message}")
         values = route_values(r, ports)
+        if not connected:
+            values.update(voltageDropV=None, lossW=None)
+        values["circuitStatus"] = "connected" if connected else "blocked-erc"
+        values["currentConvention"] = CURRENT_CONVENTION
+        profile_ampacity = r.ampacity_profile
+        demand_a = abs(r.current_a)
+        ampacity = {"demandA": demand_a, "unit": "A", "status": "missing",
+                    "reason": "Thiếu giới hạn dòng theo điều kiện lắp đặt có tài liệu và vị trí tra cứu."}
+        if profile_ampacity:
+            allowed = profile_ampacity.allowed_a
+            source = f"{profile_ampacity.document_id} · {profile_ampacity.edition} · {profile_ampacity.locator}"
+            status = ("pass" if demand_a <= allowed else "fail") if connected else "blocked-erc"
+            reason = {"pass": "Dòng tuyệt đối trong giới hạn khai báo.", "fail": "Dòng tuyệt đối vượt giới hạn khai báo.",
+                      "blocked-erc": "Sửa kết nối ERC trước khi so dòng với giới hạn cáp."}[status]
+            ampacity.update(status=status, allowedA=allowed, source=source, reason=reason,
+                            installationConditions=profile_ampacity.installation_conditions,
+                            documentId=profile_ampacity.document_id, edition=profile_ampacity.edition, locator=profile_ampacity.locator)
+            row("electrical", r.id, "ampacity", r.source, r.boundary, demand_a if connected else None, "A",
+                "declared-cable-ampacity", "1", allowed, status, ruleSource=source,
+                installationConditions=profile_ampacity.installation_conditions)
+            if status == "fail":
+                blockers.append(f"{r.id} · {demand_a:g} A vượt dòng cho phép {allowed:g} A · {source}")
+        values["ampacity"] = ampacity
         electrical.append(values)
         bend = evaluate_bends(r, values.get("geometryMode", "xy"))
         if bend:
@@ -302,8 +338,11 @@ def evaluate(design):
         spatial_details = {k: values[k] for k in ("geometryMode", "missingElevations", "leadLengthMm") if k in values}
         for field, unit in (("lengthM", "m"), ("resistanceMilliohm", "mΩ"), ("voltageDropV", "V"), ("lossW", "W")):
             boundary = f"{r.expected_from_port_id} → {r.expected_to_port_id} (một chiều)" if field == "lengthM" else r.boundary
+            status = "modeled" if values[field] is not None else "missing"
+            if not connected and field in {"voltageDropV", "lossW"}:
+                status = "blocked-erc"
             row("electrical", r.id, field, r.source, boundary, values[field], unit, "fixed-current-series", "3" if spatial_details else "2",
-                None, "modeled" if values[field] is not None else "missing", currentA=r.current_a,
+                None, status, currentA=r.current_a,
                 temperatureC=r.temperature_c, referenceTemperatureC=r.reference_temperature_c,
                 coefficientAtReference=r.conductor_milliohm_per_m, temperatureCoefficientPerK=r.temperature_coefficient_per_k,
                 **spatial_details)

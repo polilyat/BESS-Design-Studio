@@ -11,7 +11,7 @@ import { StudyWorkbench } from './study/StudyWorkbench';
 import { DesignAssistant } from './DesignAssistant';
 import { EquipmentEditor, PointsEditor, RouteEditor } from './ModelEditor';
 import { SurveyImport } from './SurveyImport';
-import { Results, Review, display, verdict } from './Results';
+import { Results, Review, display, verdict, type ResultDomain } from './Results';
 import { DeliveryPanel } from './DeliveryPanel';
 import { WorkspaceCatalog, type CatalogDestination } from './WorkspaceCatalog';
 import { ProjectEvidenceWorkbench } from './evidence/ProjectEvidenceWorkbench';
@@ -35,6 +35,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const [proposal,setProposal]=useState<WaypointProposal>();
   const [sidePanel,setSidePanel]=useState<'assistant'|'chat'>('assistant');
   const [tab,setTab]=useState<Tab>('equipment');
+  const [checksDomain,setChecksDomain]=useState<ResultDomain>('all');
   const [mode,setMode]=useState<'sld'|'plan'|'thermal'>('sld');
   const [selection,setSelection]=useState<ViewerSelection|null>(null);
   const [busy,setBusy]=useState(false),pending=useRef(false);
@@ -198,11 +199,16 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const hasSavedSolids=snapshot.cadGeometry?.instances.some(item=>item.kind==='part');
   const hasSavedDrawing=hasSavedPorts||snapshot.design.routes.length>0||!!snapshot.cadGeometry?.instances.length;
   const hasSavedBom=!!snapshot.cadGeometry?.bom.length;
+  function openResults(domain:Exclude<ResultDomain,'all'>){
+    if(snapshot?.resultStudy){setStudyMode(domain);return;}
+    setReport('');setChecksDomain(domain);setTab('checks');setMode(domain==='thermal'?'thermal':'sld');
+  }
   function jump(target:CatalogDestination){
     setReport('');
-    if(target==='electrical'||target==='thermal'){setStudyMode(target);return;}
+    if(target==='electrical'||target==='thermal'){openResults(target);return;}
     if(target==='twin'||target==='sources'){setEvidenceMode(target);return;}
     if(target==='chat'){setSidePanel('chat');return;}
+    if(target==='checks')setChecksDomain('all');
     if(target==='sld'){setMode('sld');setTab('cables');return;}
     if(target==='cad')setMode('plan');
     setTab(target);
@@ -217,8 +223,9 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
     <header className="dw-command"><div><div className="dw-caption">Không gian kỹ thuật</div><h1>{design.name||project.title}</h1></div><div className="dw-version" data-testid="design-identity"><b>R{snapshot.designRevision}</b><span>CAD {snapshot.cadRevision}</span><small>{project.id}</small></div>
     <div className="dw-actions">
       <div className="study-entry" role="group" aria-label="Danh mục kết quả"><span>Kết quả</span>
-        <button className="button" disabled={dirty||busy} onClick={()=>setStudyMode('electrical')}>Điện</button>
-        <button className="button" disabled={dirty||busy} onClick={()=>setStudyMode('thermal')}>Nhiệt</button>
+        <button className="button" disabled={dirty||busy} onClick={()=>openResults('electrical')}>Điện</button>
+        <button className="button" disabled={dirty||busy} onClick={()=>openResults('thermal')}>Nhiệt</button>
+        {fixtureAllowed&&editAllowed&&<button className="button" disabled={busy} onClick={()=>setStudyMode('thermal')}>Minh họa A/B</button>}
         <button className="button" disabled={dirty||busy} onClick={()=>setEvidenceMode('twin')}>Digital twin</button>
         <button className="button" disabled={dirty||busy} onClick={()=>setEvidenceMode('sources')}>Kho tri thức</button></div>
       <button className="button" disabled={busy||!dirty} onClick={undo}><Undo2 size={14}/>Hoàn tác</button>
@@ -255,7 +262,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
       </section>
       <div className="dw-detail"><nav className="dw-tabs" aria-label="Bảng kỹ thuật">{tabs.map(([id,title,Icon])=><button key={id} aria-pressed={tab===id} onClick={()=>{
         if(id==='cables'&&route&&!selection?.routeId)choose({kind:'route',id:route.id,routeId:route.id});
-        else{setTab(id);if(id==='cad')setMode('plan');}
+        else{setTab(id);if(id==='cad')setMode('plan');if(id==='checks')setChecksDomain('all');}
       }}><Icon size={15}/>{title}</button>)}</nav>
         {preview&&tab!=='cad'&&<section className="dw-delta" aria-label="Chênh lệch bản nháp"><h3>Chênh lệch bản nháp</h3>{preview.analysis.electrical.map(e=>{
           const old=snapshot.analysis.electrical.find(r=>r.routeId===e.routeId);
@@ -302,7 +309,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
           setHistory(h=>({past:[...h.past,{design:validated.design,cadGeometry:validated.cadGeometry}],future:[]}));
           setPreview(validated);setNotice('Đã nạp và kiểm tra cấu trúc mô hình.');
         })}/></fieldset>}
-        {tab==='checks'&&(analysis?<><div className="dw-checkcounts">{design.thermalDataKind==='synthetic'?'Dữ liệu mẫu':'Dữ liệu cung cấp'} · {analysis.sampleCount} giá trị nhiệt · {analysis.checkedSampleCount??0} đã kiểm bằng quy tắc · {analysis.independentlyVerifiedSampleCount??0} đã xác minh độc lập · {analysis.checkedCount} kết quả đã kiểm</div><Results analysis={analysis} focus={focus}/>
+        {tab==='checks'&&(analysis?<>{checksDomain!=='electrical'&&<div className="dw-checkcounts">{design.thermalDataKind==='synthetic'?'Dữ liệu mẫu':'Dữ liệu cung cấp'} · {analysis.sampleCount} giá trị nhiệt · {analysis.checkedSampleCount??0} đã kiểm bằng quy tắc · {analysis.independentlyVerifiedSampleCount??0} đã xác minh độc lập · {analysis.checkedCount} kết quả đã kiểm</div>}<Results analysis={analysis} design={design} focus={focus} domain={checksDomain}/>
           {snapshot.check&&<details className="dw-editor"><summary>Các kết quả tính lại ({snapshot.check.recheckedResultIds.length}) · hồ sơ {snapshot.check.revision}</summary><p>{snapshot.check.at}</p><ul>{snapshot.check.recheckedResultIds.map(id=><li key={id}>{id}</li>)}</ul></details>}</>:<p className="dw-hint">Xem chênh lệch để tính lại bản nháp.</p>)}
         {tab==='jobs'&&<SolverJobsPanel key={project.id} call={call} designRevision={snapshot.designRevision}
           cadRevision={snapshot.cadRevision} editable={editAllowed&&!dirty&&!busy} projectId={project.id}/>}

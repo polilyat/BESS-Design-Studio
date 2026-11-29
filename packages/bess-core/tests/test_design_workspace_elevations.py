@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from bess_core.design_workspace_samples import an_phu
 from bess_core.models import DesignError
+from bess_core.design_workspace import route_values
 from bess_core.storage.design_workspace import DesignWorkspace, digest, initial, revised, snapshot
 
 
@@ -80,11 +81,16 @@ def test_incomplete_z_save_check_and_thermal_validity(tmp_path):
 
 
 def test_legacy_planar_hash_and_bad_elevation(tmp_path):
-    # Fingerprints from the unmodified planar backend at 06a03c6.
-    head = snapshot("planar", revised(initial("Planar"), an_phu("an-phu-ready")), True)
+    # The candidate path and thermal binding remain stable. An open route cannot transfer power.
+    design = an_phu("an-phu-ready")
+    head = snapshot("planar", revised(initial("Planar"), design), True)
     assert head["thermalBasis"] == "53e83557cc9d32071592f21814a071ee163f8e5d5452774df5a46eea020e07d3"
-    assert digest(head["analysis"]["electrical"][0]) == "07992574a89a7a9e1bdf747f18264a552beba6b65412c90fc76bf141fedca7fb"
-    assert digest([r["fingerprint"] for r in head["analysis"]["results"]]) == "a2a9d298373f99aee05ac12ee887dc921f0fef53e7db0e0089644275c924334c"
+    ports = {p.id: p for eq in design.equipment for p in eq.ports}
+    assert digest(route_values(design.routes[0], ports)) == "07992574a89a7a9e1bdf747f18264a552beba6b65412c90fc76bf141fedca7fb"
+    route = head["analysis"]["electrical"][0]
+    assert route["circuitStatus"] == "blocked-erc"
+    assert route["voltageDropV"] is route["lossW"] is None
+    assert route["lengthM"] > 0 and route["resistanceMilliohm"] > 0
     call = DesignWorkspace(tmp_path / "test.db").dispatch
     design = drawing()
     for invalid in (float("nan"), float("inf"), 1e9 + 1, "3"):

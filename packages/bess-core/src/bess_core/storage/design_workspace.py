@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
-from ..design_workspace import Dimension, Key, WorkspaceDesign, evaluate, route_values
+from ..design_workspace import AmpacityProfile, Dimension, Key, WorkspaceDesign, evaluate, route_values
 from ..design_workspace_bom import export_cad_bom
 from ..design_workspace_bends import BendRequirement, RULE as BEND_RULE
 from ..design_workspace_cad import evaluate_cad_model, world_instances
@@ -394,6 +394,8 @@ def retain_route_declarations(draft, previous):
         prior = routes.get(route.id, {})
         if prior.get("bendRequirement") is not None and "bend_requirement" not in route.model_fields_set:
             route.bend_requirement = BendRequirement.model_validate(prior["bendRequirement"])
+        if prior.get("ampacityProfile") is not None and "ampacity_profile" not in route.model_fields_set:
+            route.ampacity_profile = AmpacityProfile.model_validate(prior["ampacityProfile"])
         old = prior.get("points", [])
         fields = [(key, attr, code) for key, attr, code in (("zMm", "z_mm", "ambiguous_route_elevation"),
                   ("bendRadiusMm", "bend_radius_mm", "ambiguous_bend_radius")) if any(p.get(key) is not None for p in old)]
@@ -469,10 +471,10 @@ def snapshot(project_id, workspace, latest):
         domain = row["domain"]
         if domain in {"electrical", "erc"}:
             r = routes[row["objectId"]]
-            path = r
+            path = {k: v for k, v in r.items() if k != "ampacityProfile"}
             if r["id"] in bend_by_route:
                 # Declared tangent lengths do not change the electrical polyline solver.
-                path = {k: v for k, v in r.items() if k != "bendRequirement"}
+                path.pop("bendRequirement", None)
                 path["points"] = [{k: v for k, v in p.items() if k != "bendRadiusMm"} for p in r["points"]]
             dependency = [path, [ports[p] for p in (r["expectedFromPortId"], r["expectedToPortId"])]]
             if domain == "electrical" and row.get("geometryMode"):
@@ -507,6 +509,9 @@ def snapshot(project_id, workspace, latest):
         row.update(projectId=project_id, designRevision=version, cadRevision=workspace["cadRevision"],
                    fingerprint=fingerprint, checkedAt=prior["at"] if unchanged else None,
                    validity="unchanged" if unchanged else "stale" if prior else "unchecked")
+        if prior and not unchanged and "result" in prior:
+            row["previousCheck"] = {**prior["result"], "at": prior["at"], "revision": check["revision"],
+                                    "designRevision": check["designRevision"], "cadRevision": check["cadRevision"]}
     active = bool(active and not changes and set(records) == {r["id"] for r in analysis["results"]})
     if active:
         for row in analysis["results"]:
@@ -694,7 +699,8 @@ class DesignWorkspace:
                 elif not result["checked"]:
                     timestamp = now()
                     analysis = result["analysis"]
-                    records = {r["id"]: {"fingerprint": r["fingerprint"], "at": r["checkedAt"] or timestamp}
+                    records = {r["id"]: {"fingerprint": r["fingerprint"], "at": r["checkedAt"] or timestamp,
+                                         "result": {k: r[k] for k in ("caseId", "value", "unit", "status")}}
                                for r in analysis["results"]}
                     check = {"revision": revision + 1, "designRevision": saved["designRevision"],
                              "cadRevision": saved["cadRevision"], "caseId": saved["design"]["caseId"],

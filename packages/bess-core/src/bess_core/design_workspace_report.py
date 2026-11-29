@@ -1,6 +1,8 @@
 """Printable proposal and review record rendered from one saved engineering snapshot."""
 from html import escape
 
+from .design_workspace import CURRENT_CONVENTION
+
 
 STATES = {"draft": ("Bản dự thảo", "Lưu và kiểm lại phiên bản hiện hành trước khi trình kỹ sư trưởng."),
           "blocked": ("Chưa đủ điều kiện", "Hoàn thiện các mục còn mở, sau đó kiểm lại và trình kỹ sư trưởng."),
@@ -10,7 +12,7 @@ STATES = {"draft": ("Bản dự thảo", "Lưu và kiểm lại phiên bản hi�
           "accepted": ("Chủ đầu tư đã chấp thuận", "Ghi nhận phương án đã chấp thuận trong phạm vi và ca tính dưới đây."),
           "declined": ("Chủ đầu tư đã từ chối", "Xem lý do của chủ đầu tư trước khi lập phiên bản đề xuất mới.")}
 VERDICTS = {"pass": "Đạt", "fail": "Không đạt", "missing": "Thiếu dữ liệu", "stale": "Khác ca dữ liệu nguồn",
-            "modeled": "Giá trị mô hình", "declared": "Đã khai báo"}
+            "modeled": "Giá trị mô hình", "declared": "Đã khai báo", "blocked-erc": "Chặn bởi ERC"}
 THERMAL_ASSESSMENTS = {"insufficient": "Chưa đủ cơ sở", "unchecked": "Chưa kiểm", "pass": "Đạt", "fail": "Không đạt"}
 ACTIONS = {"approve": "Duyệt kỹ thuật", "return": "Trả về bước 7", "accept": "Chấp thuận phương án",
            "decline": "Từ chối phương án"}
@@ -166,6 +168,15 @@ def report(snapshot, data):
                         for label, r in electric_rows])
     sources = table(("Phương án", "Tuyến", "Nguồn và vị trí tra cứu"),
                     [(label, r["routeId"], r["source"]) for label, r in electric_rows])
+    ampacity = table(("Tuyến", "|I| (A)", "Giới hạn (A)", "Điều kiện lắp đặt", "Nguồn giới hạn", "So giới hạn"),
+                     [(r["routeId"], a["demandA"], a.get("allowedA"), a.get("installationConditions"), a.get("source"),
+                       VERDICTS[a["status"]] + (" · " + a["reason"] if a["status"] == "missing" else ""))
+                      for r in analysis["electrical"] for a in (r["ampacity"],)])
+    previous_rows = [(r["objectId"], r["id"], f'{display(p["value"])} {p["unit"]}',
+                      f'{p["revision"]} / {p["designRevision"]} / {p["cadRevision"]}', p["at"])
+                     for r in analysis["results"] if (p := r.get("previousCheck"))]
+    previous = table(("Đối tượng", "Kết quả", "Giá trị phiên bản trước", "Hồ sơ / thiết kế / CAD", "Lúc kiểm"),
+                     previous_rows) if previous_rows else ""
     thermal_assessment = analysis["thermal"]
     assessment = thermal_assessment["assessment"]
     thermal_summary = f"<p><strong>Kết luận nhiệt · {THERMAL_ASSESSMENTS[assessment]}</strong></p>"
@@ -228,12 +239,12 @@ details{display:none}table{font-size:8.5pt}td,th{padding:4px}body{print-color-ad
 {design_basis_section(design.get("designBasis"))}{survey_section(snapshot)}{cad_section(snapshot)}{bends_section(snapshot)}
 <h2>Phương án trình duyệt</h2><p>Các tuyến dưới đây xác định kết nối và phạm vi của phương án trình duyệt.</p>{proposal}{assistant}
 <h2>Kiểm tra sơ đồ và mạch điện</h2>{erc}{electrical}
-<p>Điện trở, sụt áp và tổn hao vòng được tính tại dòng và nhiệt độ lõi ghi trong bảng.</p>{sources}
+<p>Điện trở, sụt áp và tổn hao vòng được tính tại dòng và nhiệt độ lõi ghi trong bảng. {escape(CURRENT_CONVENTION)}</p>{sources}{ampacity}
 <h2>Nhiệt độ cell và tiêu chí</h2>{thermal_summary}<p>{kind} {coverage} {counts}</p>
 <p>Ranh giới đo · {escape(design["thermalBoundary"])}<br>Múi giờ của dự án · {escape(design["timeZone"])}<br>
 Nguồn giá trị cell · {escape(display(design["thermalSource"]))}</p>{thermal}{criteria}
 <h2>Bằng chứng và việc cần xử lý</h2>{evidence}{blockers}
 {oem_section(design.get("oemBasis"), analysis["oemQualification"])}
-<h2>Thẩm tra và quyết định</h2><p>{inspection}</p>{decisions}
+<h2>Thẩm tra và quyết định</h2><p>{inspection}</p>{previous}{decisions}
 <p>{action}</p>{audit}
 <footer>BESS Design Studio · Hồ sơ R{snapshot["revision"]}</footer></body></html>"""

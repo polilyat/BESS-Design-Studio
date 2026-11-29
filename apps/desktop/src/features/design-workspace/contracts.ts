@@ -55,12 +55,14 @@ export type CadGeometry = {
 };
 export type Port = PointMm & { id: string };
 export type Equipment = { id: string; ports: Port[] };
+export type AmpacityProfile = {allowedA:number; documentId:string; edition:string; locator:string; installationConditions:string};
 export type Route = {
   id: string; fromPortId: string; toPortId: string; expectedFromPortId: string; expectedToPortId: string;
   dimensionIntent?: 'xy' | 'xyz';
   points: RouteWaypoint[]; bendRequirement?:BendRequirement|null; baseLengthM: number; returnLengthM: number; referenceGeometryMm: number;
   tailMm: number; currentA: number; temperatureC: number; conductorMilliohmPerM: number; fixedMilliohm: number; source: string; boundary?:string;
   referenceTemperatureC?:number|null; temperatureCoefficientPerK?:number|null;
+  ampacityProfile?:AmpacityProfile|null;
 };
 export type StandardReference = {
   standardId: string;
@@ -114,11 +116,15 @@ export type Design = {
   cadModel?: CadModel | null;
 };
 export type Electrical = {routeId:string;lengthM:number|null;resistanceMilliohm:number|null;voltageDropV:number|null;lossW:number|null;
+  currentA:number;currentConvention:string;source:string;boundary:string;circuitStatus:'connected'|'blocked-erc';
+  ampacity:Partial<AmpacityProfile> & {demandA:number;unit:'A';status:'pass'|'fail'|'missing'|'blocked-erc';source?:string;reason:string};
   geometryMode?:'xyz'|'incomplete-xyz';geometryMm?:number|null;leadLengthMm?:number|null;
   missingElevations?:Array<{kind:'port';portId:string}|{kind:'waypoint';pointIndex:number}>;
 };
 export type Finding = {id:string;routeId:string;portId:string;end:'from'|'to';status:string;message:string};
-export type Result = {id:string;domain:string;objectId:string;caseId:string;source:string;boundary:string;unit:string;ruleId:string;ruleVersion:string;ruleSource?:string;validity:string;checkedAt?:string;threshold:unknown;value:unknown;status:string};
+export type Result = {id:string;domain:string;objectId:string;caseId:string;source:string;boundary:string;unit:string;ruleId:string;ruleVersion:string;ruleSource?:string;validity:string;checkedAt?:string;threshold:unknown;value:unknown;status:string;
+  designRevision:number;cadRevision:number;evidenceKind:string;
+  previousCheck?:{revision:number;designRevision:number;cadRevision:number;caseId:string;value:unknown;unit:string;status:string;at:string}};
 export type Thermal = {
   assessment?: 'insufficient'|'fail'|'pass'|'unchecked';
   reasons?: string[];
@@ -126,7 +132,7 @@ export type Thermal = {
   tmax: {cellId:string;time:string;value:number}|null;
   delta: {hotCellId:string;coldCellId:string;time:string;value:number}|null;
 };
-export type Analysis = {erc:Finding[]; electrical:Electrical[];referenceCircuits:(Electrical&{id:string;source:string})[]; thermal:Thermal; results:Result[];blockers:string[];sampleCount:number;checkedSampleCount:number;independentlyVerifiedSampleCount:number;checkedCount:number;affectedResultIds:string[];oemQualification?:OemQualification;bends?:BendResult[]};
+export type Analysis = {erc:Finding[]; electrical:Electrical[];referenceCircuits:(Pick<Electrical,'routeId'|'source'|'resistanceMilliohm'|'voltageDropV'|'lossW'>&{id:string})[]; thermal:Thermal; results:Result[];blockers:string[];sampleCount:number;checkedSampleCount:number;independentlyVerifiedSampleCount:number;checkedCount:number;affectedResultIds:string[];oemQualification?:OemQualification;bends?:BendResult[]};
 export type Decision = {action:string;note?:string;actorId?:string;role?:string;at?:string};
 export type WaypointRequest = PointMm & {expectedRevision:number;routeId:string;waypointIndex:number};
 export type AssistantChange = {source:string;actorId:string;at:string;revision:number;designRevision:number;cadRevision:number;baseRevision:number;routeId:string;waypointIndex:number;before:PointMm;after:PointMm};

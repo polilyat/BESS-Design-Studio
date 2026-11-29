@@ -46,7 +46,7 @@ export function EquipmentEditor({design,edit,select}:{select:(s:ViewerSelection)
 
 export const routeNumbers = [
   ['baseLengthM','Chiều dài cơ sở (m)'],['returnLengthM','Chiều dài hồi (m)'],['referenceGeometryMm','Chiều dài hình học cơ sở (mm)'],
-  ['tailMm','Đuôi cáp (mm)'],['currentA','Dòng điện (A)'],['temperatureC','Nhiệt độ dây (°C)'],
+  ['tailMm','Đuôi cáp (mm)'],['currentA','Dòng điện có dấu (A)'],['temperatureC','Nhiệt độ dây (°C)'],
   ['conductorMilliohmPerM','Điện trở dây (mΩ/m)'],['fixedMilliohm','Điện trở cố định (mΩ)'],
 ] as const;
 export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:(id:string)=>void}&FormProps){
@@ -66,10 +66,17 @@ export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:
         const numbers = Object.fromEntries(routeNumbers.map(([key])=>[key,num(form,key)])) as Pick<Route,typeof routeNumbers[number][0]>;
         const reference = val(form,'referenceTemperatureC'), coefficient=val(form,'temperatureCoefficientPerK');
         const intent = val(form,'dimensionIntent');
+        const allowed = val(form,'allowedA');
+        const documentId = val(form,'ampacityDocument'), edition = val(form,'ampacityEdition');
+        const locator = val(form,'ampacityLocator'), installationConditions = val(form,'installationConditions');
+        const hasAmpacity = [allowed,documentId,edition,locator,installationConditions].some(Boolean);
+        if (hasAmpacity && (!(Number(allowed)>0) || !documentId || !edition || !locator || !installationConditions))
+          throw Error('Để so dòng cho phép, nhập giới hạn dương, tài liệu, phiên bản, vị trí tra và điều kiện lắp đặt.');
         const next:Route={...chosen,...numbers,id,fromPortId:from,toPortId:to,expectedFromPortId:ef,expectedToPortId:et,points,source:val(form,'source'),boundary:val(form,'boundary'),
           ...(intent==='xy'||intent==='xyz'?{dimensionIntent:intent}:{}),
           referenceTemperatureC:reference ? Number(reference) : (chosen?.referenceTemperatureC ?? numbers.temperatureC),
-          temperatureCoefficientPerK:coefficient ? Number(coefficient) : null};
+          temperatureCoefficientPerK:coefficient ? Number(coefficient) : null,
+          ampacityProfile:hasAmpacity?{allowedA:Number(allowed),documentId,edition,locator,installationConditions}:null};
         edit({...design,routes:chosen?design.routes.map(r=>r.id===id?next:r):[...design.routes,next]});onChoose(id);setCreating(false);setError('');
       }catch(reason){setError(String(reason));}
     }}>
@@ -82,10 +89,18 @@ export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:
       {([['expectedFromPortId','Cổng đi thiết kế'],['expectedToPortId','Cổng đến thiết kế'],['fromPortId','Cổng đi thực tế'],['toPortId','Cổng đến thực tế']] as const).map(([key,label])=><label key={key}>{label}
         <select name={key} defaultValue={chosen?.[key]??''} required={key.startsWith('expected')}><option value="">Chưa đấu nối</option>{ports.map(p=><option key={p.id}>{p.id}</option>)}</select></label>)}
       {routeNumbers.map(([key,label])=><Field key={key} name={key} label={label} number initial={chosen?.[key]}/>)}
+      <small>Dòng dương theo chiều cổng đi → cổng đến. Nhập dòng âm cho chiều ngược.</small>
       <label>Nhiệt độ tham chiếu của điện trở (°C)<input type="number" step="any" name="referenceTemperatureC" placeholder="Mặc định bằng nhiệt độ dây" defaultValue={chosen?.referenceTemperatureC??undefined}/></label>
       <Field name="temperatureCoefficientPerK" label="Hệ số nhiệt điện trở (1/K)" number required={false} initial={chosen?.temperatureCoefficientPerK??undefined}/>
       <Field name="boundary" label="Ranh giới đo điện" initial={chosen?.boundary}/>
       <Field name="source" label="Nguồn thông số cáp" initial={chosen?.source}/>
+      <details open={!!chosen?.ampacityProfile}><summary>Căn cứ dòng cho phép</summary><div className="dw-fields">
+        <Field name="allowedA" label="Dòng cho phép (A)" number required={false} initial={chosen?.ampacityProfile?.allowedA}/>
+        <Field name="ampacityDocument" label="Tài liệu giới hạn dòng" required={false} initial={chosen?.ampacityProfile?.documentId}/>
+        <Field name="ampacityEdition" label="Phiên bản tài liệu" required={false} initial={chosen?.ampacityProfile?.edition}/>
+        <Field name="ampacityLocator" label="Vị trí tra giới hạn" required={false} initial={chosen?.ampacityProfile?.locator}/>
+        <Field name="installationConditions" label="Điều kiện lắp đặt áp dụng" required={false} initial={chosen?.ampacityProfile?.installationConditions}/>
+      </div></details>
       <button className="button" type="submit">{chosen?'Áp dụng thông số tuyến':'Thêm tuyến'}</button>
       {error&&<span role="alert">{error}</span>}
     </form>
