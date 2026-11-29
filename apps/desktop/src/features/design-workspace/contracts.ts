@@ -97,7 +97,10 @@ export type Design = {
   siteSurvey?: SurveySite | null;
   cadModel?: CadModel | null;
 };
-export type Electrical = {routeId:string;lengthM:number|null;resistanceMilliohm:number|null;voltageDropV:number|null;lossW:number|null};
+export type Electrical = {routeId:string;lengthM:number|null;resistanceMilliohm:number|null;voltageDropV:number|null;lossW:number|null;
+  geometryMode?:'xyz'|'incomplete-xyz';geometryMm?:number|null;leadLengthMm?:number|null;
+  missingElevations?:Array<{kind:'port';portId:string}|{kind:'waypoint';pointIndex:number}>;
+};
 export type Finding = {id:string;routeId:string;portId:string;end:'from'|'to';status:string;message:string};
 export type Result = {id:string;domain:string;objectId:string;caseId:string;source:string;boundary:string;unit:string;ruleId:string;ruleVersion:string;ruleSource?:string;validity:string;checkedAt?:string;threshold:unknown;value:unknown;status:string};
 export type Thermal = {
@@ -117,7 +120,12 @@ export type InputRequest = Pick<AssistantChange,'source'|'actorId'|'baseRevision
 export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string;resultStudy?:import('./study/studyTypes').WorkspaceStudy;assistantChange?:AssistantChange|null;assistantHistory?:AssistantChange[];assistantInputRequests?:InputRequest[];surveyImports?:SurveyReceipt[];cadGeometry?:CadGeometry};
 export type Project = {id:string;title:string;role?:string};
 export type ExportFormat = 'json'|'html'|'dxf'|'bom-csv';
+export type CadClearance = {
+  firstId: string; secondId: string; projectId: string; revision: number; cadRevision: number;
+  horizontalMm: number; verticalMm: number; distanceMm: number; clash: boolean; unit: 'mm'; method: string;
+};
 export type WorkspaceCalls = {
+  measure_design_cad_clearance: {params:{expectedRevision:number;firstId:string;secondId:string};result:CadClearance};
   preview_design_assistant_waypoint: {params:WaypointRequest;result:WaypointProposal};
   record_design_assistant_waypoint_input: {params:Pick<WaypointRequest,'expectedRevision'|'routeId'|'waypointIndex'> & {missingDimensions:MissingDimensions};result:Snapshot};
   confirm_design_assistant_waypoint: {params:WaypointRequest & {token:string};result:Snapshot};

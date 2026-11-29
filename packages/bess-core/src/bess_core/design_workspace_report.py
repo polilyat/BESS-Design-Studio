@@ -90,6 +90,23 @@ def oem_section(basis, qualification):
     return status + table(("Hạng mục", "Khai báo dự án"), [(label, basis[key]) for label, key in fields])
 
 
+def cad_section(snapshot):
+    geometry = snapshot.get("cadGeometry") or {}
+    if not geometry.get("instances"):
+        return ""
+    placements = table(("Mã lắp", "Định nghĩa", "Cụm cha / cổng neo", "XYZ công trình (mm)", "Góc quanh Z (°)"),
+                       [(row["id"], row["definitionId"], row["parentId"] or row["anchorPortId"] or "Gốc công trình",
+                         " / ".join(display(axis) for axis in row["worldOriginMm"]), row["worldYawDeg"])
+                        for row in geometry["instances"]])
+    bill = table(("Định nghĩa", "Tên", "Số lượng lắp"), [(row["definitionId"], row["label"], row["quantity"])
+                                                         for row in geometry["bom"]])
+    hits = geometry["clashes"]
+    collisions = (table(("Cấu kiện A", "Cấu kiện B"), [(row["firstId"], row["secondId"]) for row in hits])
+                  if hits else "<p>Không phát hiện giao thể tích giữa các hình hộp đã đặt.</p>")
+    return ("<h2>Bố trí CAD và vật tư</h2>" + placements + bill + "<h3>Kiểm tra giao thể tích</h3>"
+            + "<p>Phạm vi kiểm là hình hộp tham số theo kích thước khai báo.</p>" + collisions)
+
+
 def report(snapshot, data):
     design, analysis = snapshot["design"], snapshot["analysis"]
     title, scope = escape(design["name"]), escape(design["scope"])
@@ -184,7 +201,7 @@ details{display:none}table{font-size:8.5pt}td,th{padding:4px}body{print-color-ad
 <title>Hồ sơ đề xuất · {title}</title><style>{css}</style></head><body>
 <header>Hồ sơ đề xuất kỹ thuật BESS<h1>{title}</h1><p>{scope}</p></header>
 <div class="summary"><strong>{state}</strong><p>{action}</p></div>{metadata}
-{design_basis_section(design.get("designBasis"))}{survey_section(snapshot)}
+{design_basis_section(design.get("designBasis"))}{survey_section(snapshot)}{cad_section(snapshot)}
 <h2>Phương án trình duyệt</h2><p>Các tuyến dưới đây xác định kết nối và phạm vi của phương án trình duyệt.</p>{proposal}{assistant}
 <h2>Kiểm tra sơ đồ và mạch điện</h2>{erc}{electrical}
 <p>Điện trở, sụt áp và tổn hao vòng được tính tại dòng và nhiệt độ lõi ghi trong bảng.</p>{sources}

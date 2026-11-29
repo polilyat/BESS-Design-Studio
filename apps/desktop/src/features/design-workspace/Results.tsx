@@ -60,6 +60,7 @@ export function Review({snapshot,role,locked,decide,download,readReport,actorId}
     {decisions.length>0&&<details open><summary>Lịch sử quyết định</summary>{decisions.map((r,i)=><p key={i}><strong>{{approve:'Duyệt kỹ thuật',return:'Trả về bước 7',accept:'Chấp thuận',decline:'Từ chối'}[r.action]??r.action}</strong> · {r.actorId} · {r.at} · {r.note}</p>)}</details>}
     <div className="dw-download"><button className="button" disabled={locked} onClick={()=>download('html')}><FileDown size={14}/>Xuất báo cáo HTML</button>
     <button className="button" disabled={locked} onClick={()=>download('json')}><FileDown size={14}/>Xuất hồ sơ JSON</button>
-    <button className="button" disabled={locked||!snapshot.design.routes.length} onClick={()=>download('dxf')}><FileDown size={14}/>Xuất bản vẽ DXF</button></div>
+    <button className="button" disabled={locked||!(snapshot.design.routes.length||snapshot.design.equipment.some(e=>e.ports.length)||snapshot.cadGeometry?.instances.length)} onClick={()=>download('dxf')}><FileDown size={14}/>Xuất bản vẽ DXF</button>
+    <button className="button" disabled={locked||!snapshot.cadGeometry?.bom.length} onClick={()=>download('bom-csv')}><FileDown size={14}/>Xuất bảng vật tư CAD</button></div>
   </section>;
 }

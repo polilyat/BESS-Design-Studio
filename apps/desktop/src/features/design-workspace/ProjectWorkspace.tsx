@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Box, Cable, CheckCheck, CircuitBoard, ClipboardCheck, Eye, FolderInput, Layers3, Redo2, RotateCcw, Save, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { EngineeringViewer, type ViewerSelection } from './EngineeringViewer';
 import { CadAssemblyEditor, cadOriginLabel, emptyCadModel } from './CadAssemblyEditor';
+import { CadInspection } from './CadInspection';
+import { CableElevation } from './CableElevation';
 import { Conditions } from './Conditions';
 import { StudyWorkbench } from './study/StudyWorkbench';
 import { DesignAssistant } from './DesignAssistant';
@@ -168,7 +170,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const displayedSelection=selection?.kind==='cad'&&!design.cadModel?.instances.some(item=>item.id===selection.id)?null:selection;
   const hasSavedPorts=snapshot.design.equipment.some(item=>item.ports.length>0);
   const hasSavedDrawing=hasSavedPorts||snapshot.design.routes.length>0||snapshot.cadGeometry?.instances.some(item=>item.kind==='part');
-  const hasSavedBom=snapshot.design.equipment.length>0||!!snapshot.cadGeometry?.bom.length;
+  const hasSavedBom=!!snapshot.cadGeometry?.bom.length;
   if(studyMode) return <StudyWorkbench project={project} initial={snapshot} mode={studyMode}
     onMode={setStudyMode} onBack={()=>setStudyMode(null)} onOpenCable={id=>{
       setStudyMode(null);setReport('');choose({kind:'route',id,routeId:id});setMode('sld');setTab('cables');
@@ -218,6 +220,9 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
         {tab==='cad'&&<CadAssemblyEditor model={design.cadModel??emptyCadModel} equipment={design.equipment}
           geometry={cadGeometry} savedGeometry={snapshot.cadGeometry} locked={busy} canEdit={editAllowed}
           selectedId={displayedSelection?.kind==='cad'?displayedSelection.id:undefined} select={selectCad} stage={stageCad}/>}
+        {tab==='cad'&&cadGeometry&&<CadInspection key={snapshot.projectId+'-'+snapshot.revision+'-'+history.past.length}
+          geometry={cadGeometry} selectionId={selectedCad?.id} onSelect={selectCad}
+          measure={dirty?undefined:(firstId,secondId)=>call('measure_design_cad_clearance',{expectedRevision:snapshot.revision,firstId,secondId})}/>}
         {tab==='equipment'&&<fieldset disabled={!editAllowed||busy}><EquipmentEditor design={design} edit={edit} select={choose}/>
           <details className="dw-fixtures"><summary><FolderInput size={15}/>Nạp bộ dữ liệu hồi quy</summary><form onSubmit={e=>{e.preventDefault();if(!fixture)return;
             if(!fixtureAllowed)return;
@@ -234,7 +239,9 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
           {!design.routes.length&&<tr><td colSpan={6}>Chưa có tuyến cáp.</td></tr>}</tbody></table></div>
            {analysis?.referenceCircuits?.length ? <details className="dw-editor"><summary>Mạch đối chiếu ({analysis.referenceCircuits.length})</summary>{analysis.referenceCircuits.map(c=><p key={c.id}><b>{c.id}</b> · {c.routeId} · {c.resistanceMilliohm} mΩ · {c.voltageDropV} V · {c.lossW} W · {c.source}</p>)}</details>:null}
           <fieldset disabled={!editAllowed||busy}><RouteEditor design={design} edit={edit} route={route} onChoose={id=>choose({kind:'route',id,routeId:id})}/>
-          {route&&<PointsEditor design={design} edit={edit} route={route}/>}</fieldset></>}
+          {route&&<PointsEditor design={design} edit={edit} route={route}/>}</fieldset>
+          {route&&<CableElevation route={route} ports={design.equipment.flatMap(e=>e.ports)} result={analysis?.electrical.find(e=>e.routeId===route.id)}
+            select={s=>{setMode('plan');choose(s);}}/>}</>}
         {tab==='conditions'&&<fieldset disabled={!editAllowed||busy}><Conditions key={reload} design={design} edit={edit}
           replaceThermalDataset={input=>void run(async()=>{
             const result=await call('save_design_workspace',{expectedRevision:snapshot.revision,design:input,replaceThermalDataset:true});
