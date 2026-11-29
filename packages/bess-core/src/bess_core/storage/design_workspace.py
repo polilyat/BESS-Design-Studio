@@ -6,7 +6,7 @@ import json
 from secrets import token_bytes
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, StringConstraints, field_validator, model_validator
 
 from ..design_workspace import Dimension, Key, WorkspaceDesign, evaluate, route_values
 from ..design_workspace_bom import export_cad_bom
@@ -37,6 +37,13 @@ class Read(Model):
 class Save(AtRevision):
     design: WorkspaceDesign
     replace_thermal_dataset: bool = False
+
+    @field_validator("design", mode="plain", json_schema_input_type=WorkspaceDesign)
+    @classmethod
+    def validate_draft(cls, value):
+        # XY-only clients can omit a vertical leg whose existing length is needed for the reference offset.
+        # The merged design receives full validation in snapshot(), inside the same transaction as the write.
+        return WorkspaceDesign.model_validate(value, context={"pending_elevations": True})
 
     @model_validator(mode="after")
     def valid_time_axis(self):
@@ -127,17 +134,21 @@ def initial(name):
 
 def connected_polyline(route, ports):
     vertices = [ports[route.expected_from_port_id], *route.points, ports[route.expected_to_port_id]]
+    coords = [vertex.coordinates() for vertex in vertices]
+    if len({len(point) for point in coords}) != 1:
+        # A partial XYZ path has no known straight segments through missing elevations.
+        return coords
     path = []
-    for vertex in vertices:
-        point = (vertex.x_mm, vertex.y_mm)
+    for point in coords:
         if path and path[-1] == point:
             continue
         if len(path) >= 2:
             a, b = path[-2:]
-            ux, uy = b[0] - a[0], b[1] - a[1]
-            vx, vy = point[0] - b[0], point[1] - b[1]
+            u = [y - x for x, y in zip(a, b)]
+            v = [y - x for x, y in zip(b, point)]
             # Subdivision of a straight segment does not change its physical path. Keep reversals.
-            if ux * vy == uy * vx and ux * vx + uy * vy > 0:
+            if (all(u[i] * v[j] == u[j] * v[i] for i in range(len(u)) for j in range(i))
+                    and sum(x * y for x, y in zip(u, v)) > 0):
                 path.pop()
         path.append(point)
     return path
@@ -156,7 +167,7 @@ def thermal_basis(design):
                          connected_polyline(route, ports), route.current_a, route.temperature_c,
                          values["lengthM"], values["returnLengthM"], values["resistanceMilliohm"], route.boundary])
     used_ports = {p for r in model.routes for p in (r.expected_from_port_id, r.expected_to_port_id)}
-    inputs = [model.case_id, model.time_zone, sorted((p, ports[p].x_mm, ports[p].y_mm) for p in used_ports),
+    inputs = [model.case_id, model.time_zone, sorted((p, *ports[p].coordinates()) for p in used_ports),
               sorted((c.id, c.group_id) for c in model.cells), circuits]
     if model.design_basis and (conditions := model.design_basis.calculation_conditions()):
         inputs.append(conditions)
@@ -290,7 +301,7 @@ def waypoint_change(saved, params, actor_id):
     route = waypoint_route(design, params)
     index = params.waypoint_index
     before = route["points"][index]
-    after = {"xMm": params.x_mm, "yMm": params.y_mm}
+    after = {**before, "xMm": params.x_mm, "yMm": params.y_mm}
     if before == after:
         raise DesignError("unchanged_waypoint", "Điểm uốn đã ở tọa độ này.")
     points = list(route["points"])
@@ -299,6 +310,38 @@ def waypoint_change(saved, params, actor_id):
     change = {"source": "assistant_waypoint", "actorId": actor_id, "baseRevision": saved["revision"],
               "routeId": params.route_id, "waypointIndex": index, "before": before, "after": after}
     return change, {**design, "routes": new_routes}
+
+
+def retain_elevations(draft, previous):
+    # Older XY editors omit Z. An explicitly supplied null clears the declaration.
+    old_ports = {p["id"]: p for eq in previous["equipment"] for p in eq["ports"] if "zMm" in p}
+    for equipment in draft.equipment:
+        for port in equipment.ports:
+            if "z_mm" not in port.model_fields_set and port.id in old_ports:
+                port.z_mm = old_ports[port.id]["zMm"]
+    routes = {r["id"]: r["points"] for r in previous["routes"]}
+    for route in draft.routes:
+        old = routes.get(route.id, [])
+        if not any("zMm" in p for p in old):
+            continue
+        by_xy = {}
+        for p in old:
+            by_xy.setdefault((p["xMm"], p["yMm"]), set()).add(p.get("zMm"))
+        for index, point in enumerate(route.points):
+            if "z_mm" in point.model_fields_set:
+                continue
+            matches = by_xy.get((point.x_mm, point.y_mm), set())
+            if len(matches) == 1:
+                point.z_mm = next(iter(matches))
+            elif len(old) == len(route.points):
+                point.z_mm = old[index].get("zMm")
+            elif matches:
+                raise DesignError("ambiguous_route_elevation", f"{route.id} · khai báo Z cho đỉnh {index + 1} sau đổi topology.",
+                                  routeId=route.id, pointIndex=index)
+        if (not any(p.z_mm is not None for p in route.points)
+                and not any("z_mm" in p.model_fields_set for p in route.points)):
+            raise DesignError("ambiguous_route_elevation", f"{route.id} · xác nhận cao độ khi thay toàn bộ các đỉnh.",
+                              routeId=route.id)
 
 
 def bind_reference_temperatures(design, previous):
@@ -328,9 +371,10 @@ def snapshot(project_id, workspace, latest):
     changed_case = source_basis != current_basis
     different_dataset = bool(binding and not dataset_matches(binding, workspace["design"]))
     stale_frames = bool(design.frames and (changed_case or changed_boundary or different_dataset))
+    incomplete_geometry = any(row.get("missingElevations") for row in analysis["electrical"])
     thermal = analysis["thermal"]
     thermal.update(sourceCaseBasis=source_basis, designCaseBasis=current_basis,
-                   sourceMatchesCase=bool(source_basis and not stale_frames))
+                   sourceMatchesCase=bool(source_basis and not stale_frames and not incomplete_geometry))
     if stale_frames:
         if changed_boundary:
             reason = "Ranh giới đo nhiệt đã đổi. Hãy thay bộ dữ liệu nhiệt bằng nguồn và các khung theo ranh giới hiện tại."
@@ -354,6 +398,9 @@ def snapshot(project_id, workspace, latest):
         if domain in {"electrical", "erc"}:
             r = routes[row["objectId"]]
             dependency = [r, [ports[p] for p in (r["expectedFromPortId"], r["expectedToPortId"])]]
+            if domain == "electrical" and row.get("geometryMode"):
+                actual = sorted({r["fromPortId"], r["toPortId"]} - {"", r["expectedFromPortId"], r["expectedToPortId"]})
+                dependency.extend(ports[p] for p in actual)
             if domain == "electrical" and conditions:
                 dependency.append(conditions)
             if domain == "electrical" and design.site_survey:
@@ -364,6 +411,8 @@ def snapshot(project_id, workspace, latest):
             row.update(sourceCaseBasis=source_basis, designCaseBasis=current_basis)
             if stale_frames:
                 row["status"] = "stale"
+            elif incomplete_geometry:
+                row["status"] = "missing"
         else:
             dependency = row["source"]
         fingerprint = digest([row, dependency])
@@ -473,6 +522,7 @@ class DesignWorkspace:
                 else:
                     updated = revised(saved, an_phu(params.fixture))
             elif isinstance(params, Save):
+                retain_elevations(params.design, saved["design"])
                 survey = saved["design"].get("siteSurvey")
                 if "site_survey" in params.design.model_fields_set:
                     supplied = params.design.site_survey

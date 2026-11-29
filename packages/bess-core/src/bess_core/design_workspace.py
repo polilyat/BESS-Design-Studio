@@ -5,7 +5,7 @@ import re
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import Field, FiniteFloat, StringConstraints, model_validator
+from pydantic import Field, FiniteFloat, StringConstraints, ValidationInfo, model_validator
 
 from .design_workspace_basis import DesignBasis, OemBasis
 from .design_workspace_cad import WorkspaceCad, world_instances
@@ -22,6 +22,11 @@ Temperature = Annotated[FiniteFloat, Field(ge=-273.15, le=2000)]
 class Point(Model):
     x_mm: Dimension
     y_mm: Dimension
+    z_mm: Dimension | None = Field(default=None, exclude_if=lambda value: value is None)
+
+    def coordinates(self):
+        xy = (self.x_mm, self.y_mm)
+        return xy if self.z_mm is None else (*xy, self.z_mm)
 
 
 class Port(Point):
@@ -156,13 +161,30 @@ def valid_frame_time(value):
 
 
 def route_values(r, ports):
-    xy = [(p.x_mm, p.y_mm) for p in r.points]
-    geometry = sum(dist(a, b) for a, b in zip(xy, xy[1:]))
-    leads = sum(dist(point, (ports[port].x_mm, ports[port].y_mm))
-                for point, port in ((xy[0], r.from_port_id), (xy[-1], r.to_port_id)) if port)
-    length = r.base_length_m + (geometry + leads - r.reference_geometry_mm - r.tail_mm) / 1000
-    return {"routeId": r.id, "lengthM": round(length, 8), "returnLengthM": r.return_length_m,
-            "geometryMm": round(geometry, 6), **r.series_results(length + r.return_length_m),
+    ids = list(dict.fromkeys(p for p in (r.from_port_id, r.to_port_id, r.expected_from_port_id, r.expected_to_port_id) if p))
+    spatial = any(point.z_mm is not None for point in r.points) or any(ports[p].z_mm is not None for p in ids)
+    details = {}
+    missing = []
+    if spatial:
+        missing = [{"kind": "port", "portId": p} for p in ids if ports[p].z_mm is None]
+        missing.extend({"kind": "waypoint", "pointIndex": i} for i, point in enumerate(r.points) if point.z_mm is None)
+        details = {"geometryMode": "incomplete-xyz" if missing else "xyz", "missingElevations": missing, "leadLengthMm": None}
+    if missing:
+        geometry = length = None
+        series = {"effectiveMilliohmPerM": r.coefficient_at_temperature(), "resistanceMilliohm": None,
+                  "voltageDropV": None, "lossW": None}
+    else:
+        vertices = [point.coordinates() for point in r.points]
+        geometry = sum(dist(a, b) for a, b in zip(vertices, vertices[1:]))
+        leads = sum(dist(point, ports[p].coordinates()) for point, p in
+                    ((vertices[0], r.from_port_id), (vertices[-1], r.to_port_id)) if p)
+        length = r.base_length_m + (geometry + leads - r.reference_geometry_mm - r.tail_mm) / 1000
+        series = r.series_results(length + r.return_length_m)
+        geometry, length = round(geometry, 6), round(length, 8)
+        if spatial:
+            details["leadLengthMm"] = round(leads, 6)
+    return {"routeId": r.id, "lengthM": length, "returnLengthM": r.return_length_m,
+            "geometryMm": geometry, **details, **series,
             "referenceTemperatureC": r.reference_temperature_c,
             "temperatureCoefficientPerK": r.temperature_coefficient_per_k,
             "temperatureC": r.temperature_c, "currentA": r.current_a, "boundary": r.boundary, "source": r.source}
@@ -198,7 +220,7 @@ class WorkspaceDesign(Model):
         return problems
 
     @model_validator(mode="after")
-    def references(self):
+    def references(self, info: ValidationInfo):
         for rows in (self.equipment, self.routes, self.cells, self.profiles, self.evidence, self.reference_circuits):
             unique((row.id for row in rows), "object")
         unique((f.time for f in self.frames), "frame")
@@ -212,8 +234,10 @@ class WorkspaceDesign(Model):
                     or not {r.expected_from_port_id, r.expected_to_port_id} <= ports
                     or not {r.from_port_id, r.to_port_id} <= (ports | {""})):
                 raise ValueError("Unknown or identical planned route endpoints")
-            if route_values(r, positions)["lengthM"] < 0:
-                raise ValueError("Effective route length is negative")
+            if not (info.context or {}).get("pending_elevations"):
+                length = route_values(r, positions)["lengthM"]
+                if length is not None and length < 0:
+                    raise ValueError("Effective route length is negative")
         cells = {c.id for c in self.cells}
         if any(c.route_id not in {r.id for r in self.routes} for c in self.reference_circuits):
             raise ValueError("Unknown reference circuit route")
@@ -251,15 +275,20 @@ def evaluate(design):
                 blockers.append(f"{r.id} · {message}")
         values = route_values(r, ports)
         electrical.append(values)
+        spatial_details = {k: values[k] for k in ("geometryMode", "missingElevations", "leadLengthMm") if k in values}
         for field, unit in (("lengthM", "m"), ("resistanceMilliohm", "mΩ"), ("voltageDropV", "V"), ("lossW", "W")):
             boundary = f"{r.expected_from_port_id} → {r.expected_to_port_id} (một chiều)" if field == "lengthM" else r.boundary
-            row("electrical", r.id, field, r.source, boundary, values[field], unit, "fixed-current-series", "2",
+            row("electrical", r.id, field, r.source, boundary, values[field], unit, "fixed-current-series", "3" if spatial_details else "2",
                 None, "modeled" if values[field] is not None else "missing", currentA=r.current_a,
                 temperatureC=r.temperature_c, referenceTemperatureC=r.reference_temperature_c,
-                coefficientAtReference=r.conductor_milliohm_per_m, temperatureCoefficientPerK=r.temperature_coefficient_per_k)
-        if values["resistanceMilliohm"] is None:
+                coefficientAtReference=r.conductor_milliohm_per_m, temperatureCoefficientPerK=r.temperature_coefficient_per_k,
+                **spatial_details)
+        if gaps := values.get("missingElevations"):
+            locations = [gap["portId"] if gap["kind"] == "port" else f"đỉnh {gap['pointIndex'] + 1}" for gap in gaps]
+            thermal_gaps.append(f"{r.id} · thiếu cao độ Z: " + ", ".join(locations))
+        if values["effectiveMilliohmPerM"] is None:
             blockers.append(f"{r.id} · thiếu hệ số nhiệt hợp lệ để quy đổi điện trở lõi")
-        if not r.source or not r.boundary or r.conductor_milliohm_per_m <= 0 or values["lengthM"] <= 0:
+        if not r.source or not r.boundary or r.conductor_milliohm_per_m <= 0 or (values["lengthM"] is not None and values["lengthM"] <= 0):
             blockers.append(f"{r.id} · thiếu nguồn hoặc thông số tính điện")
     if not design.routes:
         blockers.append("Chưa có tuyến để kiểm tra ERC và điện.")
