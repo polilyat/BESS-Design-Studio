@@ -199,11 +199,14 @@ def report(snapshot, data):
     evidence = table(("ID bằng chứng", "Đối tượng / yêu cầu", "Tình trạng khai báo", "Nguồn khai báo"),
                      [(r["objectId"], r["boundary"], VERDICTS[r["status"]], r["source"])
                       for r in analysis["results"] if r["domain"] == "evidence"])
+    check_scope = f'cho ca đã lưu ở R{snapshot["revision"]}' if "currentRevision" in snapshot and not snapshot["current"] else "cho ca hiện hành"
     counts = (f'{analysis["frameCount"]} khung, {analysis["sampleCount"]} giá trị đầu vào. '
-              f'{analysis["checkedSampleCount"]} giá trị đã kiểm bằng mô hình cho ca hiện hành. '
+              f'{analysis["checkedSampleCount"]} giá trị đã kiểm bằng mô hình {check_scope}. '
               f'{analysis["independentlyVerifiedSampleCount"]} giá trị có xác minh độc lập.')
     blockers = ("<ul>" + "".join("<li>" + escape(v) + "</li>" for v in analysis["blockers"]) + "</ul>"
-                if analysis["blockers"] else "<p>Các phép kiểm trong phạm vi khai báo đã đủ dữ liệu và đạt tiêu chí.</p>"
+                if analysis["blockers"] else "<p>Lượt kiểm được lưu theo phạm vi trước đây. Giới hạn dòng cho phép của cáp chưa được đánh giá.</p>"
+                if any(r["ampacity"].get("scopeAtIssue") == "undeclared" for r in analysis["electrical"])
+                else "<p>Các phép kiểm trong phạm vi khai báo đã đủ dữ liệu và đạt tiêu chí.</p>"
                 if snapshot["checked"] else "<p>Cần chạy kiểm tra bản hiện hành để ghi kết luận.</p>")
     check = snapshot["check"]
     inspection = (f'Lượt kiểm R{check["revision"]} · {escape(check["at"])} · {escape(check["actorId"])}'

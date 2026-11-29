@@ -338,6 +338,8 @@ def evaluate(design, *, original_ampacity_rules=False):
             row("electrical", r.id, "ampacity", r.source, r.boundary, None, "A",
                 "declared-cable-ampacity", "2", None, ampacity["status"],
                 scopeReason=ampacity["reason"])
+        else:
+            ampacity.update(scopeAtIssue="undeclared", reason="Lượt kiểm đã lưu chưa khai báo phạm vi và căn cứ dòng cho phép.")
         values["ampacity"] = ampacity
         electrical.append(values)
         bend = evaluate_bends(r, values.get("geometryMode", "xy"))
