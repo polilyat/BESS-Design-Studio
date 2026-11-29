@@ -290,6 +290,10 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
 }
 
 function SurveyReview({ preview }: { preview: SurveyPreview }) {
+  const [query,setQuery]=useState('');
+  const term=query.trim().toLowerCase();
+  const rows=term?preview.rows.filter(row=>String(row.row)===term||
+    row.equipmentId.toLowerCase().includes(term)||row.portId.toLowerCase().includes(term)):preview.rows;
   const measuredZ=preview.rows.some(row=>row.sourceZ!==undefined);
   const changes = preview.rows.filter(row => row.action !== 'unchanged').length;
   const siteChanges = [...textFields, ...numberFields].filter(([key]) =>
@@ -301,9 +305,13 @@ function SurveyReview({ preview }: { preview: SurveyPreview }) {
     {!!preview.issues.length && <SurveyTable title="Lỗi trong tệp khảo sát" headers={['Dòng', 'Cột', 'Lỗi cần sửa']} items={preview.issues}>
       {(issue, index) => <tr key={index}><td>{issue.row || '—'}</td><td>{issue.column === '$file' ? 'Tệp CSV' : issue.column}</td><td>{issue.message}</td></tr>}
     </SurveyTable>}
-    {!!preview.rows.length && <SurveyTable title="Chênh lệch cổng khảo sát" headers={[
+    {preview.rows.length>pageSize&&<div className="dw-fields">
+      <label>Tìm thiết bị, cổng hoặc dòng CSV<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+      {term&&<span role="status">Tìm thấy {rows.length} / {preview.rows.length} dòng</span>}
+    </div>}
+    {!!rows.length && <SurveyTable key={term} title="Chênh lệch cổng khảo sát" headers={[
       'Dòng', 'Thiết bị / Cổng', measuredZ?'X, Y, Z nguồn':'X, Y nguồn', 'Hiện tại (mm)', 'Sau nhập (mm)', 'Thay đổi',
-    ]} items={preview.rows}>
+    ]} items={rows}>
       {row => <tr key={row.row}>
         <td>{row.row}</td><td>{row.equipmentId} <small>{row.portId}</small></td>
         <td className="mono">{[row.sourceX,row.sourceY,...(measuredZ?[row.sourceZ??'—']:[])].join(', ')} {row.unit}</td>
@@ -338,7 +346,10 @@ function SurveyTable<T>({ title, headers, items, children }: {
     </div>
     {items.length > pageSize && <div className="dw-fields" role="group" aria-label={'Trang bảng ' + title}>
       <button type="button" className="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Trang trước</button>
-      <span>{first + 1}–{end} / {items.length}</span>
+      <label>Dải dòng<select aria-label={'Dải dòng '+title} value={page} onChange={event=>setPage(Number(event.target.value))}>
+        {Array.from({length:Math.ceil(items.length/pageSize)},(_,i)=>
+          <option key={i} value={i}>{i*pageSize+1}–{Math.min((i+1)*pageSize,items.length)} / {items.length}</option>)}
+      </select></label>
       <button type="button" className="button" disabled={end === items.length} onClick={() => setPage(page + 1)}>Trang sau</button>
     </div>}
   </div>;
