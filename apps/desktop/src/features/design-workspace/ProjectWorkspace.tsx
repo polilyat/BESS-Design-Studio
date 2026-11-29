@@ -73,7 +73,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
     setSnapshot(result);setHistory([]);setPreview(undefined);setNotice(text);
   }
   const choose=(s:ViewerSelection)=>{
-    setSelection(s);
+    setSelection(s.kind==='route'?{...s,routeId:s.id}:s);
     if(s.kind==='route'||s.routeId)setTab('cables');
   };
   function focus(s:ViewerSelection){

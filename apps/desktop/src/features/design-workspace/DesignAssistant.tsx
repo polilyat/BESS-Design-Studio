@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ViewerSelection } from './EngineeringViewer';
 import type { MissingDimensions, Snapshot, WaypointProposal, WorkspaceCall } from './contracts';
 import { display, verdict } from './Results';
+import { waypointCoordinates } from './waypointCoordinates';
 
 type Props = {
   snapshot: Snapshot;
@@ -48,14 +49,21 @@ export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,di
     if (/\b(rack|pack|tu dien|thiet bi)\b/.test(q)&&/doi|move|dich/.test(q)) {
       setIntent('help');setMessage('Lệnh dời hiện hỗ trợ điểm giữa của tuyến cáp. Chọn tuyến trên CAD để đề xuất tọa độ.');return;
     }
-    if (/doi|sua|move|dich|neo|tọa|toa|\bxy\b/.test(q)) {
+    const wantsMove=/\b(doi|sua|move|dich|chuyen)\b/.test(q)&&/\b(neo|tuyen|waypoint|xy|p\d+)\b|toa do/.test(q);
+    if (wantsMove) {
       setIntent('move');setX('');setY('');
       const named=design.routes.filter(r=>q.split(/[\s,;:()]+/).includes(normalize(r.id)));
+      const namedObject=q.match(/\b[a-z][a-z0-9]*[-_.][a-z0-9][a-z0-9_.-]*\b/);
+      if(named.length>1||(!named.length&&namedObject)) {
+        setIntent('help');setMessage('Chưa xác định được một tuyến của dự án từ yêu cầu này. Hãy chọn tuyến trên CAD rồi bấm Dời điểm neo.');return;
+      }
       const target=named.length===1?named[0]:route??(design.routes.length===1?design.routes[0]:undefined);
       const idx=q.match(/\bp(\d+)\b/);
       if(target) onFocus({kind:'route',id:target.id,routeId:target.id,waypointIndex:idx?Number(idx[1]):(target.id===routeId?index:undefined)},true);
-      const coord=(axis:string)=>q.match(new RegExp('\\b'+axis+'\\s*(?:=|:)?\\s*(-?\\d+(?:[.,]\\d+)?)','i'))?.[1]?.replace(',','.')??'';
-      setX(coord('x'));setY(coord('y'));
+      try {
+        const coordinates=waypointCoordinates(text);
+        setX(coordinates.x);setY(coordinates.y);
+      } catch(error) {setMessage(error instanceof Error?error.message:String(error));}
     } else if (/nhiet|tmax|δt|delta|nong/.test(q)) {
       setIntent('thermal');
     } else if (/erc|dien|cong|ket noi/.test(q)) {
