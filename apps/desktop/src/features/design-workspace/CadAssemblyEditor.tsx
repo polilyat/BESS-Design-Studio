@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import type { CadDefinition, CadGeometry, CadInstance, CadModel, CadPlaced, CadVector, Equipment } from './contracts';
 import { display } from './Results';
+import { CadCopyControls } from './CadCopyControls';
 import './cadAssemblyEditor.css';
 
 export const emptyCadModel: CadModel = { definitions: [], instances: [] };
@@ -74,6 +75,7 @@ export function CadAssemblyEditor({ model, equipment, geometry, savedGeometry, s
       </table>
     </div>}
     {placed && <CadPosition placed={placed} saved={saved} />}
+    {instance && <CadCopyControls key={instance.id} model={model} instance={instance} locked={editDisabled} stage={stage}/>}
     {!!model.definitions.length && <fieldset disabled={editDisabled}>
       <div className="dw-fields">
         <h4>{instance ? 'Vị trí ' + instance.id : 'Đặt instance'}</h4>
