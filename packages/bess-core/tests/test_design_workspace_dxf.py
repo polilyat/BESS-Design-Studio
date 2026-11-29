@@ -27,7 +27,8 @@ def entities(path):
             rows[-1].setdefault(code, []).append(value)
     for row in rows:
         row["layer"] = row[8][0]
-        row["xy"] = list(zip(map(float, row[10]), map(float, row[20]), strict=True))
+        if 10 in row and 20 in row:
+            row["xy"] = list(zip(map(float, row[10]), map(float, row[20]), strict=True))
         if 1001 in row:
             assert row[1001] == ["BESS_STUDIO"]
             row["data"] = json.loads("".join(row[1000]))
@@ -45,6 +46,56 @@ def one(rows, layer):
     result = [r for r in rows if r["layer"] == layer]
     assert len(result) == 1
     return result[0]
+
+
+def test_dxf_wcs_extents_cover_rotated_prism_xyz_route_and_annotations(tmp_path):
+    api = DesignWorkspace(tmp_path / "framing.sqlite", "surveyed-plant").dispatch
+    design = api("get_design_workspace", {})["design"]
+    design.update(
+        equipment=[{"id": "BAT", "ports": [{"id": "P1", "xMm": 1000, "yMm": -1720, "zMm": 70}]},
+                   {"id": "PCS", "ports": [{"id": "P2", "xMm": 2000, "yMm": -1720, "zMm": 70}]}],
+        routes=[{"id": "feed", "expectedFromPortId": "P1", "expectedToPortId": "P2",
+                 "fromPortId": "P1", "toPortId": "P2", "dimensionIntent": "xyz",
+                 "points": [{"xMm": 1000, "yMm": -1720, "zMm": 70},
+                            {"xMm": 1500, "yMm": -1470, "zMm": 125},
+                            {"xMm": 2000, "yMm": -1720, "zMm": 70}],
+                 "referenceGeometryMm": 1000, "baseLengthM": 1, "currentA": 20,
+                 "temperatureC": 20, "conductorMilliohmPerM": 1,
+                 "fixedMilliohm": 0, "source": "Surveyed endpoints"}],
+        cadModel={"definitions": [{"id": "cabinet", "kind": "part", "label": "Cabinet", "sizeMm": [1300, 400, 350]}],
+                  "instances": [{"id": "cab-a", "definitionId": "cabinet",
+                                 "positionMm": [1900, -1400, -90], "yawDeg": 30}]},
+    )
+    saved = api("save_design_workspace", {"expectedRevision": 0, "design": design})
+    path = tmp_path / "framed.dxf"
+    rows = export(api, saved["revision"], path)
+    raw = path.read_bytes().decode("ascii").splitlines()
+    header = list(zip(map(int, raw[::2]), raw[1::2], strict=True))
+
+    def extent(key):
+        at = header.index((9, key)) + 1
+        codes, values = zip(*header[at:at + 3], strict=True)
+        assert codes == (10, 20, 30)
+        return tuple(map(float, values))
+
+    lower, upper = extent("$EXTMIN"), extent("$EXTMAX")
+    assert lower[0] > 0
+    assert (lower[2], upper[2]) == (-90, 260)
+    prism = one(rows, "CAD_PART")
+    assert prism["data"]["id"] == "cab-a" and prism["data"]["worldYawDeg"] == 30
+    assert max(x for x, _ in prism["xy"]) > 2000
+    assert upper[0] >= max(x for x, _ in prism["xy"])
+    vertices = [row for row in rows if row["layer"] == "CABLE_ROUTE" and row["kind"] == "VERTEX"]
+    assert [(row["xy"][0], float(row[30][0])) for row in vertices] == [
+        ((1000, -1720), 70), ((1500, -1470), 125), ((2000, -1720), 70)]
+    for text in (row for row in rows if row["kind"] == "TEXT"):
+        (x, y), = text["xy"]
+        height = float(text[40][0])
+        assert lower[0] < x < upper[0] and lower[1] < y < upper[1]
+        assert lower[1] <= y - height / 2 and upper[1] >= y + height
+    title = next(row for row in rows if row["layer"] == "PROJECT_INFO" and "data" in row)
+    assert title["data"]["projectId"] == saved["projectId"]
+    assert title["data"]["cadRevision"] == saved["cadRevision"] and title["data"]["units"] == "mm"
 
 
 def test_surveyed_prism_drawing_bom_clearance_and_source_match_saved_revision(tmp_path):

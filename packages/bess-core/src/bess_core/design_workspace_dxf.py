@@ -8,6 +8,7 @@ footprint, base elevation and height. CAD_ASSEMBLY stores placement frame origin
 """
 import json
 from hashlib import sha256
+from math import inf
 import re
 
 
@@ -33,10 +34,17 @@ def export_workspace_dxf(snapshot):
     design = snapshot["design"]
     groups = []
     handle = 256
+    extent_min = [inf, inf, inf]
+    extent_max = [-inf, -inf, -inf]
 
     def add(*pairs):
         for code, value in pairs:
             groups.append(f"{code}\r\n{value}\r\n")
+
+    def include(x, y, z):
+        for axis, value in enumerate((x, y, z)):
+            extent_min[axis] = min(extent_min[axis], value)
+            extent_max[axis] = max(extent_max[axis], value)
 
     def start(kind, layer, subclass):
         nonlocal handle
@@ -51,11 +59,16 @@ def export_workspace_dxf(snapshot):
     def point(layer, xy, info, z=0):
         start("POINT", layer, "AcDbPoint")
         add((10, xy[0]), (20, xy[1]), (30, z))
+        include(xy[0], xy[1], z)
         attach(info)
 
     def text(layer, xy, size, message, info=None):
         start("TEXT", layer, "AcDbText")
         add((10, xy[0]), (20, xy[1]), (30, 0), (40, size), (1, label(message)), (100, "AcDbText"))
+        # The receiver selects the text font. Reserve space for glyphs above, below and right of the baseline.
+        x, y = xy
+        include(x - size / 2, y - size / 2, 0)
+        include(x + (len(message) + 1) * size, y + 1.5 * size, 0)
         if info is not None:
             attach(info)
 
@@ -86,8 +99,7 @@ def export_workspace_dxf(snapshot):
             point(layer, xy, data, elevation if elevation is not None else 0)
     if any(row.get("geometryMode") == "incomplete-xyz" for row in route_results.values()):
         layers = {**layers, "ROUTE_PROJECTION": 2}
-    add((0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1015"), (9, "$INSUNITS"), (70, 4),
-        (9, "$MEASUREMENT"), (70, 1), (0, "ENDSEC"), (0, "SECTION"), (2, "TABLES"),
+    add((0, "SECTION"), (2, "TABLES"),
         (0, "TABLE"), (2, "APPID"), (70, 1), (0, "APPID"), (100, "AcDbSymbolTableRecord"),
         (100, "AcDbRegAppTableRecord"), (2, "BESS_STUDIO"), (70, 0), (0, "ENDTAB"),
         (0, "TABLE"), (2, "LAYER"), (70, len(layers)))
@@ -143,6 +155,8 @@ def export_workspace_dxf(snapshot):
             add((90, len(outline)), (70, 1), (38, origin[2]), (39, instance["sizeMm"][2]))
             for x, y, _ in outline:
                 add((10, x), (20, y))
+                include(x, y, origin[2])
+                include(x, y, origin[2] + instance["sizeMm"][2])
             attach(info)
         text(assigned or "LABEL", (origin[0], origin[1] + size / 2), size, instance["id"])
     for eq in design["equipment"]:
@@ -191,6 +205,7 @@ def export_workspace_dxf(snapshot):
             for x, y, z in path:
                 start("VERTEX", layer, "AcDbVertex")
                 add((100, "AcDb3dPolylineVertex"), (10, x), (20, y), (30, z), (70, 32))
+                include(x, y, z)
             add((0, "SEQEND"), (5, f"{handle:X}"), (100, "AcDbEntity"), (8, layer))
             handle += 1
         else:
@@ -198,6 +213,7 @@ def export_workspace_dxf(snapshot):
             add((90, len(path)), (70, 0))
             for x, y in path:
                 add((10, x), (20, y))
+                include(x, y, 0)
             attach(route)
         for index, xy in enumerate(anchors):
             info = {"routeId": r["id"], "index": index}
@@ -222,4 +238,11 @@ def export_workspace_dxf(snapshot):
                 text("ERC_ISSUE", (issue[0], issue[1] + size), size,
                      f'{r["id"]} {end}: {actual or "OPEN"} -> {expected}')
     add((0, "ENDSEC"), (0, "EOF"))
+    header = [(0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1015"), (9, "$INSUNITS"), (70, 4),
+              (9, "$MEASUREMENT"), (70, 1)]
+    for key, xyz in (("$EXTMIN", extent_min), ("$EXTMAX", extent_max)):
+        header.append((9, key))
+        header.extend(zip((10, 20, 30), xyz, strict=True))
+    header.append((0, "ENDSEC"))
+    groups[:0] = [f"{code}\r\n{value}\r\n" for code, value in header]
     return "".join(groups)
