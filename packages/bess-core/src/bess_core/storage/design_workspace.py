@@ -20,6 +20,7 @@ from ..design_result_study import STUDIES, demonstration
 from ..models import DesignError, Model
 from .c1_review import AtRevision, encoded, now, require_revision
 from .database import begin, connect, initialize
+from .survey_draft import METHODS as DRAFT_METHODS, SCHEMA as DRAFT_SCHEMA, SurveyDraft
 
 
 SCHEMA = """
@@ -27,7 +28,7 @@ CREATE TABLE IF NOT EXISTS design_workspace_revision (
     revision INTEGER PRIMARY KEY,
     workspace_json TEXT NOT NULL
 );
-"""
+""" + DRAFT_SCHEMA
 
 
 class Read(Model):
@@ -58,6 +59,10 @@ class Import(AtRevision):
 
 class SurveyImport(AtRevision, SurveySheet):
     pass
+
+
+class CommitSurvey(SurveyImport):
+    draft_version: Annotated[int, Field(ge=1)] | None = None
 
 
 class Decide(AtRevision):
@@ -103,14 +108,13 @@ ASSISTANT_PREVIEW = "preview_design_assistant_waypoint"
 _ASSISTANT_KEY = token_bytes(32)
 
 PARAMS = {"get_design_workspace": Read, "preview_design_workspace": Save, "save_design_workspace": Save,
-          "preview_design_survey": SurveyImport, "commit_design_survey": SurveyImport,
+          "preview_design_survey": SurveyImport, "commit_design_survey": CommitSurvey, **DRAFT_METHODS,
           "import_design_fixture": Import, "check_design_workspace": AtRevision, "decide_design_workspace": Decide,
           "export_design_workspace": Export, ASSISTANT_PREVIEW: WaypointProposal,
           "confirm_design_assistant_waypoint": ConfirmWaypointProposal,
-          "record_design_assistant_waypoint_input": RecordWaypointInput}
-PARAMS["measure_design_cad_clearance"] = Clearance
+          "record_design_assistant_waypoint_input": RecordWaypointInput, "measure_design_cad_clearance": Clearance}
 READ = {"get_design_workspace", "preview_design_workspace", "preview_design_survey", "export_design_workspace",
-        "measure_design_cad_clearance"}
+        "measure_design_cad_clearance", "get_design_survey_draft"}
 
 
 def digest(obj):
@@ -491,6 +495,8 @@ class DesignWorkspace:
             restore_assistant_history(conn, saved)
             restore_basis(conn, saved)
             revision = saved["revision"]
+            if method in DRAFT_METHODS:
+                return SurveyDraft(conn, self.project_id, str(actor_id), revision).dispatch(params)
             if isinstance(params, Read):
                 selected = params.revision
                 if selected is not None and selected != revision:
@@ -502,6 +508,14 @@ class DesignWorkspace:
                     restore_basis(conn, saved)
                 return snapshot(self.project_id, saved, saved["revision"] == revision)
             if isinstance(params, SurveyImport):
+                if isinstance(params, CommitSurvey) and params.draft_version is not None:
+                    draft = SurveyDraft(conn, self.project_id, str(actor_id), revision)
+                    signature, retry = draft.verify_commit(params)
+                    if retry:
+                        return snapshot(self.project_id, saved, True)
+                    result = self.survey(conn, method, params, saved, str(actor_id))
+                    draft.write(signature=signature, commit_revision=result["revision"])
+                    return result
                 return self.survey(conn, method, params, saved, str(actor_id))
             require_revision(params, revision)
             if isinstance(params, Clearance):
@@ -580,7 +594,7 @@ class DesignWorkspace:
         preview_only = method == "preview_design_survey"
         imports = saved.get("surveyImports", [])
         # Use the immutable contents and field mapping, never an ID supplied by the renderer.
-        identity = params.model_dump(by_alias=True, exclude_unset=True, exclude={"expected_revision", "csv_text"})
+        identity = params.model_dump(by_alias=True, exclude_unset=True, exclude={"expected_revision", "csv_text", "draft_version"})
         try:
             raw = params.csv_text.encode("utf-8")
             file_hash = sha256(raw).hexdigest()

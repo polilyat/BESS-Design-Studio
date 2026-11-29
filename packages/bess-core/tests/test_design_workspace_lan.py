@@ -151,3 +151,14 @@ def test_authenticated_workspace_review_and_separate_signatures(monkeypatch):
     assert response["surveyImports"][0]["actorId"] == editor_id
     assert rpc("commit_design_survey", survey, editor) == response
     assert rpc("get_design_workspace", {}, admin_headers, project=second)["surveyImports"] == []
+
+    base = survey | {"expectedRevision": response["revision"]}
+    draft = base | {"expectedDraftVersion": 0}
+    rpc("save_design_survey_draft", draft, viewer, 403)
+    rpc("get_design_survey_draft", {}, outsider, 403)
+    assert tool(editor_mcp, "save_design_survey_draft", draft)["result"]["structuredContent"]["draftVersion"] == 1
+    assert rpc("get_design_survey_draft", {}, viewer)["draft"] is None
+    assert rpc("get_design_survey_draft", {}, editor)["draft"]["csvText"] == base["csvText"]
+    rpc("commit_design_survey", base | {"draftVersion": 1, "sourceVersion": "other"}, editor, 409)
+    assert rpc("commit_design_survey", base | {"draftVersion": 1}, editor) == response
+    assert tool(editor_mcp, "get_design_survey_draft", {})["result"]["structuredContent"]["draft"] is None
