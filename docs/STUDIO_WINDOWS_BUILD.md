@@ -25,4 +25,31 @@ Kiểm thử video cần `ffmpeg.exe` và `ffprobe.exe` trên `PATH`. Kiểm th�
 
 Mỗi hồ sơ portable giữ một phiên Studio mở qua `Start-Studio.cmd`. Mở lại cùng launcher khi Studio đang chạy sẽ dùng phiên hiện tại. Bản portable có thư mục `profile/` riêng có thể chạy song song. Để cập nhật launcher cho bản portable đã có, đóng phiên Studio cũ rồi chép hai tệp trong `deploy/portable/` vào thư mục chứa `bess-design-studio.exe`.
 
+## Sao lưu, nâng cấp và quay lui bản portable
+
+Dùng Python 3.12 trở lên với công cụ `studio_profile_recovery.py` trong gói portable. Với bản đã đóng gói trước khi có công cụ này, dùng cùng tệp trong thư mục `deploy/` của checkout. Đóng bản Studio đang dùng trước khi sao lưu. Duy trì đủ dung lượng cho bản sao SQLite tạm và tệp ZIP.
+
+```powershell
+$tool = '.\studio_profile_recovery.py'
+$bundle = 'D:\StudioBackups\before-upgrade.zip'
+$receipt = python $tool backup --profile '.\profile' --bundle $bundle | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Studio backup failed' }
+$receipt | ConvertTo-Json | Set-Content -LiteralPath 'D:\StudioBackups\before-upgrade.receipt.json'
+python $tool verify --bundle $bundle --sha256 $receipt.sha256
+```
+
+Gói giữ danh mục dự án và ghi chú, toàn bộ phiên bản thiết kế/CAD, kết quả đã lưu, lịch sử duyệt kỹ thuật và quyết định chủ đầu tư cục bộ. Gói cũng mang cơ sở dữ liệu kỹ thuật `studio.sqlite3` của các Công cụ Studio cũ nếu hồ sơ có tệp đó. Danh sách các tệp được phép chỉ gồm những cơ sở dữ liệu này. Kết nối tài khoản, token, cấu hình máy và WebView2 nằm ngoài gói. Các tệp HTML, DXF, PDF hoặc gói ký đã lưu ngoài hồ sơ có thể được giữ riêng cùng biên nhận. Sao lưu PostgreSQL theo [hướng dẫn dịch vụ](STUDIO_SERVICES.md).
+
+Giữ SHA-256 từ biên nhận ở nơi đáng tin cậy riêng với gói ZIP. Mã này kiểm sự trùng khớp với bản đã nhận. Kiểm Authenticode của bộ cài chính thức với nhà phát hành mong đợi trước khi phân phối.
+
+Giải nén bản mới vào thư mục riêng. Trước lần mở đầu tiên, phục hồi vào đường dẫn `profile` chưa được tạo dưới thư mục bản mới. Công cụ kiểm SHA-256 ngoài gói, mã của từng CSDL, tính toàn vẹn SQLite và danh mục trước khi đặt hồ sơ vào đích. Đích đã có dữ liệu sẽ bị từ chối.
+
+```powershell
+python $tool restore --bundle $bundle --sha256 $receipt.sha256 --profile 'D:\StudioPilot\next\profile'
+if ($LASTEXITCODE -ne 0) { throw 'Studio restore failed' }
+& 'D:\StudioPilot\next\Start-Studio.cmd'
+```
+
+Mở lại dự án và đối chiếu revision, tuyến, ghi chú, kết quả và quyết định đã lưu. Hồ sơ cũ xuất hiện trong **Công cụ Studio → Tuyến C1**. Giữ thư mục phiên bản cũ và gói trước nâng cấp cho đến khi kiểm xong. Khi cần quay lui, đóng bản mới, mở bản cũ cùng hồ sơ gốc, hoặc phục hồi gói trước nâng cấp vào một bản giải nén mới của phiên bản cũ. Giữ riêng hồ sơ đã ghi bằng bản mới để đối chiếu các thay đổi phát sinh sau nâng cấp.
+
 Tài nguyên desktop gồm ca Poiseuille trong `simulation/openfoam/run.py`. Worker OpenFOAM trong Docker Compose dùng thêm `simulation/openfoam/verify_module_heat.py` từ kho mã để kiểm cân bằng nguồn nhiệt của fixture LG M50 2S1P. Xem [hướng dẫn dịch vụ](STUDIO_SERVICES.md) để dựng worker và [giao diện API/MCP của C1](C1_REVIEW_API_MCP.md) để kết nối dự án.

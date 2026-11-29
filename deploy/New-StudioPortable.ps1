@@ -32,5 +32,6 @@ foreach ($path in $paths) {
 foreach ($launcher in @('Start-Studio.cmd', 'Start-Studio.ps1')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "portable/$launcher") -Destination $output
 }
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'studio_profile_recovery.py') -Destination $output
 
 Write-Output $output
