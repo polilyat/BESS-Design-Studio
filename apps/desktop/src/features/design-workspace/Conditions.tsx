@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { BasisEditor } from './BasisEditor';
 import type { Design } from './contracts';
 
 type Props={design:Design;edit:(design:Design)=>void;importDesign:(input:Design)=>void};
@@ -8,7 +9,8 @@ export function Conditions({design,edit,importDesign}:Props){
     event.preventDefault();const data=new FormData(event.currentTarget);
     try{action(k=>String(data.get(k)??'').trim());setError('');}catch(reason){setError(String(reason));}
   }
-  return <section className="dw-editor"><h3>Điều kiện tính và bằng chứng</h3>
+  return <><BasisEditor basis={design.designBasis}
+    apply={designBasis=>edit({...design,designBasis})}/><section className="dw-editor"><h3>Điều kiện tính và bằng chứng</h3>
   <form className="dw-fields" key={[design.name,design.caseId,design.timeZone,design.thermalSource,design.thermalDataKind].join('|')} onSubmit={e=>submit(e,get=>edit({...design,name:get('name'),caseId:get('case'),timeZone:get('zone'),thermalSource:get('source'),thermalBoundary:get('boundary'),scope:get('scope'),frameCoverage:get('coverage') as Design['frameCoverage'],thermalDataKind:get('dataKind') as Design['thermalDataKind']}))}>
     <label>Tên phương án<input name="name" defaultValue={design.name} required/></label><label>Mã ca tính<input name="case" defaultValue={design.caseId} required/></label>
     <label>Múi giờ<input name="zone" defaultValue={design.timeZone} required/></label><label>Nguồn trường nhiệt<input name="source" defaultValue={design.thermalSource}/></label>
@@ -56,5 +58,5 @@ export function Conditions({design,edit,importDesign}:Props){
     if(data.equipment.some((eq:{ports?:unknown})=>!Array.isArray(eq?.ports))||data.routes.some((r:{points?:unknown})=>!Array.isArray(r?.points))||data.frames.some((f:{temperatures?:unknown})=>!f?.temperatures))throw Error('Cấu trúc thiết bị, tuyến hoặc mẫu nhiệt không hợp lệ.');
     importDesign(data);
   })}><label>Dữ liệu thiết kế<textarea name="model" required rows={6}/></label><button className="button">Nạp bản nháp JSON</button></form></details>
-  {error&&<p role="alert">{error}</p>}</section>;
+  {error&&<p role="alert">{error}</p>}</section></>;
 }

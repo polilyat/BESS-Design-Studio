@@ -7,12 +7,36 @@ export type Route = {
   tailMm: number; currentA: number; temperatureC: number; conductorMilliohmPerM: number; fixedMilliohm: number; source: string; boundary?:string;
   referenceTemperatureC?:number|null; temperatureCoefficientPerK?:number|null;
 };
+export type StandardReference = {
+  standardId: string;
+  edition: string;
+  clause: string;
+  source: string;
+  applicability: 'pending' | 'applies' | 'does-not-apply';
+  applicabilityNote: string;
+  accountableApprover: string;
+  declaration: string;
+};
+export type DesignBasis = {
+  sourceKind: 'unknown' | 'synthetic' | 'declared';
+  site: string;
+  systemKind: string;
+  operatingMode: string;
+  measurementPoint: string;
+  ownerRequirement: string;
+  ownerRequirementSource: string;
+  deviceConfiguration: string;
+  deviceSource: string;
+  operatingBoundaries: string;
+  standards: StandardReference[];
+};
 export type Design = {
   name: string; caseId: string; timeZone: string; thermalDataKind?:'supplied'|'synthetic';
   equipment: Equipment[]; routes: Route[]; cells: {id:string;groupId?:string}[];
   frames: {time:string; temperatures:Record<string,number>}[];
   profiles: {id:string; maxC:number; maxDeltaK:number; version?:string; source:string}[]; profileId:string;
   evidence:{id:string; label:string; available:boolean; source:string}[]; thermalSource:string; thermalBoundary?:string; scope?:string; frameCoverage?:'all-cells'|'reported-group-extrema';
+  designBasis?: DesignBasis | null;
 };
 export type Electrical = {routeId:string;lengthM:number|null;resistanceMilliohm:number|null;voltageDropV:number|null;lossW:number|null};
 export type Finding = {id:string;routeId:string;portId:string;end:'from'|'to';status:string;message:string};

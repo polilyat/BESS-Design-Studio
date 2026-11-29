@@ -27,6 +27,32 @@ def table(headers, rows):
     return "<table><thead><tr>" + cells + "</tr></thead><tbody>" + body + "</tbody></table>" if body else "<p>Chưa có bản ghi.</p>"
 
 
+def design_basis_section(basis):
+    heading = "<h2>Cơ sở thiết kế</h2>"
+    if basis is None:
+        return heading + "<p>Chưa khai báo cơ sở thiết kế cho phiên bản này.</p>"
+    source_kinds = {"declared": "Hồ sơ do dự án khai báo", "synthetic": "Hồ sơ mẫu / giả định",
+                    "unknown": "Chưa xác định nguồn"}
+    applicability = {"applies": "Áp dụng theo khai báo", "does-not-apply": "Ngoài phạm vi theo khai báo",
+                     "pending": "Chưa xác định"}
+    fields = (("Địa điểm công trình", "site"), ("Loại hệ thống", "systemKind"),
+              ("Chế độ vận hành", "operatingMode"), ("Điểm đấu nối / đo đếm", "measurementPoint"),
+              ("Yêu cầu chủ đầu tư", "ownerRequirement"), ("Nguồn yêu cầu chủ đầu tư", "ownerRequirementSource"),
+              ("Thiết bị và cấu hình", "deviceConfiguration"), ("Nguồn thiết bị / cấu hình", "deviceSource"),
+              ("Giới hạn vận hành, đơn vị và điều kiện", "operatingBoundaries"))
+    conditions = table(("Hạng mục", "Khai báo dự án"),
+                       [(label, basis[key] or "Chưa khai báo") for label, key in fields])
+    standards = table(("Tiêu chuẩn / ấn bản / điều khoản", "Nguồn", "Phạm vi và lý do theo khai báo",
+                       "Người có trách nhiệm duyệt", "Tham chiếu văn bản xác nhận"),
+                      [(f'{r["standardId"]} / {r["edition"] or "chưa ghi ấn bản"} / {r["clause"] or "chưa ghi điều khoản"}',
+                        r["source"] or "Chưa khai báo",
+                        " · ".join(filter(None, (applicability[r["applicability"]], r["applicabilityNote"]))),
+                        r["accountableApprover"] or "Chưa khai báo", r["declaration"] or "Chưa có tham chiếu")
+                       for r in basis["standards"]])
+    return (heading + f'<p>{source_kinds[basis["sourceKind"]]}</p>' + conditions
+            + "<h3>Tiêu chuẩn theo công trình</h3>" + standards)
+
+
 def report(snapshot, data):
     design, analysis = snapshot["design"], snapshot["analysis"]
     title, scope = escape(design["name"]), escape(design["scope"])
@@ -113,6 +139,7 @@ details{display:none}table{font-size:8.5pt}td,th{padding:4px}body{print-color-ad
 <title>Hồ sơ đề xuất · {title}</title><style>{css}</style></head><body>
 <header>Hồ sơ đề xuất kỹ thuật BESS<h1>{title}</h1><p>{scope}</p></header>
 <div class="summary"><strong>{state}</strong><p>{action}</p></div>{metadata}
+{design_basis_section(design.get("designBasis"))}
 <h2>Phương án trình duyệt</h2><p>Các tuyến dưới đây xác định kết nối và phạm vi của phương án trình duyệt.</p>{proposal}{assistant}
 <h2>Kiểm tra sơ đồ và mạch điện</h2>{erc}{electrical}
 <p>Điện trở, sụt áp và tổn hao vòng được tính tại dòng và nhiệt độ lõi ghi trong bảng.</p>{sources}

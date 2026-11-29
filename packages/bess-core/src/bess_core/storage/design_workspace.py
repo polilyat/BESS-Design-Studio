@@ -135,8 +135,11 @@ def thermal_basis(design):
                          connected_polyline(route, ports), route.current_a, route.temperature_c,
                          values["lengthM"], values["returnLengthM"], values["resistanceMilliohm"], route.boundary])
     used_ports = {p for r in model.routes for p in (r.expected_from_port_id, r.expected_to_port_id)}
-    return digest([model.case_id, model.time_zone, sorted((p, ports[p].x_mm, ports[p].y_mm) for p in used_ports),
-                   sorted((c.id, c.group_id) for c in model.cells), circuits])
+    inputs = [model.case_id, model.time_zone, sorted((p, ports[p].x_mm, ports[p].y_mm) for p in used_ports),
+              sorted((c.id, c.group_id) for c in model.cells), circuits]
+    if model.design_basis and (conditions := model.design_basis.calculation_conditions()):
+        inputs.append(conditions)
+    return digest(inputs)
 
 
 def supplied_frames(design):
@@ -162,6 +165,8 @@ def restore_basis(conn, workspace):
 
 def revised(old, design):
     updated = design.model_dump(by_alias=True)
+    if "design_basis" not in design.model_fields_set and "designBasis" in old["design"]:
+        updated["designBasis"] = old["design"]["designBasis"]
     bind_reference_temperatures(updated, old["design"])
     if "required_evidence_ids" not in design.model_fields_set:
         updated["requiredEvidenceIds"] = old["design"].get("requiredEvidenceIds", [])
@@ -224,7 +229,7 @@ def snapshot(project_id, workspace, latest):
     analysis["thermal"].update(sourceCaseBasis=source_basis, designCaseBasis=current_basis,
                                sourceMatchesCase=bool(source_basis and not stale_frames))
     if stale_frames:
-        analysis["blockers"].append("Thông số vật lý đã đổi. Cần nguồn hoặc khung nhiệt của ca tính hiện tại.")
+        analysis["blockers"].append("Cơ sở tính đã đổi. Cần nguồn hoặc khung nhiệt của ca tính hiện tại.")
     check = workspace["check"]
     version = workspace["designRevision"]
     active = bool(check and check["designRevision"] == version)
@@ -233,11 +238,14 @@ def snapshot(project_id, workspace, latest):
     ports = {p["id"]: p for eq in workspace["design"]["equipment"] for p in eq["ports"]}
     records = check["records"] if check else {}
     changes = []
+    conditions = design.design_basis.calculation_conditions() if design.design_basis else None
     for row in analysis["results"]:
         domain = row["domain"]
         if domain in {"electrical", "erc"}:
             r = routes[row["objectId"]]
             dependency = [r, [ports[p] for p in (r["expectedFromPortId"], r["expectedToPortId"])]]
+            if domain == "electrical" and conditions:
+                dependency.append(conditions)
         elif domain == "thermal":
             d = workspace["design"]
             dependency = [d["frames"], d["cells"], d["thermalSource"], d["timeZone"], row.get("ruleSource")]

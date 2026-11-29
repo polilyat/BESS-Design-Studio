@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, FiniteFloat, StringConstraints, model_validator
 
+from .design_workspace_basis import DesignBasis
 from .models import Model
 
 Key = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -168,6 +169,7 @@ class WorkspaceDesign(Model):
     frame_coverage: Literal["all-cells", "reported-group-extrema"] = "all-cells"
     thermal_boundary: Description = "Các cell đã cung cấp trong từng khung cùng thời điểm"
     scope: Description = "Kiểm tra mô hình theo đầu vào và tiêu chí của dự án"
+    design_basis: DesignBasis | None = Field(default=None, exclude_if=lambda value: value is None)
 
     def time_axis_errors(self):
         problems = [] if valid_zone(self.time_zone) else [f"Múi giờ không hợp lệ: {self.time_zone}."]
