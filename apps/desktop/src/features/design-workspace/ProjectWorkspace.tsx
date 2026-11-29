@@ -121,7 +121,10 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
       <span className="mono">{design.caseId}</span></header>
       <EngineeringViewer design={design} analysis={analysis??null} selection={selection} mode={mode} onSelect={choose} onMoveRoutePoint={move}/>
       </section>
-      <div className="dw-detail"><nav className="dw-tabs" aria-label="Bảng kỹ thuật">{tabs.map(([id,title,Icon])=><button key={id} aria-pressed={tab===id} onClick={()=>setTab(id)}><Icon size={15}/>{title}</button>)}</nav>
+      <div className="dw-detail"><nav className="dw-tabs" aria-label="Bảng kỹ thuật">{tabs.map(([id,title,Icon])=><button key={id} aria-pressed={tab===id} onClick={()=>{
+        if(id==='cables'&&route&&!selection?.routeId)choose({kind:'route',id:route.id,routeId:route.id});
+        else setTab(id);
+      }}><Icon size={15}/>{title}</button>)}</nav>
         {preview&&<section className="dw-delta" aria-label="Chênh lệch bản nháp"><h3>Chênh lệch bản nháp</h3>{preview.analysis.electrical.map(e=>{
           const old=snapshot.analysis.electrical.find(r=>r.routeId===e.routeId);
           return <p key={e.routeId}><b>{e.routeId}</b> {electricalColumns.map(([key,label])=><span key={key}>{label} {display(old?.[key])} → {display(e[key])}</span>)}</p>;
@@ -133,7 +136,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
           }}><label>Bộ dữ liệu mẫu<select required value={fixture} onChange={e=>setFixture(e.target.value)}><option value="">Chọn bộ dữ liệu</option><option value="an-phu-ready">An Phú · đủ bằng chứng mẫu</option><option value="an-phu-hold">An Phú · thiếu ca nóng</option></select></label><button className="button" disabled={!fixture||!fixtureAllowed} title={fixtureAllowed?undefined:'Bộ mẫu chỉ nạp vào dự án trống.'}>Nạp bộ dữ liệu</button></form></details>
         </fieldset>}
         {tab==='cables'&&<><div className="dw-tablewrap"><table ref={cableTable} aria-label="Bảng cáp"><thead><tr><th>Mã tuyến</th><th>Đi → đến</th>{electricalColumns.map(([key,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>
-          {design.routes.map(r=>{const values=analysis?.electrical.find(e=>e.routeId===r.id);return <tr key={r.id} data-selected={route?.id===r.id} onClick={()=>choose({kind:'route',id:r.id,routeId:r.id})}><td><button onClick={()=>choose({kind:'route',id:r.id,routeId:r.id})}>{r.id}</button></td><td>{(['from','to'] as const).map((end,i)=>{
+          {design.routes.map(r=>{const values=analysis?.electrical.find(e=>e.routeId===r.id);return <tr key={r.id} data-selected={selection?.routeId===r.id} onClick={()=>choose({kind:'route',id:r.id,routeId:r.id})}><td><button onClick={()=>choose({kind:'route',id:r.id,routeId:r.id})}>{r.id}</button></td><td>{(['from','to'] as const).map((end,i)=>{
               const actual=end==='from'?r.fromPortId:r.toPortId,expected=end==='from'?r.expectedFromPortId:r.expectedToPortId;
               const focused=selection?.kind==='port'&&selection.id===expected&&route?.id===r.id;
               return <span key={end}>{i===1&&' → '}<button className="dw-endpoint" aria-pressed={focused} onClick={e=>{e.stopPropagation();focus({kind:'port',id:expected,routeId:r.id,end});}}>
