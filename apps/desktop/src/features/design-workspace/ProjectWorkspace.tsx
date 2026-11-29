@@ -27,14 +27,14 @@ type Draft = { design: Design; cadGeometry?: CadGeometry };
 type DraftHistory = { past: Draft[]; future: Draft[] };
 const emptyHistory: DraftHistory = { past: [], future: [] };
 const electricalColumns=[['lengthM','Chiều dài (m)'],['resistanceMilliohm','R (mΩ)'],['voltageDropV','ΔU (V)'],['lossW','Tổn hao (W)']] as const;
-export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{actorId?:string;personal?:boolean;project:Project;chat:ReactNode;onDirty?:(dirty:boolean)=>void}){
+export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,initialTab='equipment'}:{actorId?:string;personal?:boolean;project:Project;chat:ReactNode;onDirty?:(dirty:boolean)=>void;initialTab?:'review'|'survey'|'equipment'}){
   const call=useMemo(()=>workspaceCall(project.id,personal),[project.id,personal]);
   const [snapshot,setSnapshot]=useState<Snapshot>();
   const [history,setHistory]=useState<DraftHistory>(emptyHistory);
   const [preview,setPreview]=useState<Snapshot>();
   const [proposal,setProposal]=useState<WaypointProposal>();
   const [sidePanel,setSidePanel]=useState<'assistant'|'chat'>('assistant');
-  const [tab,setTab]=useState<Tab>('equipment');
+  const [tab,setTab]=useState<Tab>(initialTab);
   const [checksDomain,setChecksDomain]=useState<ResultDomain>('all');
   const [mode,setMode]=useState<'sld'|'plan'|'thermal'>('sld');
   const [selection,setSelection]=useState<ViewerSelection|null>(null);

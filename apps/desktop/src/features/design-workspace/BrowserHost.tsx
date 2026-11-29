@@ -36,15 +36,26 @@ function ProjectChat({id}:{id:string}) {
 export function BrowserHost({onExit,skin}:{onExit?:()=>void;skin?:'daylight'|'graphite'}) {
   const [projects,setProjects] = useState<Project[]>([]);
   const [active,setActive] = useState<Project>();
+  const [entry,setEntry] = useState<'review'|'survey'|'equipment'>('equipment');
   const [title,setTitle] = useState('');
   const [busy,setBusy] = useState(true);
   const [error,setError] = useState('');
   const [dirty,setDirty] = useState(false);
   const [refresh,setRefresh] = useState(0);
   function mayLeave() {return !dirty||window.confirm('Bỏ thay đổi chưa lưu để chuyển dự án?');}
-  function open(project:Project) {
-    setDirty(false); setActive(project);setError('');
+  function open(project:Project, tab:'review'|'survey'|'equipment'='equipment') {
+    setDirty(false); setEntry(tab);setActive(project);setError('');
     sessionStorage.setItem('bess-open-workspace',project.id);
+    if(!onExit){
+      const url=new URL(location.href);url.searchParams.set('project',project.id);
+      if(tab==='equipment')url.searchParams.delete('tab');else url.searchParams.set('tab',tab);
+      history.replaceState(null,'',url);
+    }
+  }
+  function catalog(){
+    if(!mayLeave())return;
+    setDirty(false);setActive(undefined);sessionStorage.removeItem('bess-open-workspace');
+    if(!onExit){const url=new URL(location.href);url.searchParams.delete('project');url.searchParams.delete('tab');history.replaceState(null,'',url);}
   }
   useEffect(()=>{
     let live=true;
@@ -52,8 +63,12 @@ export function BrowserHost({onExit,skin}:{onExit?:()=>void;skin?:'daylight'|'gr
       try {
         const list=await localRequest<Project[]>('/api/workspaces');
         if(!live)return;setProjects(list);
-        const previous=list.find(p=>p.id===sessionStorage.getItem('bess-open-workspace'));
-        if(previous)open(previous);
+        const params=new URLSearchParams(location.search);
+        const wanted=onExit?null:params.get('project');
+        const previous=list.find(p=>p.id===(wanted??sessionStorage.getItem('bess-open-workspace')));
+        const tab=params.get('tab');
+        if(previous)open(previous,wanted&&(tab==='survey'||tab==='review')?tab:'equipment');
+        else if(wanted)setError('Liên kết trỏ tới dự án không có trong danh mục trên máy này.');
       }catch(reason){if(live)setError(problem(reason));}
       finally{if(live)setBusy(false);}
     })();
@@ -63,9 +78,9 @@ export function BrowserHost({onExit,skin}:{onExit?:()=>void;skin?:'daylight'|'gr
   return <div className="studio dw-app" data-skin={skin??(localStorage.getItem('bess-theme')==='graphite'?'graphite':'daylight')}>
     <header className="dw-topbar"><div className="dw-brand"><span><CircuitBoard size={20}/></span>BESS Design Studio</div>
       {active&&<><i/><div className="dw-active-title">{active.title}</div></>}
-      <div className="dw-top-actions">{onExit&&<button className="button" onClick={()=>{if(mayLeave())onExit();}}>Công cụ Studio</button>}{active&&<button className="button" disabled={busy} onClick={()=>{if(mayLeave()){setDirty(false);setActive(undefined);sessionStorage.removeItem('bess-open-workspace');}}}><FolderOpen size={15}/>Dự án</button>}</div>
+      <div className="dw-top-actions">{onExit&&<button className="button" onClick={()=>{if(mayLeave())onExit();}}>Công cụ Studio</button>}{active&&<button className="button" disabled={busy} onClick={catalog}><FolderOpen size={15}/>Dự án</button>}</div>
     </header>
-    {active?<ProjectWorkspace key={active.id} personal project={active} onDirty={setDirty} chat={<ProjectChat id={active.id}/>}/>:
+    {active?<ProjectWorkspace key={active.id} personal initialTab={entry} project={active} onDirty={setDirty} chat={<ProjectChat id={active.id}/>}/>:
     <main className="dw-landing">
       <header><FolderOpen size={26}/><h1>Dự án thiết kế</h1></header>
       <div className="dw-project-grid"><section><h2>Mở dự án</h2>

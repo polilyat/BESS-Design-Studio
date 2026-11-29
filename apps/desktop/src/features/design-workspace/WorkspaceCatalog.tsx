@@ -60,7 +60,10 @@ export function WorkspaceCatalog({onJump,locked}:{onJump:(route:CatalogDestinati
       <label>Phạm vi danh mục<select value={scope} onChange={e=>setScope(e.target.value)}><option value="available">Có đường mở trong dự án</option><option value="all">Toàn bộ 224 mục</option></select></label>
     </div><p role="status">{rows.length} / {screens.length} mục · workspace thiết kế</p>
     <div className="dw-catalog-list">{rows.map(r=><div key={r.id}><span><b>{r.id}</b> {r.title}<small>{r.action} · {r.group}</small></span>
-      {r.route?<button className="button" disabled={locked} onClick={()=>onJump(r.route![0])}>{r.route[1]?'Mở':'Mở nghiệp vụ liên quan'} · {destinations[r.route[0]]}</button>
+      {r.route?<button className="button" disabled={locked} onClick={event=>{
+        const menu=event.currentTarget.closest('details');if(menu)menu.open=false;
+        onJump(r.route![0]);
+      }}>{r.route[1]?'Mở':'Mở nghiệp vụ liên quan'} · {destinations[r.route[0]]}</button>
         :<small>Chưa có đường mở trong workspace này</small>}</div>)}</div></div>
   </details>;
 }
