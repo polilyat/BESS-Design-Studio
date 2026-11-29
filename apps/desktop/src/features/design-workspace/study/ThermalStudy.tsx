@@ -58,7 +58,7 @@ function Slice({ data, displayedCase, cells, camera, frameIndex, selection, onSe
       })}
       <path className="thermal-study-axes" d={`M ${camera.left} ${camera.top} V ${bottom} H ${right}`}/>
       <text className="thermal-study-axis-label" x={camera.left - 8} y={Math.max(camera.top - 6, 10)} textAnchor="end">Y ↑</text>
-      <text className="thermal-study-axis-label" x={right + 7} y={bottom + 16}>X →</text>
+      <text className="thermal-study-axis-label" x={right + 9} y={bottom - 4}>X →</text>
     </svg>
     {cells.map(({ id, index, x, y }) => {
       const point = camera.point(x, y);

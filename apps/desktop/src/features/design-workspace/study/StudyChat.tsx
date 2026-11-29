@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { MessageSquare, Send } from 'lucide-react';
 import type { CaseId, StudySelection, WorkspaceStudy } from './studyTypes';
 import { frameThermal } from './thermalStudyMath';
@@ -15,7 +15,12 @@ export function StudyChat({study,frameIndex,caseId,selection,mode,stale,chat}:{
 }){
   const [active,setActive]=useState<'results'|'notes'>('results');
   const [text,setText]=useState(''),[turns,setTurns]=useState<Turn[]>([]),[preview,setPreview]=useState<Preview|null>(null);
+  const conversation=useRef<HTMLDivElement>(null);
   const data=study.data, seconds=data.frameSeconds[frameIndex];
+  useLayoutEffect(()=>{
+    const log=conversation.current;
+    if(log)log.scrollTop=log.scrollHeight;
+  },[active,turns.length,preview?.ready]);
   function answer(question:string){
     const query=fold(question);
     if (/nguong|gioi han/.test(query)&&/nang|doi|tang|ha|giam|dat|sua/.test(query)){
@@ -50,7 +55,7 @@ export function StudyChat({study,frameIndex,caseId,selection,mode,stale,chat}:{
     <header><MessageSquare size={17}/><h2>Chat</h2><div className="rs-chat-tabs"><button aria-pressed={active==='results'} onClick={()=>setActive('results')}>Kết quả</button><button aria-pressed={active==='notes'} onClick={()=>setActive('notes')}>Dự án</button></div></header>
     <div className="rs-chat-context" aria-live="polite"><strong>{caption(selection)|| (mode==='thermal'?data.rackId:data.electrical.routeId)}</strong><span>Ca {selection?.caseId??caseId} · {seconds} s</span></div>
     <small className="rs-provenance">{study.sourceLabel}</small>
-    {active==='notes'?chat:<><div className="rs-conversation" role="log">{turns.map((t,i)=><article key={i}><p className="rs-question">{t.question}</p><p>{t.answer}</p></article>)}
+    {active==='notes'?chat:<><div className="rs-conversation" role="log" ref={conversation}>{turns.map((t,i)=><article key={i}><p className="rs-question">{t.question}</p><p>{t.answer}</p></article>)}
       {!turns.length&&<button className="rs-prompt" onClick={()=>send(mode==='thermal'?'Vì sao A bị chặn ở phút đầu?':'Đọc tín hiệu đang chọn')}>{mode==='thermal'?'Vì sao A bị chặn ở phút đầu?':'Đọc tín hiệu đang chọn'}</button>}
       {preview&&<form className="rs-preview" onSubmit={e=>{e.preventDefault();setPreview({...preview,ready:true});}}>
         <strong>Đề xuất ngưỡng so thử</strong>
