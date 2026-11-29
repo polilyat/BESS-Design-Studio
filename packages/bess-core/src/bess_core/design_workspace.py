@@ -28,7 +28,33 @@ class Equipment(Model):
     ports: list[Port] = Field(default_factory=list, max_length=128)
 
 
-class Route(Model):
+class Conductor(Model):
+    temperature_c: Temperature
+    conductor_milliohm_per_m: Nonnegative
+    current_a: Nonnegative
+    fixed_milliohm: Nonnegative
+    reference_temperature_c: Temperature | None = None
+    temperature_coefficient_per_k: Annotated[FiniteFloat, Field(ge=0, le=1)] | None = None
+
+    def coefficient_at_temperature(self):
+        reference = self.reference_temperature_c if self.reference_temperature_c is not None else self.temperature_c
+        difference = self.temperature_c - reference
+        if difference and self.temperature_coefficient_per_k is None:
+            return None
+        scale = 1 + (self.temperature_coefficient_per_k or 0) * difference
+        return self.conductor_milliohm_per_m * scale if scale > 0 else None
+
+    def series_results(self, loop_length_m):
+        effective = self.coefficient_at_temperature()
+        if effective is None:
+            return {"effectiveMilliohmPerM": None, "resistanceMilliohm": None, "voltageDropV": None, "lossW": None}
+        resistance = loop_length_m * effective + self.fixed_milliohm
+        return {"effectiveMilliohmPerM": round(effective, 12), "resistanceMilliohm": round(resistance, 9),
+                "voltageDropV": round(self.current_a * resistance / 1000, 9),
+                "lossW": round(self.current_a ** 2 * resistance / 1000, 8)}
+
+
+class Route(Conductor):
     id: Key
     expected_from_port_id: Key
     expected_to_port_id: Key
@@ -39,10 +65,6 @@ class Route(Model):
     return_length_m: Nonnegative = 0
     reference_geometry_mm: Nonnegative
     tail_mm: Nonnegative = 0
-    current_a: Nonnegative
-    temperature_c: Temperature
-    conductor_milliohm_per_m: Nonnegative
-    fixed_milliohm: Nonnegative
     source: Description
     boundary: Description = "Mạch đi và về, kể cả điện trở tiếp xúc đã khai báo"
 
@@ -72,15 +94,11 @@ class Evidence(Model):
     source: Description
 
 
-class ReferenceCircuit(Model):
+class ReferenceCircuit(Conductor):
     id: Key
     route_id: Key
     length_m: Nonnegative
     return_length_m: Nonnegative
-    current_a: Nonnegative
-    temperature_c: Temperature
-    conductor_milliohm_per_m: Nonnegative
-    fixed_milliohm: Nonnegative
     source: Description
 
 
@@ -97,11 +115,10 @@ def route_values(r, ports):
     leads = sum(dist(point, (ports[port].x_mm, ports[port].y_mm))
                 for point, port in ((xy[0], r.from_port_id), (xy[-1], r.to_port_id)) if port)
     length = r.base_length_m + (geometry + leads - r.reference_geometry_mm - r.tail_mm) / 1000
-    resistance = (length + r.return_length_m) * r.conductor_milliohm_per_m + r.fixed_milliohm
     return {"routeId": r.id, "lengthM": round(length, 8), "returnLengthM": r.return_length_m,
-            "geometryMm": round(geometry, 6), "resistanceMilliohm": round(resistance, 9),
-            "voltageDropV": round(r.current_a * resistance / 1000, 9),
-            "lossW": round(r.current_a ** 2 * resistance / 1000, 8),
+            "geometryMm": round(geometry, 6), **r.series_results(length + r.return_length_m),
+            "referenceTemperatureC": r.reference_temperature_c,
+            "temperatureCoefficientPerK": r.temperature_coefficient_per_k,
             "temperatureC": r.temperature_c, "currentA": r.current_a, "boundary": r.boundary, "source": r.source}
 
 
@@ -118,6 +135,7 @@ class WorkspaceDesign(Model):
     evidence: list[Evidence] = Field(default_factory=list, max_length=512)
     reference_circuits: list[ReferenceCircuit] = Field(default_factory=list, max_length=256)
     thermal_source: Description = ""
+    thermal_data_kind: Literal["supplied", "synthetic"] = "supplied"
     frame_coverage: Literal["all-cells", "reported-group-extrema"] = "all-cells"
     thermal_boundary: Description = "Các cell đã cung cấp trong từng khung cùng thời điểm"
     scope: Description = "Kiểm tra mô hình theo đầu vào và tiêu chí của dự án"
@@ -155,7 +173,8 @@ def evaluate(design):
         results.append({"id": f"{domain}/{len(obj)}:{obj}/{metric}", "domain": domain, "objectId": obj,
                         "caseId": design.case_id, "source": source, "boundary": boundary, "value": value,
                         "unit": unit, "ruleId": rule, "ruleVersion": version, "threshold": threshold,
-                        "status": status, **extra})
+                        "status": status, "evidenceKind": {"erc": "computed-connectivity", "electrical": "modeled",
+                        "thermal": "derived-from-" + design.thermal_data_kind, "evidence": "declared-source"}[domain], **extra})
 
     for r in design.routes:
         for end, expected, actual in (("from", r.expected_from_port_id, r.from_port_id),
@@ -173,8 +192,12 @@ def evaluate(design):
         electrical.append(values)
         for field, unit in (("lengthM", "m"), ("resistanceMilliohm", "mΩ"), ("voltageDropV", "V"), ("lossW", "W")):
             boundary = f"{r.expected_from_port_id} → {r.expected_to_port_id} (một chiều)" if field == "lengthM" else r.boundary
-            row("electrical", r.id, field, r.source, boundary, values[field], unit, "fixed-current-series", "1",
-                None, "modeled", currentA=r.current_a, temperatureC=r.temperature_c)
+            row("electrical", r.id, field, r.source, boundary, values[field], unit, "fixed-current-series", "2",
+                None, "modeled" if values[field] is not None else "missing", currentA=r.current_a,
+                temperatureC=r.temperature_c, referenceTemperatureC=r.reference_temperature_c,
+                coefficientAtReference=r.conductor_milliohm_per_m, temperatureCoefficientPerK=r.temperature_coefficient_per_k)
+        if values["resistanceMilliohm"] is None:
+            blockers.append(f"{r.id} · thiếu hệ số nhiệt hợp lệ để quy đổi điện trở lõi")
         if not r.source or not r.boundary or r.conductor_milliohm_per_m <= 0 or values["lengthM"] <= 0:
             blockers.append(f"{r.id} · thiếu nguồn hoặc thông số tính điện")
     if not design.routes:
@@ -227,10 +250,7 @@ def evaluate(design):
         blockers.append("Chưa khai báo bằng chứng bắt buộc của ca tính.")
     references = []
     for base in design.reference_circuits:
-        resistance = (base.length_m + base.return_length_m) * base.conductor_milliohm_per_m + base.fixed_milliohm
-        references.append({**base.model_dump(by_alias=True), "resistanceMilliohm": round(resistance, 9),
-                           "voltageDropV": round(base.current_a * resistance / 1000, 9),
-                           "lossW": round(base.current_a ** 2 * resistance / 1000, 8)})
+        references.append({**base.model_dump(by_alias=True), **base.series_results(base.length_m + base.return_length_m)})
     return {"erc": erc, "electrical": electrical, "referenceCircuits": references, "thermal": {"tmax": tmax, "delta": delta},
             "results": results, "blockers": blockers, "sampleCount": sum(len(f.temperatures) for f in design.frames),
             "frameCount": len(design.frames)}

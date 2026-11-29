@@ -1,4 +1,7 @@
 import json
+import sqlite3
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 
@@ -92,3 +95,73 @@ def test_user_workspace_and_group_coverage(tmp_path):
     preview = left.dispatch("preview_design_workspace", {"expectedRevision": 2, "design": design})
     assert any("10:01" in b for b in preview["analysis"]["blockers"])
     assert not preview["technicalReady"] and not preview["checked"]
+
+
+def test_temperature_basis_and_evidence_kind(tmp_path):
+    call = DesignWorkspace(tmp_path / "new.db").dispatch
+    fixture = call("import_design_fixture", {"fixture": "an-phu-ready", "expectedRevision": 0})
+    edit = fixture["design"]
+    route = edit["routes"][0]
+    route.update(toPortId="PCS-01.DC+", temperatureC=80)
+    change = {"expectedRevision": 1, "design": edit}
+    hot = call("preview_design_workspace", change)
+    assert hot["analysis"]["electrical"][0]["resistanceMilliohm"] == 5.395
+    assert hot["analysis"]["electrical"][0]["lossW"] == 863.2
+    assert {r["evidenceKind"] for r in hot["analysis"]["results"] if r["domain"] == "thermal"} == {"derived-from-synthetic"}
+    assert hot["analysis"]["independentlyVerifiedSampleCount"] == 0
+    # Previous-version clients omit both fields and send a unit resistance only.
+    del route["referenceTemperatureC"], route["temperatureCoefficientPerK"]
+    blocked = call("preview_design_workspace", change)
+    assert blocked["design"]["routes"][0]["referenceTemperatureC"] == 20
+    assert blocked["analysis"]["electrical"][0]["resistanceMilliohm"] is None
+    assert any("hệ số nhiệt" in row for row in blocked["analysis"]["blockers"])
+
+
+def test_existing_signature_expires_when_calculation_basis_changes(tmp_path):
+    db = tmp_path / "study.db"
+    call = DesignWorkspace(db).dispatch
+    design = call("import_design_fixture", {"fixture": "an-phu-ready", "expectedRevision": 0})["design"]
+    design["routes"][0]["toPortId"] = "PCS-01.DC+"
+    call("save_design_workspace", {"expectedRevision": 1, "design": design})
+    call("check_design_workspace", {"expectedRevision": 2})
+    note = {"expectedRevision": 3, "action": "approve", "note": "Sample only"}
+    call("decide_design_workspace", note, "a", "reviewer")
+    with sqlite3.connect(db) as conn:
+        payload = json.loads(conn.execute("SELECT workspace_json FROM design_workspace_revision WHERE revision=4").fetchone()[0])
+        first_result = next(iter(payload["check"]["records"].values()))
+        first_result["fingerprint"] = "input-hash-from-an-older-engine"
+        conn.execute("UPDATE design_workspace_revision SET workspace_json=? WHERE revision=4", (json.dumps(payload),))
+    stale = call("get_design_workspace", {})
+    assert not stale["checked"] and not stale["technicalReady"] and stale["state"] == "draft"
+    assert call("check_design_workspace", {"expectedRevision": 4})["decisions"] == []
+
+
+def test_native_local_projects_without_legacy_fixtures(tmp_path):
+    fixtures = tmp_path / "empty-fixtures"
+    fixtures.mkdir()
+    legacy_db = tmp_path / "legacy.sqlite"
+    with subprocess.Popen([sys.executable, "-m", "bess_core", "--db", str(legacy_db), "--fixtures", str(fixtures)],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8") as process:
+        def call(command, **params):
+            process.stdin.write(json.dumps({"id": 1, "method": command, "params": params}) + "\n")
+            process.stdin.flush()
+            return json.loads(process.stdout.readline())
+        try:
+            assert call("studio_local_workspaces")["result"] == []
+            project = call("studio_local_create_workspace", title="Local BESS")["result"]["id"]
+            assert [p["id"] for p in call("studio_local_workspaces")["result"]] == [project]
+            scoped = {"projectId": project}
+            note = call("studio_local_notes", **scoped, text="Review cell A")["result"]
+            assert call("studio_local_notes", **scoped)["result"] == [note]
+            def engineering(method, **params):
+                return call("studio_local_workspace_rpc", **scoped, method=method, params=params)["result"]
+            initial = engineering("get_design_workspace")
+            design = initial["design"] | {"caseId": "user-case"}
+            updated = engineering("save_design_workspace", expectedRevision=0, design=design)
+            assert updated["revision"] == 1 and updated["design"]["name"] == "Local BESS"
+            assert call("get_study")["error"]["code"] == "missing_study_fixture"
+            assert engineering("get_design_workspace")["revision"] == 1
+            assert not legacy_db.exists()
+        finally:
+            process.stdin.close()
+            process.wait(timeout=15)

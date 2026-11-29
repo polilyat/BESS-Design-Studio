@@ -66,13 +66,27 @@ def initial(name):
 
 def revised(old, design):
     updated = design.model_dump(by_alias=True)
+    bind_reference_temperatures(updated, old["design"])
     if updated == old["design"]:
         return old
     return {**old, "designRevision": old["designRevision"] + 1, "design": updated, "decisions": [],
             "cadRevision": old["cadRevision"] + (geometry(updated) != geometry(old["design"]))}
 
 
+def bind_reference_temperatures(design, previous):
+    # Legacy payloads gave R per metre at the supplied operating temperature. Keep that basis across edits.
+    for key in ("routes", "referenceCircuits"):
+        prior = {r["id"]: r for r in previous.get(key, [])}
+        for r in design.get(key, []):
+            if r.get("referenceTemperatureC") is None:
+                old = prior.get(r["id"], r)
+                r["referenceTemperatureC"] = old.get("referenceTemperatureC")
+                if r["referenceTemperatureC"] is None:
+                    r["referenceTemperatureC"] = old["temperatureC"]
+
+
 def snapshot(project_id, workspace, latest):
+    bind_reference_temperatures(workspace["design"], workspace["design"])
     design = WorkspaceDesign.model_validate(workspace["design"])
     analysis = evaluate(design)
     check = workspace["check"]
@@ -100,16 +114,20 @@ def snapshot(project_id, workspace, latest):
             changes.append(row["id"])
         row.update(projectId=project_id, designRevision=version, cadRevision=workspace["cadRevision"],
                    fingerprint=fingerprint, checkedAt=prior["at"] if unchanged else None,
-                   validity=("current" if active and latest else "historical" if active else
-                             "unchanged" if unchanged else "stale" if prior else "unchecked"))
+                   validity="unchanged" if unchanged else "stale" if prior else "unchecked")
+    active = bool(active and not changes and set(records) == {r["id"] for r in analysis["results"]})
+    if active:
+        for row in analysis["results"]:
+            row["validity"] = "current" if latest else "historical"
     analysis["affectedResultIds"] = changes
     analysis["checkedCount"] = len(analysis["results"]) if active else 0
     analysis["checkedSampleCount"] = analysis["sampleCount"] if active and workspace["design"]["thermalSource"] else 0
+    analysis["independentlyVerifiedSampleCount"] = 0
     analysis["resultCount"] = len(analysis["results"])
     decisions = workspace["decisions"]
     ready = active and not analysis["blockers"]
     state = ({"approve": "approved", "return": "step7", "accept": "accepted", "decline": "declined"}[decisions[-1]["action"]]
-             if decisions else "ready" if ready else "blocked" if active else "draft")
+             if decisions and (active or decisions[-1]["action"] == "return") else "ready" if ready else "blocked" if active else "draft")
     public_check = {k: v for k, v in check.items() if k != "records"} if check else None
     return {**workspace, "projectId": project_id, "check": public_check, "checked": active,
             "current": latest, "technicalReady": ready, "analysis": analysis, "state": state}
@@ -189,7 +207,8 @@ class DesignWorkspace:
                              "cadRevision": saved["cadRevision"], "caseId": saved["design"]["caseId"],
                              "at": timestamp, "actorId": str(actor_id), "records": records,
                              "recheckedResultIds": analysis["affectedResultIds"]}
-                    updated = {**saved, "check": check}
+                    updated = {**saved, "check": check,
+                               "decisions": [d for d in saved["decisions"] if d["action"] == "return"]}
             if updated is not saved:
                 updated = {**updated, "revision": revision + 1}
                 conn.execute("INSERT INTO design_workspace_revision VALUES (?,?)", (revision + 1, encoded(updated)))
