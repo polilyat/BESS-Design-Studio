@@ -39,6 +39,14 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const [reload,setReload]=useState(0);
   const alive=useRef(false);
   const cableTable=useRef<HTMLTableElement>(null);
+  const inspectionPanel=useRef<HTMLDetailsElement>(null);
+  const [openInspection,setOpenInspection]=useState(0);
+  useEffect(()=>{
+    if(!openInspection||!inspectionPanel.current)return;
+    inspectionPanel.current.open=true;
+    inspectionPanel.current.querySelector('summary')?.focus({preventScroll:true});
+    inspectionPanel.current.scrollIntoView({block:'nearest'});
+  },[openInspection]);
   const latestDraft=history.past.at(-1);
   const dirty=!!latestDraft;
   const design=latestDraft?.design??snapshot?.design;
@@ -208,6 +216,9 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
       <div className="dw-work-area" hidden={!!report}>
       <section className="dw-figure"><header className={mode==='plan'?'dw-cad-heading':undefined}><nav aria-label="Chế độ bản vẽ">{([['sld','Sơ đồ SLD'],['plan','Mặt bằng CAD'],['thermal','Trường nhiệt']] as const).map(([id,title])=><button key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}>{title}</button>)}</nav>
       {mode==='plan'&&<div className="dw-actions dw-cad-exports" role="group" aria-label="Xuất bản vẽ và vật tư">
+        {cadGeometry?.instances.some(item=>item.kind==='part')&&<button className="button" onClick={()=>{
+          setTab('cad');setOpenInspection(value=>value+1);
+        }}>Mặt cắt / 3D</button>}
         <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedDrawing} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất mặt bằng theo tọa độ mm của bản đã lưu'} onClick={()=>void download('dxf')}>Xuất DXF</button>
         <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedBom} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất số lượng theo bản đã lưu'} onClick={()=>void download('bom-csv')}>Xuất BOM (CSV)</button>
         <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedSolids} title="Xuất cụm cơ khí với tọa độ lắp và đơn vị mm" onClick={()=>void download('step')}>Xuất STEP</button>
@@ -228,12 +239,12 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
         })}{!preview.analysis.electrical.length&&<p>{snapshot.design.equipment.length} → {preview.design.equipment.length} thiết bị · {snapshot.design.cells.length} → {preview.design.cells.length} cell</p>}</section>}
         <div hidden={tab!=='survey'}><SurveyImport snapshot={snapshot} call={call} active={tab==='survey'} canEdit={surveyWriteAllowed}
           busy={busy} dirty={dirty} onCommit={commitSurvey} onConditions={()=>setTab('conditions')}/></div>
+        {tab==='cad'&&cadGeometry&&<CadInspection key={snapshot.projectId+'-'+snapshot.revision+'-'+history.past.length}
+          detailsRef={inspectionPanel} geometry={cadGeometry} selectionId={selectedCad?.id} onSelect={selectCad}
+          measure={dirty?undefined:(firstId,secondId)=>call('measure_design_cad_clearance',{expectedRevision:snapshot.revision,firstId,secondId})}/>}
         {tab==='cad'&&<CadAssemblyEditor model={design.cadModel??emptyCadModel} equipment={design.equipment}
           geometry={cadGeometry} savedGeometry={snapshot.cadGeometry} locked={busy} canEdit={editAllowed}
           selectedId={displayedSelection?.kind==='cad'?displayedSelection.id:undefined} select={selectCad} stage={stageCad}/>}
-        {tab==='cad'&&cadGeometry&&<CadInspection key={snapshot.projectId+'-'+snapshot.revision+'-'+history.past.length}
-          geometry={cadGeometry} selectionId={selectedCad?.id} onSelect={selectCad}
-          measure={dirty?undefined:(firstId,secondId)=>call('measure_design_cad_clearance',{expectedRevision:snapshot.revision,firstId,secondId})}/>}
         {tab==='equipment'&&<fieldset disabled={!editAllowed||busy}><EquipmentEditor design={design} edit={edit} select={choose}/>
           <details className="dw-fixtures"><summary><FolderInput size={15}/>Nạp bộ dữ liệu hồi quy</summary><form onSubmit={e=>{e.preventDefault();if(!fixture)return;
             if(!fixtureAllowed)return;

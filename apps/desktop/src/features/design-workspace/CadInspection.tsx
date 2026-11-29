@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import type { CadClearance, CadGeometry, CadPlaced } from './contracts';
 import { problem } from './transport';
 import './cad-inspection.css';
 
 type Props = {
   geometry: CadGeometry; selectionId?: string; onSelect: (id: string) => void;
+  detailsRef?: Ref<HTMLDetailsElement>;
   measure?: (firstId: string, secondId: string) => Promise<CadClearance>;
 };
 type XY = [number, number];
@@ -29,7 +30,7 @@ function shape(part: CadPlaced, offset: number, flat: boolean) {
   return {part, top, sides, depth: part.outlineMm.reduce((sum, p) => sum + p[0] + p[1], 0) / top.length + z};
 }
 
-export function CadInspection({geometry, selectionId, onSelect, measure}: Props) {
+export function CadInspection({geometry, selectionId, onSelect, measure, detailsRef}: Props) {
   const parts = geometry.instances.filter(i => i.kind === 'part' && i.sizeMm);
   const [mode, setMode] = useState<'section' | 'explode'>('section');
   const [cut, setCut] = useState(String(parts[0]?.worldOriginMm[2] ?? 0));
@@ -67,7 +68,7 @@ export function CadInspection({geometry, selectionId, onSelect, measure}: Props)
     catch (failure) { if (id === request.current) setError(problem(failure)); }
     finally { if (id === request.current) setBusy(false); }
   }
-  return <details className="dw-editor cad-inspection">
+  return <details ref={detailsRef} className="dw-editor cad-inspection">
     <summary>Kiểm tra hình học CAD</summary>
     <nav aria-label="Chế độ kiểm tra CAD">
       <button className="button" aria-pressed={flat} onClick={() => setMode('section')}>Mặt cắt ngang</button>
