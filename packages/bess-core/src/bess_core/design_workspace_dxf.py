@@ -1,0 +1,113 @@
+"""ASCII AutoCAD 2000 plan (mm). Saved centerlines and connected leads use XY model space.
+
+Each entity's BESS_STUDIO XDATA contains an ASCII JSON object split into consecutive 1000
+strings. CABLE_ROUTE follows actual bindings. INTENDED_PORT locates planned terminals without
+drawing a connection. ROUTE_ANCHOR preserves every editable waypoint, including coincidences.
+EQUIPMENT_PORT locates declared terminals. No inferred equipment envelope or elevation is emitted.
+"""
+import json
+
+
+LAYERS = {"CABLE_ROUTE": 5, "ROUTE_ANCHOR": 3, "EQUIPMENT_PORT": 7, "INTENDED_PORT": 4,
+          "ERC_ISSUE": 1, "LABEL": 7, "PROJECT_INFO": 7}
+
+
+def label(value):
+    # Group values occupy one physical line. Preserve Unicode on ASCII-only DXF readers.
+    chunks = []
+    for char in str(value):
+        if char in "\r\n\t":
+            chunks.append(" ")
+        elif ord(char) > 126 or ord(char) < 32 or char == "\\":
+            utf16 = char.encode("utf-16-be")
+            chunks.extend("\\U+" + utf16[i:i + 2].hex().upper() for i in range(0, len(utf16), 2))
+        else:
+            chunks.append(char)
+    return "".join(chunks)
+
+
+def export_workspace_dxf(snapshot):
+    design = snapshot["design"]
+    groups = []
+    handle = 256
+
+    def add(*pairs):
+        for code, value in pairs:
+            groups.append(f"{code}\r\n{value}\r\n")
+
+    def start(kind, layer, subclass):
+        nonlocal handle
+        add((0, kind), (5, f"{handle:X}"), (100, "AcDbEntity"), (8, layer), (100, subclass))
+        handle += 1
+
+    def attach(data):
+        value = json.dumps(data, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+        add((1001, "BESS_STUDIO"))
+        add(*[(1000, value[i:i + 200]) for i in range(0, len(value), 200)])
+
+    def point(layer, xy, info):
+        start("POINT", layer, "AcDbPoint")
+        add((10, xy[0]), (20, xy[1]), (30, 0))
+        attach(info)
+
+    def text(layer, xy, size, message, info=None):
+        start("TEXT", layer, "AcDbText")
+        add((10, xy[0]), (20, xy[1]), (30, 0), (40, size), (1, label(message)), (100, "AcDbText"))
+        if info is not None:
+            attach(info)
+
+    add((0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1015"), (9, "$INSUNITS"), (70, 4),
+        (9, "$MEASUREMENT"), (70, 1), (0, "ENDSEC"), (0, "SECTION"), (2, "TABLES"),
+        (0, "TABLE"), (2, "APPID"), (70, 1), (0, "APPID"), (100, "AcDbSymbolTableRecord"),
+        (100, "AcDbRegAppTableRecord"), (2, "BESS_STUDIO"), (70, 0), (0, "ENDTAB"),
+        (0, "TABLE"), (2, "LAYER"), (70, len(LAYERS)))
+    for name, color in LAYERS.items():
+        add((0, "LAYER"), (100, "AcDbSymbolTableRecord"), (100, "AcDbLayerTableRecord"), (2, name),
+            (70, 0), (62, color), (6, "CONTINUOUS"))
+    add((0, "ENDTAB"), (0, "ENDSEC"), (0, "SECTION"), (2, "ENTITIES"))
+
+    ports = {p["id"]: (p["xMm"], p["yMm"]) for eq in design["equipment"] for p in eq["ports"]}
+    coords = list(ports.values()) + [(p["xMm"], p["yMm"]) for r in design["routes"] for p in r["points"]]
+    xs, ys = zip(*(coords or [(0, 0)]))
+    size = max(1, max(max(xs) - min(xs), max(ys) - min(ys)) / 125)
+    meta = {k: snapshot[k] for k in ("projectId", "revision", "designRevision", "cadRevision", "state")}
+    meta.update(caseId=design["caseId"], name=design["name"], units="mm", plane="XY", coordinateScope="project-local")
+    text("PROJECT_INFO", (min(xs), max(ys) + size * 7), size, design["name"], meta)
+    text("PROJECT_INFO", (min(xs), max(ys) + size * 5), size,
+         f'{snapshot["projectId"]} | R{snapshot["revision"]} | DESIGN {snapshot["designRevision"]} | CAD {snapshot["cadRevision"]}')
+    text("PROJECT_INFO", (min(xs), max(ys) + size * 3), size, f'{design["caseId"]} | XY PLAN | mm')
+    for eq in design["equipment"]:
+        for p in eq["ports"]:
+            xy = ports[p["id"]]
+            point("EQUIPMENT_PORT", xy, {"equipmentId": eq["id"], "portId": p["id"]})
+            text("LABEL", (xy[0] + size / 2, xy[1] + size / 2), size, f'{eq["id"]} / {p["id"]}')
+    for r in design["routes"]:
+        anchors = [(p["xMm"], p["yMm"]) for p in r["points"]]
+        vertices = ([ports[r["fromPortId"]]] if r["fromPortId"] else []) + anchors
+        if r["toPortId"]:
+            vertices.append(ports[r["toPortId"]])
+        path = [p for i, p in enumerate(vertices) if i == 0 or p != vertices[i - 1]]
+        route = {k: r[k] for k in ("id", "expectedFromPortId", "expectedToPortId", "fromPortId", "toPortId")}
+        if len(path) == 1:
+            point("CABLE_ROUTE", path[0], route)
+        else:
+            start("LWPOLYLINE", "CABLE_ROUTE", "AcDbPolyline")
+            add((90, len(path)), (70, 0))
+            for x, y in path:
+                add((10, x), (20, y))
+            attach(route)
+        for index, xy in enumerate(anchors):
+            point("ROUTE_ANCHOR", xy, {"routeId": r["id"], "index": index})
+        text("LABEL", (anchors[0][0], anchors[0][1] - size * 1.5), size, r["id"])
+        for end, key, expected_key, anchor in (("from", "fromPortId", "expectedFromPortId", anchors[0]),
+                                               ("to", "toPortId", "expectedToPortId", anchors[-1])):
+            actual, expected = r[key], r[expected_key]
+            info = {"routeId": r["id"], "end": end, "expectedPortId": expected, "actualPortId": actual}
+            point("INTENDED_PORT", ports[expected], info)
+            if actual != expected:
+                issue = ports[actual] if actual else anchor
+                point("ERC_ISSUE", issue, info)
+                text("ERC_ISSUE", (issue[0], issue[1] + size), size,
+                     f'{r["id"]} {end}: {actual or "OPEN"} -> {expected}')
+    add((0, "ENDSEC"), (0, "EOF"))
+    return "".join(groups)

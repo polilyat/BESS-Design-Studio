@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import Field, StringConstraints, model_validator
 
 from ..design_workspace import WorkspaceDesign, evaluate, route_values
+from ..design_workspace_dxf import export_workspace_dxf
 from ..design_workspace_report import report
 from ..design_workspace_samples import an_phu
 from ..models import DesignError, Model
@@ -46,7 +47,7 @@ class Decide(AtRevision):
 
 
 class Export(AtRevision):
-    format: Literal["json", "html"]
+    format: Literal["json", "html", "dxf"]
 
 
 PARAMS = {"get_design_workspace": Read, "preview_design_workspace": Save, "save_design_workspace": Save,
@@ -213,9 +214,11 @@ def snapshot(project_id, workspace, latest):
 
 
 def export(snapshot, fmt):
-    data = json.dumps(snapshot, ensure_ascii=False, indent=2, allow_nan=False)
     # Filename uses numbers and a digest so project-controlled identifiers cannot travel outside the export directory.
     filename = f"BESS-{digest(snapshot['projectId'])[:10]}-r{snapshot['revision']}.{fmt}"
+    if fmt == "dxf":
+        return {"filename": filename, "content": export_workspace_dxf(snapshot)}
+    data = json.dumps(snapshot, ensure_ascii=False, indent=2, allow_nan=False)
     if fmt == "json":
         return {"filename": filename, "content": data}
     return {"filename": filename, "content": report(snapshot, data)}

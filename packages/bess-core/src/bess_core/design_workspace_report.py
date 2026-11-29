@@ -79,6 +79,8 @@ def report(snapshot, data):
                       [("Kỹ sư trưởng" if d["action"] in {"approve", "return"} else "Chủ đầu tư", ACTIONS[d["action"]],
                         d["actorId"], d["at"], f'R{d["revision"]} / {d["designRevision"]} / {d["cadRevision"]}', d["note"])
                        for d in snapshot["decisions"]])
+    if any(d["actorId"] in {"local:chief", "local:investor"} for d in snapshot["decisions"]):
+        decisions += "<p>Các quyết định ghi bằng local:chief hoặc local:investor sử dụng vai diễn tập trên máy cục bộ.</p>"
     coverage = ("Nguồn chỉ cung cấp các cực trị theo nhóm." if design["frameCoverage"] == "reported-group-extrema"
                 else "Độ phủ đánh giá trên danh sách cell khai báo tại từng khung.")
     kind = "Dữ liệu nhiệt giả định." if design.get("thermalDataKind") == "synthetic" else "Dữ liệu nhiệt do dự án cung cấp."

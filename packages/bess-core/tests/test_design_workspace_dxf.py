@@ -1,0 +1,110 @@
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+from xml.etree import ElementTree
+
+import pytest
+
+from bess_core.models import DesignError
+from bess_core.storage.design_workspace import DesignWorkspace
+
+
+def entities(path):
+    lines = path.read_bytes().decode("ascii").splitlines()
+    pairs = [(int(code), value) for code, value in zip(lines[::2], lines[1::2], strict=True)]
+    assert ((9, "$INSUNITS"), (70, "4")) in list(zip(pairs, pairs[1:]))
+    rows = []
+    for code, value in pairs[pairs.index((2, "ENTITIES")) + 1:]:
+        if code == 0:
+            if value == "ENDSEC":
+                break
+            rows.append({"kind": value})
+        else:
+            rows[-1].setdefault(code, []).append(value)
+    for row in rows:
+        row["layer"] = row[8][0]
+        row["xy"] = list(zip(map(float, row[10]), map(float, row[20]), strict=True))
+        if 1001 in row:
+            assert row[1001] == ["BESS_STUDIO"]
+            row["data"] = json.loads("".join(row[1000]))
+    return rows
+
+
+def export(api, revision, path):
+    file = api("export_design_workspace", {"format": "dxf", "expectedRevision": revision})
+    assert file["filename"].endswith(f"-r{revision}.dxf")
+    path.write_bytes(file["content"].encode("ascii"))
+    return entities(path)
+
+
+def one(rows, layer):
+    result = [r for r in rows if r["layer"] == layer]
+    assert len(result) == 1
+    return result[0]
+
+
+def test_generic_plan_export_matches_actual_endpoints_and_revision(tmp_path):
+    api = DesignWorkspace(tmp_path / "layout.db", "project-plant").dispatch
+    initial = api("import_design_fixture", {"expectedRevision": 0, "fixture": "an-phu-ready"})
+    open_route = export(api, 1, tmp_path / "open.dxf")
+    assert one(open_route, "CABLE_ROUTE")["xy"][-1] == (1550, -930)
+    issue = next(r for r in open_route if r["layer"] == "ERC_ISSUE" and r["kind"] == "POINT")
+    assert issue["data"] == {"routeId": "AP-CBL-017", "end": "to", "expectedPortId": "PCS-01.DC+", "actualPortId": ""}
+    design = initial["design"]
+    design["routes"][0]["toPortId"] = "PCS-01.DC+"
+    api("save_design_workspace", {"expectedRevision": 1, "design": design})
+    rows = export(api, 2, tmp_path / "connected.dxf")
+    assert one(rows, "CABLE_ROUTE")["xy"] == [(-420,680),(2120,680),(2120,-680),(1550,-680),(1550,-930),(1550,-1050)]
+    assert not any(r["layer"] == "ERC_ISSUE" for r in rows)
+    assert len([r for r in rows if r["layer"] == "ROUTE_ANCHOR"]) == 5
+    assert len([r for r in rows if r["layer"] == "EQUIPMENT_PORT"]) == 4
+    with pytest.raises(DesignError) as error:
+        export(api, 1, tmp_path / "old.dxf")
+    assert error.value.code == "revision_conflict"
+
+    other = DesignWorkspace(tmp_path / "other.db", "nhà-máy").dispatch
+    design = other("get_design_workspace", {})["design"]
+    design.update(equipment=[{"id":"IN","ports":[{"id":"P1","xMm":12,"yMm":24}]},
+                             {"id":"OUT","ports":[{"id":"P2","xMm":35,"yMm":50}]}],
+                  routes=[{"id":"AUX-2","expectedFromPortId":"P1","expectedToPortId":"P2","fromPortId":"P1","toPortId":"P2",
+                           "points":[{"xMm":12,"yMm":24},{"xMm":12,"yMm":50}],"referenceGeometryMm":26,
+                           "baseLengthM":1,"currentA":3,"temperatureC":20,"conductorMilliohmPerM":1,"fixedMilliohm":0,
+                           "source":"Site input"}])
+    saved = other("save_design_workspace", {"expectedRevision":0,"design":design})
+    rows = export(other, 1, tmp_path / "other.dxf")
+    assert one(rows, "CABLE_ROUTE")["xy"] == [(12,24),(12,50),(35,50)]
+    meta = next(r["data"] for r in rows if r["layer"]=="PROJECT_INFO" and "data" in r)
+    assert all(meta[k] == saved[k] for k in ("projectId","revision","designRevision","cadRevision"))
+    assert meta["units"]=="mm" and meta["plane"]=="XY" and meta["projectId"]=="nhà-máy"
+    assert "AP-CBL-017" not in (tmp_path / "other.dxf").read_text("ascii")
+
+
+def test_installed_draw_importer_reads_route_vertices(tmp_path):
+    draw = shutil.which("soffice") or shutil.which("soffice.com")
+    if not draw:
+        system = Path("C:/Program Files/LibreOffice/program/soffice.com")
+        if not system.is_file():
+            pytest.skip("LibreOffice Draw unavailable")
+        draw = str(system)
+    api = DesignWorkspace(tmp_path / "cad.sqlite", "cad-check").dispatch
+    design = api("import_design_fixture", {"expectedRevision":0, "fixture":"an-phu-ready"})["design"]
+    design["routes"][0]["toPortId"] = "PCS-01.DC+"
+    api("save_design_workspace", {"expectedRevision":1,"design":design})
+    drawing = tmp_path / "plan.dxf"
+    expected = one(export(api, 2, drawing), "CABLE_ROUTE")["xy"]
+    subprocess.run([draw, "-env:UserInstallation=" + (tmp_path/"draw-profile").as_uri(), "--headless",
+                    "--convert-to", "svg", "--outdir", str(tmp_path), str(drawing)],
+                   check=True, capture_output=True, timeout=45)
+    svg = ElementTree.parse(tmp_path/"plan.svg")
+    assert "AP-CBL-017" in "".join(svg.getroot().itertext())
+    line = next(p for p in svg.iter("{http://www.w3.org/2000/svg}path") if p.get("stroke") == "rgb(0,0,255)")
+    # Draw scales/centres DXF to its page and flips Y. Check its imported geometry against each saved point.
+    vertices = [(int(x),int(y)) for x,y in re.findall(r"(-?\d+),(-?\d+)", line.attrib["d"])]
+    assert len(vertices)==len(expected)
+    scale = (vertices[1][0]-vertices[0][0])/(expected[1][0]-expected[0][0])
+    assert scale>0
+    for (x,y),(px,py) in zip(expected,vertices,strict=True):
+        assert abs((x-expected[0][0])*scale - (px-vertices[0][0])) <= 1.1
+        assert abs((y-expected[0][1])*scale + (py-vertices[0][1])) <= 1.1
