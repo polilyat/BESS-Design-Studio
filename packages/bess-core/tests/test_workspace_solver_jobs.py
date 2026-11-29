@@ -204,3 +204,16 @@ def test_workspace_queue_claims_once_and_expires_without_a_publish(monkeypatch):
     expired = call("get_solver_job", {"runId": job["runId"]})
     assert expired["state"] == "failed" and expired["error"]["code"] == "solver_timeout"
     assert not expired.get("artifactManifest")
+
+    invite = client.post("/v1/admin/users", json={"username": "queue-" + uuid4().hex,
+                         "projectId": project, "role": "editor"}, headers=auth).json()
+    editor = client.post("/v1/auth/activate", json={"code": invite["code"], "password": "qa-" + uuid4().hex}).json()
+    queued = client.post(f"/v1/projects/{project}/engineering/start_solver_job", json=request(),
+                         headers={"Authorization": "Bearer " + editor["token"]})
+    assert queued.status_code == 200, queued.text
+    revoke = client.put(f"/v1/projects/{project}/members/{editor['user']['id']}", json={"role": "viewer"}, headers=auth)
+    assert revoke.status_code == 200, revoke.text
+    assert pending(("illustrative",), uuid4())
+    denied = call("get_solver_job", {"runId": queued.json()["runId"]})
+    assert denied["state"] == "failed" and denied["error"]["code"] == "worker_permission_revoked"
+    assert not denied.get("artifactManifest")

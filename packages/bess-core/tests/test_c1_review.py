@@ -16,6 +16,7 @@ from bess_core.rpc import Rpc
 from bess_core.server.c1_mcp import Session
 from bess_core.storage.c1_review import C1Review
 from bess_core.storage.design_workspace import PARAMS as WORKSPACE_PARAMS
+from bess_core.storage.solver_jobs import PARAMS as SOLVER_PARAMS, READ as SOLVER_READS
 from test_core import FIXTURES as REPO_FIXTURES
 from test_postgres_engineering import project_database  # noqa: F401
 
@@ -49,11 +50,13 @@ def test_sidecar_mcp_lists_tools_without_api_or_token(monkeypatch, capsys):
     listed_tools = {tool["name"]: tool for tool in listed["result"]["tools"]}
     assert set(listed_tools) == {
         "get_c1_review", "preview_c1_review", "save_c1_review", "check_c1_review", "decide_c1_review", "export_c1_review",
-    } | WORKSPACE_PARAMS.keys()
+    } | WORKSPACE_PARAMS.keys() | SOLVER_PARAMS.keys()
     assert listed_tools["preview_c1_review"]["annotations"]["readOnlyHint"]
     assert listed_tools["preview_c1_review"]["inputSchema"] == listed_tools["save_c1_review"]["inputSchema"]
-    for name, params in WORKSPACE_PARAMS.items():
+    for name, params in (WORKSPACE_PARAMS | SOLVER_PARAMS).items():
         assert listed_tools[name]["inputSchema"] == params.model_json_schema(by_alias=True)
+    for name in SOLVER_PARAMS:
+        assert listed_tools[name]["annotations"]["readOnlyHint"] == (name in SOLVER_READS)
     assert listed_tools["preview_design_assistant_waypoint"]["annotations"]["readOnlyHint"]
     assert not listed_tools["save_design_workspace"]["annotations"]["readOnlyHint"]
     assert called["result"]["structuredContent"]["code"] == "unauthorized"
