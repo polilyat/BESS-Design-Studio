@@ -11,7 +11,7 @@ Dấu [x] chỉ đi cùng bằng chứng cho đúng build. Các ca đã có củ
 
 ## Nhật ký nền RC2
 
-Ngày 29/11/2026, giờ Việt Nam, máy Tran_Long chạy Windows 11 build 26200. Codex phụ trách tích hợp, QA Windows kiểm gói, QA tích hợp kiểm API/MCP và QA bộ môn kiểm cơ sở nhiệt. Mốc dừng là 30% hạn mức tuần còn lại. Khi bắt đầu T001 còn 61%. Bộ cài 0.9.8 từ mã ứng dụng `61ce2099` có SHA-256 `7a441a0aac9bb38678a0a7fef3a9c5894b84f82a1757967cc424fc4101aa11e7`. Mã JavaScript ở cổng 43183 khớp bản giao. [Định danh và phục hồi đã chạy](file:///D:/Codex-Resources/20-Research/PV-BESS/BESS-Design-Studio-Desktop/QA-0.9.8/SpecKit-001/frozen-replay.json)
+Ngày 29/11/2026, giờ Việt Nam, máy Tran_Long chạy Windows 11 build 26200. Codex phụ trách tích hợp, QA Windows kiểm gói, QA tích hợp kiểm API/MCP và QA bộ môn kiểm cơ sở nhiệt. Khi bắt đầu T001 còn 61% hạn mức tuần. Mốc dừng 30% áp dụng ở thời điểm đó đã được người dùng gỡ sau lượt kiểm M2. Bộ cài 0.9.8 từ mã ứng dụng `61ce2099` có SHA-256 `7a441a0aac9bb38678a0a7fef3a9c5894b84f82a1757967cc424fc4101aa11e7`. Mã JavaScript ở cổng 43183 khớp bản giao. [Định danh và phục hồi đã chạy](file:///D:/Codex-Resources/20-Research/PV-BESS/BESS-Design-Studio-Desktop/QA-0.9.8/SpecKit-001/frozen-replay.json)
 
 | Task | Đã quan sát trên 0.9.8 | Bằng chứng / điều kiện làm tiếp |
 | --- | --- | --- |
