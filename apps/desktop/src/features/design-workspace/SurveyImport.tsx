@@ -1,0 +1,269 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { problem } from './transport';
+import type { PointMm, Snapshot, SurveyInput, SurveyMapping, SurveyPreview, SurveySite, WorkspaceCall } from './contracts';
+
+const mappingFields = [
+  ['equipmentId', 'Thiết bị'], ['portId', 'Cổng'], ['x', 'Tọa độ X'], ['y', 'Tọa độ Y'], ['unit', 'Đơn vị'],
+] as const;
+const emptyMapping: SurveyMapping = { equipmentId: '', portId: '', x: '', y: '', unit: '' };
+const textFields = [
+  ['coordinateBasis', 'Mốc tọa độ', 1200], ['timeZone', 'Múi giờ khảo sát', 120],
+  ['measurementBoundary', 'Ranh giới đo khảo sát', 1200],
+] as const;
+const numberFields = [
+  ['powerKw', 'Công suất (kW)'], ['energyKwh', 'Năng lượng (kWh)'],
+  ['loadKw', 'Phụ tải (kW)'], ['ambientC', 'Nhiệt độ môi trường (°C)'],
+] as const;
+const rowActions = { add: 'Thêm cổng', update: 'Đổi tọa độ', unchanged: 'Giữ nguyên' };
+const point = (value: PointMm | null) => value ? `${value.xMm}, ${value.yMm}` : '—';
+const pageSize = 50;
+
+type SurveyFile = Pick<SurveyInput, 'filename' | 'csvText'> & Pick<SurveyPreview, 'headers'>;
+type Props = {
+  snapshot: Snapshot; call: WorkspaceCall; canEdit: boolean; busy: boolean; dirty: boolean;
+  onCommit: (input: SurveyInput) => Promise<boolean>;
+  onConditions: () => void;
+};
+
+export function SurveyImport({ snapshot, call, canEdit, busy, dirty, onCommit, onConditions }: Props) {
+  const request = useRef(0);
+  const [file, setFile] = useState<SurveyFile>();
+  const [mapping, setMapping] = useState(emptyMapping);
+  const [sourceVersion, setSourceVersion] = useState('1');
+  const [siteSurvey, setSiteSurvey] = useState<SurveySite>({});
+  const [review, setReview] = useState<{ input: SurveyInput; preview: SurveyPreview }>();
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => () => { request.current++; }, []);
+
+  const last = snapshot.surveyImports?.at(-1);
+  const currentReview = review?.preview.baseRevision === snapshot.revision ? review : undefined;
+  const blocked = busy || dirty;
+  const completeMapping = mappingFields.every(([key]) => mapping[key])
+    && new Set(Object.values(mapping)).size === mappingFields.length;
+  const canPreview = !!file?.headers.length && !!sourceVersion.trim() && completeMapping && !blocked && !loading;
+
+  function clear(status = '') {
+    request.current++;
+    setFile(undefined);
+    setMapping(emptyMapping);
+    setSourceVersion('1');
+    setSiteSurvey({});
+    setReview(undefined);
+    setLoading(false);
+    setMessage(status);
+    setError('');
+  }
+
+  async function readPreview(input: SurveyInput, receive: (preview: SurveyPreview) => void) {
+    const ticket = ++request.current;
+    setReview(undefined);
+    setError('');
+    setMessage('');
+    setLoading(true);
+    try {
+      const preview = await call('preview_design_survey', input);
+      if (ticket !== request.current) return;
+      if (preview.projectId !== snapshot.projectId || preview.baseRevision !== input.expectedRevision) {
+        throw new Error('Bản xem trước không khớp dự án và phiên bản đang mở. Hãy mở lại hồ sơ.');
+      }
+      receive(preview);
+    } catch (err) {
+      if (ticket === request.current) setError(problem(err));
+    } finally {
+      if (ticket === request.current) setLoading(false);
+    }
+  }
+
+  async function chooseFile(selected: File) {
+    const ticket = ++request.current;
+    setFile(undefined);
+    setMapping(emptyMapping);
+    setReview(undefined);
+    setError('');
+    setMessage('');
+    setLoading(true);
+    try {
+      if (selected.size > 1024 ** 2) throw new Error('Tệp CSV vượt quá 1 MiB.');
+      const bytes = await selected.arrayBuffer();
+      if (ticket !== request.current) return;
+      let csvText: string;
+      try {
+        csvText = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+      } catch {
+        throw new Error('Hãy lưu lại tệp CSV bằng mã hóa UTF-8.');
+      }
+      const input = { filename: selected.name, csvText, expectedRevision: snapshot.revision, sourceVersion: '1', mapping: emptyMapping };
+      await readPreview(input, preview => {
+        setFile({ filename: selected.name, csvText, headers: preview.headers });
+        setMapping({
+          equipmentId: preview.headers.find(header => header.toLowerCase() === 'equipmentid') ?? '',
+          portId: preview.headers.find(header => header.toLowerCase() === 'portid') ?? '',
+          x: preview.headers.find(header => header.toLowerCase() === 'x') ?? '',
+          y: preview.headers.find(header => header.toLowerCase() === 'y') ?? '',
+          unit: preview.headers.find(header => header.toLowerCase() === 'unit') ?? '',
+        });
+        if (!preview.headers.length) setReview({ input, preview });
+      });
+    } catch (err) {
+      if (ticket === request.current) {
+        setError(problem(err));
+        setLoading(false);
+      }
+    }
+  }
+
+  function changeSite<K extends keyof SurveySite>(field: K, value: SurveySite[K]) {
+    setSiteSurvey(previous => ({ ...previous, [field]: value }));
+    setReview(undefined);
+  }
+
+  function siteValue(key: keyof SurveySite) {
+    return (siteSurvey[key] === undefined ? snapshot.design.siteSurvey?.[key] : siteSurvey[key]) ?? '';
+  }
+
+  async function commit() {
+    if (!currentReview?.preview.valid || !canEdit || blocked || loading) return;
+    setReview(undefined);
+    if (await onCommit(currentReview.input)) clear();
+  }
+
+  return <section className="dw-editor dw-survey" aria-labelledby="dw-survey-title">
+    <h3 id="dw-survey-title">Nhập khảo sát thiết bị và cổng</h3>
+    <div className="dw-survey-context">
+      <span>Địa điểm · {snapshot.design.designBasis?.site || 'Chưa khai báo'}</span>
+      {snapshot.design.designBasis?.sourceKind === 'synthetic' && <strong>Hồ sơ mẫu / giả định</strong>}
+      <button type="button" className="button" onClick={onConditions}>Cơ sở thiết kế</button>
+    </div>
+    <p>Tệp CSV UTF-8 phân cách bằng dấu phẩy. Mỗi dòng ghi một cổng và đơn vị dài của tọa độ X, Y.</p>
+    {!canEdit && <p>Quyền chỉ đọc · Có thể xem trước khảo sát.</p>}
+    {dirty && <p role="status">Lưu hoặc hủy bản nháp thiết kế trước khi nhập khảo sát.</p>}
+    <form onSubmit={event => {
+      event.preventDefault();
+      if (!file || !canPreview) return;
+      const input = {
+        expectedRevision: snapshot.revision, filename: file.filename, csvText: file.csvText,
+        mapping, sourceVersion: sourceVersion.trim(), siteSurvey,
+      };
+      void readPreview(input, preview => setReview({ input, preview }));
+    }}>
+      <fieldset disabled={blocked || loading}>
+        <div className="dw-fields">
+          <label>Tệp khảo sát CSV
+            <input type="file" accept=".csv,text/csv" aria-describedby={file ? 'dw-survey-filename' : undefined} onChange={event => {
+              const selected = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (selected) void chooseFile(selected);
+            }} />
+          </label>
+          <label>Phiên bản nguồn
+            <input required maxLength={120} value={sourceVersion} onChange={event => {
+              setSourceVersion(event.target.value);
+              setReview(undefined);
+            }} />
+          </label>
+        </div>
+        {file && <p id="dw-survey-filename" className="dw-survey-file">Tệp đang dùng · <strong>{file.filename}</strong></p>}
+        {!!file?.headers.length && <div className="dw-fields" role="group" aria-label="Ánh xạ cột CSV">
+          {mappingFields.map(([key, label]) => <label key={key}>{label}
+            <select required value={mapping[key]} onChange={event => {
+              const header = event.target.value;
+              setMapping(previous => ({ ...previous, [key]: header }));
+              setReview(undefined);
+            }}>
+              <option value="">Chọn cột</option>
+              {file.headers.map(header => <option key={header} value={header}
+                disabled={mappingFields.some(([field]) => field !== key && mapping[field] === header)}>{header}</option>)}
+            </select>
+          </label>)}
+        </div>}
+        <details>
+          <summary>Điều kiện tại hiện trường</summary>
+          <div className="dw-fields">
+            {textFields.map(([key, label, maxLength]) => <label key={key}>{label}
+              <input maxLength={maxLength} value={siteValue(key)}
+                placeholder={key === 'timeZone' ? 'Asia/Ho_Chi_Minh' : undefined}
+                onChange={event => changeSite(key, event.target.value)} />
+            </label>)}
+            {numberFields.map(([key, label]) => <label key={key}>{label}
+              <input type="number" step="any" value={siteValue(key)}
+                onChange={event => changeSite(key, event.target.value === '' ? null : event.target.valueAsNumber)} />
+            </label>)}
+          </div>
+        </details>
+        <div className="dw-fields">
+          <button className="button" disabled={!canPreview}>Xem trước khảo sát</button>
+          {currentReview?.preview.valid && <button type="button" className="button primary"
+            disabled={!canEdit || loading} onClick={() => void commit()}>Áp dụng nhập khảo sát</button>}
+        </div>
+      </fieldset>
+      {(file || loading || error || Object.keys(siteSurvey).length > 0 || sourceVersion !== '1') &&
+        <button type="button" className="button" disabled={busy} onClick={() => clear('Đã hủy nhập khảo sát.')}>Hủy nhập</button>}
+    </form>
+    {loading && <p role="status">Đang kiểm tra tệp khảo sát…</p>}
+    {message && <p role="status">{message}</p>}
+    {error && <p role="alert">{error}</p>}
+    {review && !currentReview && <p role="status">Hồ sơ đã đổi phiên bản. Xem trước lại trước khi áp dụng.</p>}
+    {currentReview && <SurveyReview key={currentReview.preview.sha256} preview={currentReview.preview} />}
+    {last && <details className="dw-survey-source">
+      <summary>Lần nhập gần nhất · {last.filename} · hồ sơ {last.revision}</summary>
+      <p>Phiên bản nguồn {last.sourceVersion} · đơn vị nguồn {last.units.join(', ')} · R{last.designRevision} · CAD {last.cadRevision}</p>
+      <p className="mono">SHA-256 {last.sha256}</p>
+    </details>}
+  </section>;
+}
+
+function SurveyReview({ preview }: { preview: SurveyPreview }) {
+  const changes = preview.rows.filter(row => row.action !== 'unchanged').length;
+  const siteChanges = [...textFields, ...numberFields].filter(([key]) =>
+    (preview.siteBefore?.[key] ?? '') !== (preview.siteAfter?.[key] ?? ''));
+  return <section className="dw-survey-review" aria-label="Xem trước nhập khảo sát">
+    <h4>Xem trước nhập khảo sát · hồ sơ {preview.baseRevision}</h4>
+    {preview.valid ? <p role="status">{changes} cổng thêm hoặc đổi · {preview.rows.length - changes} giữ nguyên</p>
+      : <p role="alert">{preview.issues.length} lỗi cần sửa. Sửa dữ liệu được chỉ ra rồi xem trước lại.</p>}
+    {!!preview.issues.length && <SurveyTable title="Lỗi trong tệp khảo sát" headers={['Dòng', 'Cột', 'Lỗi cần sửa']} items={preview.issues}>
+      {(issue, index) => <tr key={index}><td>{issue.row || '—'}</td><td>{issue.column === '$file' ? 'Tệp CSV' : issue.column}</td><td>{issue.message}</td></tr>}
+    </SurveyTable>}
+    {!!preview.rows.length && <SurveyTable title="Chênh lệch cổng khảo sát" headers={[
+      'Dòng', 'Thiết bị / Cổng', 'X, Y nguồn', 'Hiện tại (mm)', 'Sau nhập (mm)', 'Thay đổi',
+    ]} items={preview.rows}>
+      {row => <tr key={row.row}>
+        <td>{row.row}</td><td>{row.equipmentId} <small>{row.portId}</small></td>
+        <td className="mono">{row.sourceX}, {row.sourceY} {row.unit}</td>
+        <td className="mono">{point(row.previous)}</td><td className="mono">{point(row)}</td>
+        <td>{rowActions[row.action]}</td>
+      </tr>}
+    </SurveyTable>}
+    {!!siteChanges.length && <SurveyTable title="Thay đổi điều kiện tại hiện trường" headers={['Thông số', 'Hiện tại', 'Sau nhập']} items={siteChanges}>
+      {([key, label]) => <tr key={key}><th scope="row">{label}</th>
+        <td>{String(preview.siteBefore?.[key] ?? '') || '—'}</td><td>{String(preview.siteAfter?.[key] ?? '') || '—'}</td>
+      </tr>}
+    </SurveyTable>}
+    <details className="dw-survey-source">
+      <summary>Nguồn xem trước · {preview.filename} · phiên bản {preview.sourceVersion}</summary>
+      <p className="mono">SHA-256 {preview.sha256}</p>
+    </details>
+  </section>;
+}
+
+function SurveyTable<T>({ title, headers, items, children }: {
+  title: string; headers: string[]; items: T[]; children: (item: T, index: number) => ReactNode;
+}) {
+  const [page, setPage] = useState(0);
+  const first = page * pageSize;
+  const end = Math.min(first + pageSize, items.length);
+  return <div className="dw-survey-table">
+    <div className="dw-tablewrap" tabIndex={0} role="region" aria-label={'Cuộn bảng ' + title}>
+      <table aria-label={title}>
+        <thead><tr>{headers.map(header => <th key={header} scope="col">{header}</th>)}</tr></thead>
+        <tbody>{items.slice(first, end).map((item, index) => children(item, first + index))}</tbody>
+      </table>
+    </div>
+    {items.length > pageSize && <div className="dw-fields" role="group" aria-label={'Trang bảng ' + title}>
+      <button type="button" className="button" disabled={page === 0} onClick={() => setPage(page - 1)}>Trang trước</button>
+      <span>{first + 1}–{end} / {items.length}</span>
+      <button type="button" className="button" disabled={end === items.length} onClick={() => setPage(page + 1)}>Trang sau</button>
+    </div>}
+  </div>;
+}

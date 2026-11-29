@@ -1,4 +1,27 @@
 export type PointMm = { xMm: number; yMm: number };
+export type SurveyMapping = { equipmentId: string; portId: string; x: string; y: string; unit: string };
+export type SurveySite = {
+  coordinateBasis?: string; timeZone?: string; measurementBoundary?: string;
+  powerKw?: number | null; energyKwh?: number | null; loadKw?: number | null; ambientC?: number | null;
+};
+export type SurveyInput = {
+  expectedRevision: number; filename: string; csvText: string; sourceVersion: string;
+  mapping: SurveyMapping; siteSurvey?: SurveySite;
+};
+export type SurveyPreview = {
+  projectId: string; baseRevision: number; headers: string[]; filename: string; sha256: string; sourceVersion: string;
+  valid: boolean;
+  siteBefore: SurveySite | null; siteAfter: SurveySite | null;
+  issues: { row: number; column: string; message: string }[];
+  rows: (PointMm & {
+    row: number; equipmentId: string; portId: string; sourceX: string; sourceY: string; unit: string;
+    action: 'add' | 'update' | 'unchanged'; previous: PointMm | null;
+  })[];
+};
+export type SurveyReceipt = {
+  filename: string; sha256: string; sourceVersion: string; mapping: SurveyMapping; units: string[];
+  revision: number; designRevision: number; cadRevision: number;
+};
 export type Port = PointMm & { id: string };
 export type Equipment = { id: string; ports: Port[] };
 export type Route = {
@@ -55,6 +78,7 @@ export type Design = {
   evidence:{id:string; label:string; available:boolean; source:string}[]; thermalSource:string; thermalBoundary?:string; scope?:string; frameCoverage?:'all-cells'|'reported-group-extrema';
   designBasis?: DesignBasis | null;
   oemBasis?: OemBasis | null;
+  siteSurvey?: SurveySite | null;
 };
 export type Electrical = {routeId:string;lengthM:number|null;resistanceMilliohm:number|null;voltageDropV:number|null;lossW:number|null};
 export type Finding = {id:string;routeId:string;portId:string;end:'from'|'to';status:string;message:string};
@@ -73,7 +97,7 @@ export type AssistantChange = {source:string;actorId:string;at:string;revision:n
 export type WaypointProposal = Pick<AssistantChange,'source'|'actorId'|'baseRevision'|'routeId'|'waypointIndex'|'before'|'after'> & {token:string;preview:Snapshot};
 export type MissingDimensions = Array<'xMm'|'yMm'>;
 export type InputRequest = Pick<AssistantChange,'source'|'actorId'|'baseRevision'|'revision'|'routeId'|'waypointIndex'|'at'> & {missingDimensions:MissingDimensions};
-export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string;resultStudy?:import('./study/studyTypes').WorkspaceStudy;assistantChange?:AssistantChange|null;assistantHistory?:AssistantChange[];assistantInputRequests?:InputRequest[]};
+export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string;resultStudy?:import('./study/studyTypes').WorkspaceStudy;assistantChange?:AssistantChange|null;assistantHistory?:AssistantChange[];assistantInputRequests?:InputRequest[];surveyImports?:SurveyReceipt[]};
 export type Project = {id:string;title:string;role?:string};
 export type ExportFormat = 'json'|'html'|'dxf';
 export type WorkspaceCalls = {
@@ -86,6 +110,8 @@ export type WorkspaceCalls = {
   check_design_workspace: {params:{expectedRevision:number};result:Snapshot};
   decide_design_workspace: {params:{expectedRevision:number;action:string;note:string};result:Snapshot};
   import_design_fixture: {params:{expectedRevision:number;fixture:string};result:Snapshot};
+  preview_design_survey: {params:SurveyInput;result:SurveyPreview};
+  commit_design_survey: {params:SurveyInput;result:Snapshot};
   export_design_workspace: {params:{expectedRevision:number;format:ExportFormat};result:{filename:string;content:string}};
 };
 export type WorkspaceCall = <K extends keyof WorkspaceCalls>(method:K,params:WorkspaceCalls[K]['params'])=>Promise<WorkspaceCalls[K]['result']>;

@@ -5,12 +5,13 @@ import { Conditions } from './Conditions';
 import { StudyWorkbench } from './study/StudyWorkbench';
 import { DesignAssistant } from './DesignAssistant';
 import { EquipmentEditor, PointsEditor, RouteEditor } from './ModelEditor';
+import { SurveyImport } from './SurveyImport';
 import { Results, Review, display, verdict } from './Results';
 import { problem, workspaceCall } from './transport';
-import type { Design, ExportFormat, PointMm, Project, Snapshot, WaypointProposal } from './contracts';
+import type { Design, ExportFormat, PointMm, Project, Snapshot, SurveyInput, WaypointProposal } from './contracts';
 import './workspace.css';
 
-const tabs=[['equipment','Thiết bị',Layers3],['cables','Bảng cáp',Cable],['conditions','Điều kiện',SlidersHorizontal],['checks','Kiểm tra',CircuitBoard],['review','Phê duyệt',ClipboardCheck]] as const;
+const tabs=[['survey','Khảo sát',FolderInput],['equipment','Thiết bị',Layers3],['cables','Bảng cáp',Cable],['conditions','Điều kiện',SlidersHorizontal],['checks','Kiểm tra',CircuitBoard],['review','Phê duyệt',ClipboardCheck]] as const;
 type Tab=typeof tabs[number][0];
 const electricalColumns=[['lengthM','Chiều dài (m)'],['resistanceMilliohm','R (mΩ)'],['voltageDropV','ΔU (V)'],['lossW','Tổn hao (W)']] as const;
 export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{actorId?:string;personal?:boolean;project:Project;chat:ReactNode;onDirty?:(dirty:boolean)=>void}){
@@ -34,6 +35,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const dirty=history.length>0;
   const design=history.at(-1)??snapshot?.design;
   const editAllowed=project.role!=='viewer';
+  const surveyWriteAllowed=project.role ? ['owner','reviewer','editor'].includes(project.role) : personal;
   const analysis=preview?.analysis??(!dirty?snapshot?.analysis:undefined);
   const route=design?.routes.find(r=>r.id===(selection?.routeId??(selection?.kind==='route'?selection.id:undefined)))??design?.routes[0];
   const selectedRouteId=selection?.routeId??(selection?.kind==='route'?selection.id:undefined);
@@ -73,6 +75,18 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   function accept(result:Snapshot,text:string){
     if(!alive.current)return;
     setSnapshot(result);setHistory([]);setPreview(undefined);setNotice(text);
+  }
+  async function commitSurvey(input:SurveyInput){
+    if(!surveyWriteAllowed||dirty||busy||pending.current||!snapshot||snapshot.revision!==input.expectedRevision)return false;
+    let applied=false;
+    await run(async()=>{
+      const result=await call('commit_design_survey',input);
+      const unchanged=result.revision===snapshot.revision;
+      accept(result,unchanged?'Tệp đã được áp dụng. Phiên bản hồ sơ giữ nguyên.':'Đã lưu khảo sát · hồ sơ '+result.revision+'.');
+      if(alive.current&&result.cadRevision!==snapshot.cadRevision)setMode('plan');
+      applied=true;
+    });
+    return applied;
   }
   const choose=(s:ViewerSelection)=>{
     setSelection(s.kind==='route'?{...s,routeId:s.id}:s);
@@ -146,6 +160,8 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
           const old=snapshot.analysis.electrical.find(r=>r.routeId===e.routeId);
           return <p key={e.routeId}><b>{e.routeId}</b> {electricalColumns.map(([key,label])=><span key={key}>{label} {display(old?.[key])} → {display(e[key])}</span>)}</p>;
         })}{!preview.analysis.electrical.length&&<p>{snapshot.design.equipment.length} → {preview.design.equipment.length} thiết bị · {snapshot.design.cells.length} → {preview.design.cells.length} cell</p>}</section>}
+        <div hidden={tab!=='survey'}><SurveyImport snapshot={snapshot} call={call} canEdit={surveyWriteAllowed}
+          busy={busy} dirty={dirty} onCommit={commitSurvey} onConditions={()=>setTab('conditions')}/></div>
         {tab==='equipment'&&<fieldset disabled={!editAllowed||busy}><EquipmentEditor design={design} edit={edit} select={choose}/>
           <details className="dw-fixtures"><summary><FolderInput size={15}/>Nạp bộ dữ liệu hồi quy</summary><form onSubmit={e=>{e.preventDefault();if(!fixture)return;
             if(!fixtureAllowed)return;
