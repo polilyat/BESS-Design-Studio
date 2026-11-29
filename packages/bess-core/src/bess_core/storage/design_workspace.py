@@ -124,7 +124,7 @@ def digest(obj):
 
 def geometry(design):
     return [(design.get("siteSurvey") or {}).get("coordinateBasis"), design.get("cadModel"),
-            design["equipment"], [[r[k] for k in ("id", "expectedFromPortId", "expectedToPortId",
+            design["equipment"], [[r.get("dimensionIntent")] + [r[k] for k in ("id", "expectedFromPortId", "expectedToPortId",
              "fromPortId", "toPortId", "points", "referenceGeometryMm", "tailMm", "baseLengthM", "returnLengthM")]
              for r in design["routes"]]]
 
@@ -272,8 +272,9 @@ def revised(old, design, replace_thermal_dataset=False):
     if "cad_model" not in design.model_fields_set and old["design"].get("cadModel") is not None:
         # Previous clients can still edit the rest of the design. Recheck anchors after any port edits.
         design = WorkspaceDesign.model_validate(design.model_dump(by_alias=True, exclude_unset=True)
-                                               | {"cadModel": old["design"]["cadModel"]})
+                                               | {"cadModel": old["design"]["cadModel"]}, context={"pending_elevations": True})
     updated = design.model_dump(by_alias=True)
+    retain_dimension_intent(updated, old["design"])
     if "design_basis" not in design.model_fields_set and "designBasis" in old["design"]:
         updated["designBasis"] = old["design"]["designBasis"]
     if updated.get("oemBasis") is None and "oemBasis" in old["design"]:
@@ -317,6 +318,64 @@ def waypoint_change(saved, params, actor_id):
     return change, {**design, "routes": new_routes}
 
 
+def retain_dimension_intent(design, previous):
+    old_routes = {r["id"]: r for r in previous["routes"]}
+    old_z = {p["id"] for eq in previous["equipment"] for p in eq["ports"] if p.get("zMm") is not None}
+    new_z = {p["id"] for eq in design["equipment"] for p in eq["ports"] if p.get("zMm") is not None}
+
+    def spatial(route, elevated_ports):
+        return (any(p.get("zMm") is not None for p in route["points"]) or any(
+            route[k] in elevated_ports for k in ("fromPortId", "toPortId", "expectedFromPortId", "expectedToPortId")))
+
+    for route in design["routes"]:
+        prior = old_routes.get(route["id"])
+        if prior is None or route.get("dimensionIntent") is not None:
+            continue
+        if prior.get("dimensionIntent") is not None:
+            route["dimensionIntent"] = prior["dimensionIntent"]
+        elif spatial(prior, old_z) and not spatial(route, new_z):
+            # Historical XYZ routes carried the intent only in numeric elevations. Retain it when its last value disappears.
+            route["dimensionIntent"] = "xyz"
+
+
+def waypoint_candidates(old, new):
+    """Index is identity for a move. Length-changing legacy edits must preserve order to identify a survivor."""
+    if len(old) == len(new):
+        displaced = {}
+        for index, (before, after) in enumerate(zip(old, new)):
+            if before != after:
+                displaced.setdefault(before, []).append(index)
+        return [[i, *displaced.get(pos, [])] if pos != old[i] else [i] for i, pos in enumerate(new)]
+
+    insertion = len(old) < len(new)
+    short, long = (old, new) if insertion else (new, old)
+    def embed(forward):
+        short_indices = range(len(short)) if forward else reversed(range(len(short)))
+        remaining = iter(range(len(long)) if forward else reversed(range(len(long))))
+        matched = [0] * len(short)
+        for i in short_indices:
+            match = next((j for j in remaining if long[j] == short[i]), None)
+            if match is None:
+                return None
+            matched[i] = match
+        return matched
+
+    earliest, latest = embed(True), embed(False)
+    if earliest is None or latest is None:
+        return None
+    candidates = [[None] if insertion else [] for _ in new]
+    for i, (lo, hi) in enumerate(zip(earliest, latest)):
+        if lo == hi:
+            dest, source = (lo, i) if insertion else (i, lo)
+            candidates[dest] = [source]
+        else:
+            for j in range(lo, hi + 1):
+                if long[j] == short[i]:
+                    dest, source = (j, i) if insertion else (i, j)
+                    candidates[dest].append(source)
+    return candidates
+
+
 def retain_route_declarations(draft, previous):
     # Older XY editors omit Z. An explicitly supplied null clears the declaration.
     old_ports = {p["id"]: p for eq in previous["equipment"] for p in eq["ports"] if "zMm" in p}
@@ -330,41 +389,22 @@ def retain_route_declarations(draft, previous):
         if prior.get("bendRequirement") is not None and "bend_requirement" not in route.model_fields_set:
             route.bend_requirement = BendRequirement.model_validate(prior["bendRequirement"])
         old = prior.get("points", [])
-        if any("bendRadiusMm" in p for p in old):
-            by_vertex = {}
-            for p in old[1:-1]:
-                by_vertex.setdefault((p["xMm"], p["yMm"], p.get("zMm")), set()).add(p.get("bendRadiusMm"))
-            for i, point in enumerate(route.points[1:-1], start=1):
-                if "bend_radius_mm" in point.model_fields_set:
-                    continue
-                radii = by_vertex.get((point.x_mm, point.y_mm, point.z_mm), set())
-                if len(radii) == 1:
-                    point.bend_radius_mm = next(iter(radii))
-                elif len(old) == len(route.points):
-                    point.bend_radius_mm = old[i].get("bendRadiusMm")
-                elif radii:
-                    raise DesignError("ambiguous_bend_radius", f"{route.id} · xác nhận bán kính tại đỉnh {i + 1}.",
-                                      routeId=route.id, pointIndex=i)
-        if not any("zMm" in p for p in old):
+        fields = [(key, attr, code) for key, attr, code in (("zMm", "z_mm", "ambiguous_route_elevation"),
+                  ("bendRadiusMm", "bend_radius_mm", "ambiguous_bend_radius")) if any(p.get(key) is not None for p in old)]
+        if not fields:
             continue
-        by_xy = {}
-        for p in old:
-            by_xy.setdefault((p["xMm"], p["yMm"]), set()).add(p.get("zMm"))
-        for index, point in enumerate(route.points):
-            if "z_mm" in point.model_fields_set:
-                continue
-            matches = by_xy.get((point.x_mm, point.y_mm), set())
-            if len(matches) == 1:
-                point.z_mm = next(iter(matches))
-            elif len(old) == len(route.points):
-                point.z_mm = old[index].get("zMm")
-            elif matches:
-                raise DesignError("ambiguous_route_elevation", f"{route.id} · khai báo Z cho đỉnh {index + 1} sau đổi topology.",
-                                  routeId=route.id, pointIndex=index)
-        if (not any(p.z_mm is not None for p in route.points)
-                and not any("z_mm" in p.model_fields_set for p in route.points)):
-            raise DesignError("ambiguous_route_elevation", f"{route.id} · xác nhận cao độ khi thay toàn bộ các đỉnh.",
-                              routeId=route.id)
+        candidates = waypoint_candidates([(p["xMm"], p["yMm"]) for p in old], [(p.x_mm, p.y_mm) for p in route.points])
+        for i, point in enumerate(route.points):
+            for key, attr, code in fields:
+                if attr in point.model_fields_set or (key == "bendRadiusMm" and i in (0, len(route.points) - 1)):
+                    continue
+                if candidates is not None:
+                    values = {old[j].get(key) if j is not None else None for j in candidates[i]}
+                    if len(values) == 1:
+                        setattr(point, attr, values.pop())
+                        continue
+                raise DesignError(code, f"{route.id} · xác nhận {key} tại P{i} hoặc khai báo null nếu chưa biết.",
+                                  routeId=route.id, pointIndex=i, field=key)
 
 
 def bind_reference_temperatures(design, previous):
@@ -582,7 +622,7 @@ class DesignWorkspace:
                         raise DesignError("survey_source_required", "Thay khai báo khảo sát qua bản nhập có nguồn.")
                 elif survey is not None:
                     params.design = WorkspaceDesign.model_validate(params.design.model_dump(by_alias=True, exclude_unset=True)
-                                                                  | {"siteSurvey": survey})
+                                                                  | {"siteSurvey": survey}, context={"pending_elevations": True})
                 updated = revised(saved, params.design, params.replace_thermal_dataset)
                 if method == "preview_design_workspace":
                     return snapshot(self.project_id, updated, updated is saved) | {"preview": True}

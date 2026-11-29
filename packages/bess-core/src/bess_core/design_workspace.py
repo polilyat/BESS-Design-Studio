@@ -87,6 +87,7 @@ class Conductor(Model):
 
 class Route(Conductor):
     id: Key
+    dimension_intent: Literal["xy", "xyz"] | None = Field(default=None, exclude_if=lambda v: v is None)
     expected_from_port_id: Key
     expected_to_port_id: Key
     from_port_id: Ref = ""
@@ -168,7 +169,10 @@ def valid_frame_time(value):
 
 def route_values(r, ports):
     ids = list(dict.fromkeys(p for p in (r.from_port_id, r.to_port_id, r.expected_from_port_id, r.expected_to_port_id) if p))
-    spatial = any(point.z_mm is not None for point in r.points) or any(ports[p].z_mm is not None for p in ids)
+    has_z = any(point.z_mm is not None for point in r.points) or any(ports[p].z_mm is not None for p in ids)
+    if r.dimension_intent == "xy" and has_z:
+        raise ValueError(f"{r.id} · tuyến XY còn cao độ Z. Chọn XYZ hoặc xác nhận xóa các cao độ.")
+    spatial = r.dimension_intent == "xyz" or has_z
     details = {}
     missing = []
     if spatial:
