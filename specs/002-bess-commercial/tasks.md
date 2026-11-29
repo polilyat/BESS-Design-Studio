@@ -31,3 +31,18 @@ Bản `21ca888d1819e213fc76a044d51381e682061a66` phục vụ trên [localhost:43
 ## M2 khảo sát và CAD
 
 Bản đóng băng `a24a25d1` bổ sung xuất STEP và sửa ba lỗi tái hiện trên Windows. Bản vẽ lưu được tuyến XYZ đang thiếu cao độ, kết quả điện phụ thuộc giữ trạng thái thiếu dữ liệu. Di chuyển một đỉnh đến cùng vị trí chiếu của đỉnh khác giữ đúng cao độ hoặc yêu cầu xác nhận dữ liệu mơ hồ. Bộ phục hồi nhận cả schema trước khảo sát và schema có nháp cá nhân. Phạm vi A02 là khối hộp quay quanh Z trong hệ trục cục bộ và tuyến polyline. Hồ sơ OEM, kiểm chuẩn solver và môi trường pilot nhiều máy có phép nghiệm thu riêng. [Phiếu M2 và tệp tải từ app](file:///D:/Codex-Resources/20-Research/PV-BESS/BESS-Design-Studio-Desktop/QA-commercial-M2/READOUT.md)
+
+## Bản tích hợp sau M2 · 29/11/2026
+
+Bản ứng dụng `37a5c100ebb689bb70e619f28d3bc041ac77f070` mở được tại [Studio cục bộ](http://127.0.0.1:43189/). Hai dự án thử nghiệm đi từ khảo sát đến báo cáo. Hải An có hai quyết định ở R9 / CAD 4. Thuận Bắc thiếu căn cứ dòng cho phép và ca nóng, trả về bước 7 tại R4 / CAD 2. Bản đóng gói Windows sửa lỗi nạp DLL khi xuất PDF. [Biên bản và điều kiện nghiệm thu tiếp](file:///D:/Codex-Resources/20-Research/PV-BESS/BESS-Design-Studio-Desktop/QA-commercial-workflow/READOUT.md)
+
+| Nhóm | Phạm vi có bằng chứng | Tiêu chí đang mở |
+|---|---|---|
+| T08–T12 | ERC định vị đúng cổng và tuyến, kiểm lại sau sửa CAD. Dòng hai chiều được đối chiếu với phép tính tay. API/MCP, hai worker trên một máy, cancel/retry và bài OpenFOAM Poiseuille đã chạy. | So dòng sự cố và bảo vệ, ca nhiệt có truyền nhiệt và số đo, đối chứng OEM và MATLAB/Simscape đúng cấu hình. |
+| T13–T16 | Tua lại theo asset, timestamp và revision, xử lý thiếu mẫu, nguồn theo edition và quyền, Chat hỏi rõ đơn vị, hủy/xác nhận và ghi audit. | Tín hiệu thực, nguồn OEM được cấp quyền và đánh giá nghiệp vụ hội thoại mở rộng. |
+| T17–T19 | Hồ sơ hai cấp, xuất theo revision, PDF/HTML/JSON/DXF/BOM, di trú và phục hồi bản sao, kiểm quyền theo vai ở API/PostgreSQL. | Máy Windows sạch và LAN hai máy, chứng thư, vận hành seat/offline theo chính sách đã chốt. |
+| T20–T22 | Đã ghi tình trạng của 224 ID trong workspace cục bộ. 7 hành động đặc thù có bằng chứng, 68 mở tới màn liên quan và 149 thiếu đường mở trực tiếp. Hai nhánh đã diễn tập trên app cùng bộ hồ sơ xuất. [Đối chiếu từng ID](file:///D:/Codex-Resources/20-Research/PV-BESS/BESS-Design-Studio-Desktop/QA-commercial-workflow/37a5c100ebb689bb70e619f28d3bc041ac77f070/coverage-224.csv) | Chốt phạm vi các edition, kiểm tải và điểm chạm còn thiếu trước phát hành. |
+
+Vòng 2 bắt đầu bằng dự án mới Đông Hải. Bộ đọc STEP độc lập, phép tính hình hộp quay 30°, DXF và BOM đã so với đầu vào khảo sát đã đăng ký dung sai. [Điều kiện, phép đo và tệp thực xuất](file:///D:/Codex-Resources/20-Research/PV-BESS/BESS-Design-Studio-Desktop/QA-commercial-workflow/1c698c5442a709997769c1aab010f6023ed2e7a3/heldout-cad/READOUT.md)
+
+Lần review độc lập của bản `37a5c10` trả về ba việc. Một tuyến thiếu căn cứ dòng cho phép có thể qua duyệt; kết quả chi tiết của bản xuất lịch sử còn mang nhãn hiện hành; ký hiệu revision thiết kế dễ nhầm với hồ sơ. Bản sửa đã bổ sung khai báo phạm vi từng tuyến, tách hiệu lực lúc ký với hiệu lực hiện tại và ghi nhãn thiết kế riêng. Ca Đông Hải còn tái hiện thiếu khung bao khi mở DXF bằng LibreOffice Draw. [Biên bản review trước sửa](file:///D:/Codex-Resources/20-Research/PV-BESS/BESS-Design-Studio-Desktop/QA-commercial-workflow/37a5c100ebb689bb70e619f28d3bc041ac77f070/review/REVIEW.md)
