@@ -123,7 +123,7 @@ def route_values(r, ports):
 
 
 class WorkspaceDesign(Model):
-    name: Key = "Thiết kế mới"
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] = "Thiết kế mới"
     case_id: Key = "CASE-01"
     time_zone: Key = "UTC"
     equipment: list[Equipment] = Field(default_factory=list, max_length=512)
@@ -133,6 +133,7 @@ class WorkspaceDesign(Model):
     profiles: list[Profile] = Field(default_factory=list, max_length=128)
     profile_id: Ref = ""
     evidence: list[Evidence] = Field(default_factory=list, max_length=512)
+    required_evidence_ids: list[Key] = Field(default_factory=list, max_length=512)
     reference_circuits: list[ReferenceCircuit] = Field(default_factory=list, max_length=256)
     thermal_source: Description = ""
     thermal_data_kind: Literal["supplied", "synthetic"] = "supplied"
@@ -145,6 +146,7 @@ class WorkspaceDesign(Model):
         for rows in (self.equipment, self.routes, self.cells, self.profiles, self.evidence, self.reference_circuits):
             unique((row.id for row in rows), "object")
         unique((f.time for f in self.frames), "frame")
+        unique(self.required_evidence_ids, "required evidence")
         ports = unique((p.id for eq in self.equipment for p in eq.ports), "port")
         positions = {p.id: p for eq in self.equipment for p in eq.ports}
         for r in self.routes:
@@ -215,9 +217,9 @@ def evaluate(design):
         if design.frame_coverage == "reported-group-extrema" and (
                 values_by_group.keys() != set(groups.values()) or any(len(v) < 2 for v in values_by_group.values())):
             missing_frames.append(f.time)
-        for group_id, values in values_by_group.items():
-            hot = max(values, key=values.get)
-            cold = min(values, key=values.get)
+        for group_id, values in sorted(values_by_group.items()):
+            hot = min(values, key=lambda cell: (-values[cell], cell))
+            cold = min((cell for cell in values if cell != hot), key=lambda cell: (values[cell], cell), default=hot)
             peak = values[hot]
             if tmax is None or peak > tmax["value"]:
                 tmax = {"cellId": hot, "groupId": group_id, "time": f.time, "value": peak}
@@ -246,6 +248,10 @@ def evaluate(design):
             "required-source", "1", True, "pass" if valid else "missing")
         if not valid:
             blockers.append(f"{item.id} · {item.label} · thiếu bằng chứng")
+    for missing in sorted(set(design.required_evidence_ids) - {e.id for e in design.evidence}):
+        row("evidence", missing, "available", "", "Danh mục bằng chứng bắt buộc", False, "boolean",
+            "required-source", "1", True, "missing")
+        blockers.append(f"{missing} · chưa có trong hồ sơ bằng chứng bắt buộc")
     if not design.evidence:
         blockers.append("Chưa khai báo bằng chứng bắt buộc của ca tính.")
     references = []

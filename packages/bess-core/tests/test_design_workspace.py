@@ -136,6 +136,31 @@ def test_existing_signature_expires_when_calculation_basis_changes(tmp_path):
     assert call("check_design_workspace", {"expectedRevision": 4})["decisions"] == []
 
 
+def test_source_frames_and_required_register_gate_physical_edits(tmp_path):
+    api = DesignWorkspace(tmp_path / "energy.db", "p", "x" * 200).dispatch
+    assert api("get_design_workspace", {})["design"]["name"] == "x" * 200
+    design = api("import_design_fixture", {"fixture": "an-phu-hold", "expectedRevision": 0})["design"]
+    design["profileId"] = "wide"
+    route = design["routes"][0]
+    route["toPortId"] = route["expectedToPortId"]
+    design["evidence"] = [item for item in design["evidence"] if item["id"] != "AP-HOT"]
+    design["frames"][0]["temperatures"] = {"C12": 43.1, "C04": 43.1}
+    saved = api("save_design_workspace", {"expectedRevision": 1, "design": design})
+    assert saved["analysis"]["thermal"]["tmax"] == api("get_design_workspace", {})["analysis"]["thermal"]["tmax"]
+    checked = api("check_design_workspace", {"expectedRevision": 2})
+    assert not checked["technicalReady"] and any("AP-HOT" in row for row in checked["analysis"]["blockers"])
+    design["evidence"].append({"id": "AP-HOT", "label": "Hot test", "available": True, "source": "TEST 02"})
+    route["currentA"] = 800
+    api("save_design_workspace", {"expectedRevision": 3, "design": design})
+    hot = api("check_design_workspace", {"expectedRevision": 4})
+    assert not hot["technicalReady"] and hot["analysis"]["electrical"][0]["lossW"] == 3241.6
+    assert hot["analysis"]["checkedSampleCount"] == 0 and not hot["analysis"]["thermal"]["sourceMatchesCase"]
+    assert all(r["status"] == "stale" for r in hot["analysis"]["results"] if r["domain"] == "thermal")
+    design["thermalSource"] = "Test dataset for revised 800 A case"
+    api("save_design_workspace", {"expectedRevision": 5, "design": design})
+    assert api("check_design_workspace", {"expectedRevision": 6})["technicalReady"]
+
+
 def test_native_local_projects_without_legacy_fixtures(tmp_path):
     fixtures = tmp_path / "empty-fixtures"
     fixtures.mkdir()

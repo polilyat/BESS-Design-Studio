@@ -27,6 +27,7 @@ def an_phu(fixture):
                                "fixedMilliohm": .280, "source": "dien_phan_tu.csv A · 8 phần tử"}],
         "frameCoverage": "reported-group-extrema",
         "thermalDataKind": "synthetic",
+        "requiredEvidenceIds": ["AP-THM-01", "AP-HOT"],
         "frames": [{"time": "15:40", "temperatures": {"C12": 43.1, "C04": 39.3}},
                    {"time": "17:05", "temperatures": {"C10": 42.6, "C07": 37.9}}],
         "thermalSource": "nhiet_khung_cell.csv: AP-THM-01 · AN_PHU_SO_LIEU_AB.xlsx, Cap_Nhiet!A15:E16",

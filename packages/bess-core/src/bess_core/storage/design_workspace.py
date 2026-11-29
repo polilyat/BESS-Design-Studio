@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints
 
-from ..design_workspace import WorkspaceDesign, evaluate
+from ..design_workspace import WorkspaceDesign, evaluate, route_values
 from ..design_workspace_samples import an_phu
 from ..models import DesignError, Model
 from .c1_review import AtRevision, encoded, now, require_revision
@@ -61,15 +61,59 @@ def geometry(design):
 
 def initial(name):
     design = WorkspaceDesign.model_validate({"name": name}).model_dump(by_alias=True)
-    return {"revision": 0, "designRevision": 0, "cadRevision": 0, "design": design, "check": None, "decisions": []}
+    return {"revision": 0, "designRevision": 0, "cadRevision": 0, "design": design, "check": None,
+            "thermalBasis": None, "decisions": []}
+
+
+def thermal_basis(design):
+    """Identify the modeled operating point and intended connected CAD geometry for supplied cell frames."""
+    model = WorkspaceDesign.model_validate(design)
+    ports = {p.id: p for eq in model.equipment for p in eq.ports}
+    circuits = []
+    for route in sorted(model.routes, key=lambda r: r.id):
+        # B0 frames can be for the intended connected design. ERC separately gates the actual endpoints.
+        connected = route.model_copy(update={"from_port_id": route.expected_from_port_id, "to_port_id": route.expected_to_port_id})
+        values = route_values(connected, ports)
+        circuits.append([route.id, route.expected_from_port_id, route.expected_to_port_id,
+                         [p.model_dump(by_alias=True) for p in route.points], route.current_a, route.temperature_c,
+                         values["lengthM"], values["returnLengthM"], values["resistanceMilliohm"], route.boundary])
+    used_ports = {p for r in model.routes for p in (r.expected_from_port_id, r.expected_to_port_id)}
+    return digest([model.case_id, model.time_zone, sorted((p, ports[p].x_mm, ports[p].y_mm) for p in used_ports),
+                   sorted((c.id, c.group_id) for c in model.cells), circuits])
+
+
+def supplied_frames(design):
+    return (design["thermalSource"], design["frames"])
+
+
+def restore_basis(conn, workspace):
+    if "thermalBasis" in workspace:
+        return
+    design = workspace["design"]
+    first = design
+    # Recover the input case from existing history once for workspaces saved by earlier versions.
+    for (payload,) in conn.execute("SELECT workspace_json FROM design_workspace_revision WHERE revision<=? ORDER BY revision DESC",
+                                   (workspace["revision"],)):
+        candidate = json.loads(payload)["design"]
+        if supplied_frames(candidate) != supplied_frames(design):
+            break
+        first = candidate
+    workspace["thermalBasis"] = thermal_basis(first) if design["frames"] else None
+    design.setdefault("requiredEvidenceIds", [item["id"] for item in first["evidence"]])
 
 
 def revised(old, design):
     updated = design.model_dump(by_alias=True)
     bind_reference_temperatures(updated, old["design"])
+    if "required_evidence_ids" not in design.model_fields_set:
+        updated["requiredEvidenceIds"] = old["design"].get("requiredEvidenceIds", [])
+    updated["requiredEvidenceIds"] = list(dict.fromkeys([*updated["requiredEvidenceIds"], *(e.id for e in design.evidence)]))
     if updated == old["design"]:
         return old
-    return {**old, "designRevision": old["designRevision"] + 1, "design": updated, "decisions": [],
+    basis = old.get("thermalBasis")
+    if supplied_frames(updated) != supplied_frames(old["design"]):
+        basis = thermal_basis(updated) if updated["frames"] else None
+    return {**old, "designRevision": old["designRevision"] + 1, "design": updated, "decisions": [], "thermalBasis": basis,
             "cadRevision": old["cadRevision"] + (geometry(updated) != geometry(old["design"]))}
 
 
@@ -89,6 +133,13 @@ def snapshot(project_id, workspace, latest):
     bind_reference_temperatures(workspace["design"], workspace["design"])
     design = WorkspaceDesign.model_validate(workspace["design"])
     analysis = evaluate(design)
+    source_basis = workspace["thermalBasis"]
+    current_basis = thermal_basis(workspace["design"]) if design.frames else None
+    stale_frames = bool(design.frames and source_basis != current_basis)
+    analysis["thermal"].update(sourceCaseBasis=source_basis, designCaseBasis=current_basis,
+                               sourceMatchesCase=bool(source_basis and not stale_frames))
+    if stale_frames:
+        analysis["blockers"].append("Thông số vật lý đã đổi. Cần nguồn hoặc khung nhiệt của ca tính hiện tại.")
     check = workspace["check"]
     version = workspace["designRevision"]
     active = bool(check and check["designRevision"] == version)
@@ -105,6 +156,9 @@ def snapshot(project_id, workspace, latest):
         elif domain == "thermal":
             d = workspace["design"]
             dependency = [d["frames"], d["cells"], d["thermalSource"], d["timeZone"], row.get("ruleSource")]
+            row.update(sourceCaseBasis=source_basis, designCaseBasis=current_basis)
+            if stale_frames:
+                row["status"] = "stale"
         else:
             dependency = row["source"]
         fingerprint = digest([row, dependency])
@@ -121,7 +175,7 @@ def snapshot(project_id, workspace, latest):
             row["validity"] = "current" if latest else "historical"
     analysis["affectedResultIds"] = changes
     analysis["checkedCount"] = len(analysis["results"]) if active else 0
-    analysis["checkedSampleCount"] = analysis["sampleCount"] if active and workspace["design"]["thermalSource"] else 0
+    analysis["checkedSampleCount"] = analysis["sampleCount"] if active and design.thermal_source and not stale_frames else 0
     analysis["independentlyVerifiedSampleCount"] = 0
     analysis["resultCount"] = len(analysis["results"])
     decisions = workspace["decisions"]
@@ -173,6 +227,7 @@ class DesignWorkspace:
             head = conn.execute("SELECT revision,workspace_json FROM design_workspace_revision "
                                 "ORDER BY revision DESC LIMIT 1").fetchone()
             saved = json.loads(head[1]) if head else initial(self.name)
+            restore_basis(conn, saved)
             revision = saved["revision"]
             if isinstance(params, Read):
                 selected = params.revision
@@ -181,6 +236,7 @@ class DesignWorkspace:
                     if selected and not row:
                         raise DesignError("unknown_revision", "Không tìm thấy phiên bản đã chọn.")
                     saved = json.loads(row[0]) if row else initial(self.name)
+                    restore_basis(conn, saved)
                 return snapshot(self.project_id, saved, saved["revision"] == revision)
             require_revision(params, revision)
             if isinstance(params, Export):
