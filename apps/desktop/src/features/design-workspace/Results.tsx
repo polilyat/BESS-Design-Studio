@@ -1,15 +1,27 @@
 import { useState } from 'react';
 import { Crosshair, FileDown } from 'lucide-react';
-import type { Analysis, ExportFormat, Result, Snapshot } from './contracts';
+import type { Analysis, ExportFormat, Result, Snapshot, Thermal } from './contracts';
 import type { ViewerSelection } from './EngineeringViewer';
 
 type Focus=(selection:ViewerSelection)=>void;
 const numberFormat = new Intl.NumberFormat('vi-VN', {maximumFractionDigits:4, useGrouping:false});
 export const display=(value:unknown):string=>value==null?'—':typeof value==='number'?numberFormat.format(value):typeof value==='object'?JSON.stringify(value):String(value);
 export const verdict=(state:string)=>({current:'Còn hiệu lực',unchanged:'Đầu vào còn nguyên',unchecked:'Chưa kiểm',stale:'Đã cũ',historical:'Lịch sử',modeled:'Đã tính',missing:'Thiếu dữ liệu',pass:'Đạt',fail:'Không đạt',insufficient:'Thiếu dữ liệu',unverified:'Chưa kiểm',blocked:'Bị chặn',ready:'Đủ điều kiện',draft:'Bản thiết kế',approved:'Đã duyệt kỹ thuật',step7:'Trả về bước 7',accepted:'Đã chấp thuận',declined:'Đã từ chối'}[state]??state);
-function Rows({rows}:{rows:Result[]}){
+export function ThermalConclusion({thermal}:{thermal:Thermal}) {
+  const status=thermal.assessment??'unchecked';
+  const label={pass:'Đạt tiêu chí nhiệt của ca hiện tại.',fail:'Không đạt tiêu chí nhiệt của ca hiện tại.',
+    insufficient:'Chưa đủ cơ sở kết luận cho ca hiện tại.',unchecked:'Chưa có kết luận nhiệt đã kiểm cho phiên bản này.'};
+  return <><p className="dw-thermal-status" role="status" data-assessment={status}>{label[status]}</p>
+    {!!thermal.reasons?.length&&<ul className="dw-thermal-reasons">{thermal.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}</>;
+}
+function verdictFor(row:Result,thermal:Thermal) {
+  if(row.domain==='thermal'&&thermal.assessment==='insufficient')return 'Chưa đủ cơ sở';
+  if(row.domain==='thermal'&&(!thermal.assessment||thermal.assessment==='unchecked'))return 'Chưa kiểm';
+  return verdict(row.status);
+}
+function Rows({rows,thermal}:{rows:Result[];thermal:Thermal}){
   return <div className="dw-tablewrap"><table><thead><tr><th>Đối tượng / ca</th><th>Quy tắc</th><th>Giá trị</th><th>Ngưỡng</th><th>Ranh giới đo / nguồn</th><th>Kết luận</th></tr></thead>
-  <tbody>{rows.map(r=><tr key={r.id}><td>{r.objectId}<small>{r.caseId} · {r.id}</small></td><td>{r.ruleId}<small>{r.ruleVersion}</small>{r.ruleSource&&<small>{r.ruleSource}</small>}</td><td>{display(r.value)} {r.unit}</td><td>{display(r.threshold)}</td><td>{display(r.boundary)}<small>{display(r.source)}</small></td><td>{verdict(r.status)}<small>{verdict(r.validity)}{r.checkedAt&&' · '+r.checkedAt}</small></td></tr>)}</tbody></table></div>;
+  <tbody>{rows.map(r=><tr key={r.id}><td>{r.objectId}<small>{r.caseId} · {r.id}</small></td><td>{r.ruleId}<small>{r.ruleVersion}</small>{r.ruleSource&&<small>{r.ruleSource}</small>}</td><td>{display(r.value)} {r.unit}</td><td>{display(r.threshold)}</td><td>{display(r.boundary)}<small>{display(r.source)}</small></td><td>{verdictFor(r,thermal)}<small>{verdict(r.validity)}{r.checkedAt&&' · '+r.checkedAt}</small></td></tr>)}</tbody></table></div>;
 }
 export function Results({analysis,focus}:{analysis:Analysis;focus:Focus}){
   const {tmax,delta}=analysis.thermal;
@@ -18,10 +30,10 @@ export function Results({analysis,focus}:{analysis:Analysis;focus:Focus}){
   return <section className="dw-editor"><h3>Kiểm tra điện và nhiệt</h3>
     <div className="dw-findings">{analysis.erc.map(r=><button className="dw-finding" key={r.id} data-status={r.status} onClick={()=>focus({kind:r.portId?'port':'route',id:r.portId||r.routeId,routeId:r.routeId,end:r.end})}>
       <Crosshair size={15}/><strong>{r.routeId}</strong><span>{r.portId||'Cổng chưa đấu'}</span><span>{r.message}</span><b>{verdict(r.status)}</b></button>)}</div>
-    {analysis.thermal.sourceMatchesCase===false && analysis.sampleCount>0 && <p className="dw-warning" role="status">Khung nhiệt đang hiển thị thuộc ca cũ. Bổ sung nguồn của ca hiện tại trong Điều kiện.</p>}
-    <div className="dw-thermal"><button className="button" data-status={peak?.status} disabled={!tmax} onClick={()=>tmax&&focus({kind:'cell',id:tmax.cellId,time:tmax.time,metric:'tmax'})}>Tmax {tmax?display(tmax.value)+' °C · '+tmax.cellId+' · '+tmax.time:'—'}{peak&&<b>{verdict(peak.status)}</b>}</button>
-    <button className="button" data-status={spread?.status} disabled={!delta} onClick={()=>delta&&focus({kind:'cell',id:delta.hotCellId,time:delta.time,metric:'delta'})}>ΔT {delta?display(delta.value)+' K · '+delta.hotCellId+' / '+delta.coldCellId+' · '+delta.time:'—'}{spread&&<b>{verdict(spread.status)}</b>}</button></div>
-    <details><summary>Kết quả và căn cứ ({analysis.results.length})</summary><Rows rows={analysis.results}/></details>
+    <ThermalConclusion thermal={analysis.thermal}/>
+    <div className="dw-thermal"><button className="button" data-status={analysis.thermal.assessment==='insufficient'?'missing':peak?.status} disabled={!tmax} onClick={()=>tmax&&focus({kind:'cell',id:tmax.cellId,time:tmax.time,metric:'tmax'})}>Tmax {tmax?display(tmax.value)+' °C · '+tmax.cellId+' · '+tmax.time:'—'}{peak&&<b>{verdictFor(peak,analysis.thermal)}</b>}</button>
+    <button className="button" data-status={analysis.thermal.assessment==='insufficient'?'missing':spread?.status} disabled={!delta} onClick={()=>delta&&focus({kind:'cell',id:delta.hotCellId,time:delta.time,metric:'delta'})}>ΔT {delta?display(delta.value)+' K · '+delta.hotCellId+' / '+delta.coldCellId+' · '+delta.time:'—'}{spread&&<b>{verdictFor(spread,analysis.thermal)}</b>}</button></div>
+    <details><summary>Kết quả và căn cứ ({analysis.results.length})</summary><Rows rows={analysis.results} thermal={analysis.thermal}/></details>
   </section>;
 }
 
