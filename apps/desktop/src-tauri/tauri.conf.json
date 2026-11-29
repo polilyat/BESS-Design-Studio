@@ -31,6 +31,7 @@
     "icon": ["icons/icon.ico"],
     "externalBin": ["binaries/bess-core"],
     "resources": {
+      "../../../deploy/studio_profile_recovery.py": "studio_profile_recovery.py",
       "../../../fixtures/40hc.json": "fixtures/40hc.json",
       "../../../fixtures/40hc-mechanical.json": "fixtures/40hc-mechanical.json",
       "../../../fixtures/module-mechanical.json": "fixtures/module-mechanical.json",
