@@ -215,7 +215,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
           const old=snapshot.analysis.electrical.find(r=>r.routeId===e.routeId);
           return <p key={e.routeId}><b>{e.routeId}</b> {electricalColumns.map(([key,label])=><span key={key}>{label} {display(old?.[key])} → {display(e[key])}</span>)}</p>;
         })}{!preview.analysis.electrical.length&&<p>{snapshot.design.equipment.length} → {preview.design.equipment.length} thiết bị · {snapshot.design.cells.length} → {preview.design.cells.length} cell</p>}</section>}
-        <div hidden={tab!=='survey'}><SurveyImport snapshot={snapshot} call={call} canEdit={surveyWriteAllowed}
+        <div hidden={tab!=='survey'}><SurveyImport snapshot={snapshot} call={call} active={tab==='survey'} canEdit={surveyWriteAllowed}
           busy={busy} dirty={dirty} onCommit={commitSurvey} onConditions={()=>setTab('conditions')}/></div>
         {tab==='cad'&&<CadAssemblyEditor model={design.cadModel??emptyCadModel} equipment={design.equipment}
           geometry={cadGeometry} savedGeometry={snapshot.cadGeometry} locked={busy} canEdit={editAllowed}

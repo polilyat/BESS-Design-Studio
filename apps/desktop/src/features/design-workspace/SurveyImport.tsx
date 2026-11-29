@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { problem } from './transport';
-import type { PointMm, Snapshot, SurveyInput, SurveyMapping, SurveyPreview, SurveySite, WorkspaceCall } from './contracts';
+import type { PointMm, SavedSurveyDraft, Snapshot, SurveyDraftContent, SurveyDraftState, SurveyInput, SurveyMapping, SurveyPreview, SurveySite, WorkspaceCall } from './contracts';
 
 const mappingFields = [
   ['equipmentId', 'Thiết bị'], ['portId', 'Cổng'], ['x', 'Tọa độ X'], ['y', 'Tọa độ Y'], ['unit', 'Đơn vị'],
@@ -20,12 +20,12 @@ const pageSize = 50;
 
 type SurveyFile = Pick<SurveyInput, 'filename' | 'csvText'> & Pick<SurveyPreview, 'headers'>;
 type Props = {
-  snapshot: Snapshot; call: WorkspaceCall; canEdit: boolean; busy: boolean; dirty: boolean;
+  snapshot: Snapshot; call: WorkspaceCall; active:boolean; canEdit: boolean; busy: boolean; dirty: boolean;
   onCommit: (input: SurveyInput) => Promise<boolean>;
   onConditions: () => void;
 };
 
-export function SurveyImport({ snapshot, call, canEdit, busy, dirty, onCommit, onConditions }: Props) {
+export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onCommit, onConditions }: Props) {
   const request = useRef(0);
   const [file, setFile] = useState<SurveyFile>();
   const [mapping, setMapping] = useState(emptyMapping);
@@ -35,11 +35,32 @@ export function SurveyImport({ snapshot, call, canEdit, busy, dirty, onCommit, o
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [draftState, setDraftState] = useState<SurveyDraftState>();
+  const [linkedVersion, setLinkedVersion] = useState<number>();
+  const [linkedContent, setLinkedContent] = useState<SurveyDraftContent>();
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const draftRequest = useRef(0);
+  useEffect(() => {
+    if (!active || !canEdit) return;
+    const ticket = ++draftRequest.current;
+    call('get_design_survey_draft',{}).then(data => {
+      if (ticket === draftRequest.current) setDraftState(data);
+    }, err => { if(ticket === draftRequest.current) setError(problem(err)); });
+    return () => {draftRequest.current++;};
+  },[call,active,canEdit,refresh]);
+  const working:SurveyDraftContent|undefined = file ? {filename:file.filename,csvText:file.csvText,
+    sourceVersion:sourceVersion.trim(),mapping,siteSurvey} : undefined;
+  const currentLink = linkedVersion!==undefined && linkedVersion===draftState?.draftVersion
+    && draftState.baseRevision===snapshot.revision && working?.filename===linkedContent?.filename
+    && working?.csvText===linkedContent?.csvText && working?.sourceVersion===linkedContent?.sourceVersion
+    && mappingFields.every(([key])=>mapping[key]===linkedContent?.mapping[key])
+    && [...textFields,...numberFields].every(([key])=>siteSurvey[key]===linkedContent?.siteSurvey?.[key]);
   useEffect(() => () => { request.current++; }, []);
 
   const last = snapshot.surveyImports?.at(-1);
   const currentReview = review?.preview.baseRevision === snapshot.revision ? review : undefined;
-  const blocked = busy || dirty;
+  const blocked = busy || dirty || draftBusy;
   const completeMapping = mappingFields.every(([key]) => mapping[key])
     && new Set(Object.values(mapping)).size === mappingFields.length;
   const canPreview = !!file?.headers.length && !!sourceVersion.trim() && completeMapping && !blocked && !loading;
@@ -54,6 +75,38 @@ export function SurveyImport({ snapshot, call, canEdit, busy, dirty, onCommit, o
     setLoading(false);
     setMessage(status);
     setError('');
+    setLinkedVersion(undefined); setLinkedContent(undefined);
+  }
+
+  async function draftAction(action:'save'|'open'|'discard') {
+    if(!draftState || blocked || loading || !canEdit)return;
+    setDraftBusy(true); setError(''); setMessage('');
+    try {
+      if(action==='save' && working) {
+        const next=await call('save_design_survey_draft',{...working,expectedRevision:snapshot.revision,
+          expectedDraftVersion:linkedVersion??draftState.draftVersion});
+        setDraftState(next);setLinkedVersion(next.draftVersion);setLinkedContent(working);
+        setMessage('Đã lưu nháp khảo sát riêng của bạn. Phiên bản thiết kế giữ nguyên.');
+      } else if(action==='discard') {
+        const next=await call('discard_design_survey_draft',{expectedDraftVersion:linkedVersion??draftState.draftVersion});
+        setDraftState(next); clear('Đã xóa nháp khảo sát đã lưu.');
+      } else if(action==='open') {
+        const state:SavedSurveyDraft=await call('get_design_survey_draft',{});
+        setDraftState(state);
+        const draft=state.draft;
+        if (!draft) {clear('Chưa có nháp khảo sát đã lưu.');return;}
+        const restored = {...draft,siteSurvey:draft.siteSurvey??{}};
+        const headerRequest={...restored,expectedRevision:snapshot.revision,sourceVersion:draft.sourceVersion||'1'};
+        await readPreview(headerRequest, preview=>{
+          setFile({filename:draft.filename,csvText:draft.csvText,headers:preview.headers});
+          setMapping(draft.mapping);setSourceVersion(draft.sourceVersion);setSiteSurvey(restored.siteSurvey);
+          setLinkedVersion(state.draftVersion);setLinkedContent(restored);
+          setMessage('Đã mở nháp khảo sát · hồ sơ nền '+draft.baseRevision+'.');
+          if(!preview.valid)setReview({input:headerRequest,preview});
+        });
+      }
+    } catch(err){setError(problem(err));setRefresh(n=>n+1);}
+    finally{setDraftBusy(false);}
   }
 
   async function readPreview(input: SurveyInput, receive: (preview: SurveyPreview) => void) {
@@ -126,7 +179,10 @@ export function SurveyImport({ snapshot, call, canEdit, busy, dirty, onCommit, o
   async function commit() {
     if (!currentReview?.preview.valid || !canEdit || blocked || loading) return;
     setReview(undefined);
-    if (await onCommit(currentReview.input)) clear();
+    if (linkedVersion!==undefined && !currentLink) return;
+    if (await onCommit({...currentReview.input,...(currentLink?{draftVersion:linkedVersion}:{})})) {
+      clear();setRefresh(n=>n+1);
+    }
   }
 
   return <section className="dw-editor dw-survey" aria-labelledby="dw-survey-title">
@@ -139,6 +195,11 @@ export function SurveyImport({ snapshot, call, canEdit, busy, dirty, onCommit, o
     <p>Tệp CSV UTF-8 phân cách bằng dấu phẩy. Mỗi dòng ghi một cổng và đơn vị dài của tọa độ X, Y.</p>
     {!canEdit && <p>Quyền chỉ đọc · Có thể xem trước khảo sát.</p>}
     {dirty && <p role="status">Lưu hoặc hủy bản nháp thiết kế trước khi nhập khảo sát.</p>}
+    {canEdit && draftState?.hasDraft && <div className="dw-survey-context">
+      <strong>Nháp khảo sát cá nhân · bản {draftState.draftVersion} · hồ sơ nền {draftState.baseRevision}</strong>
+      <button className="button" disabled={blocked||loading} onClick={()=>void draftAction('open')}>Mở nháp đã lưu</button>
+      <button className="button" disabled={blocked||loading} onClick={()=>void draftAction('discard')}>Xóa nháp đã lưu</button>
+    </div>}
     <form onSubmit={event => {
       event.preventDefault();
       if (!file || !canPreview) return;
@@ -198,10 +259,14 @@ export function SurveyImport({ snapshot, call, canEdit, busy, dirty, onCommit, o
         </details>
         <div className="dw-fields">
           <button className="button" disabled={!canPreview}>Xem trước khảo sát</button>
+          {canEdit && file && <button type="button" className="button"
+            disabled={!draftState||!file.csvText||currentLink||(draftState.hasDraft&&linkedVersion===undefined)}
+            onClick={()=>void draftAction('save')}>Lưu nháp khảo sát</button>}
           {currentReview?.preview.valid && <button type="button" className="button primary"
-            disabled={!canEdit || loading} onClick={() => void commit()}>Áp dụng nhập khảo sát</button>}
+            disabled={!canEdit || loading || (linkedVersion!==undefined&&!currentLink)} onClick={() => void commit()}>Áp dụng nhập khảo sát</button>}
         </div>
       </fieldset>
+      {linkedVersion!==undefined&&!currentLink&&<p>Nháp đã thay đổi. Lưu nháp trên phiên bản hiện tại trước khi áp dụng.</p>}
       {(file || loading || error || Object.keys(siteSurvey).length > 0 || sourceVersion !== '1') &&
         <button type="button" className="button" disabled={busy} onClick={() => clear('Đã hủy nhập khảo sát.')}>Hủy nhập</button>}
     </form>

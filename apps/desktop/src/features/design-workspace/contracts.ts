@@ -6,8 +6,11 @@ export type SurveySite = {
 };
 export type SurveyInput = {
   expectedRevision: number; filename: string; csvText: string; sourceVersion: string;
-  mapping: SurveyMapping; siteSurvey?: SurveySite;
+  mapping: SurveyMapping; siteSurvey?: SurveySite; draftVersion?: number;
 };
+export type SurveyDraftContent = Omit<SurveyInput,'expectedRevision'|'draftVersion'>;
+export type SurveyDraftState = {projectId:string; headRevision:number; draftVersion:number; hasDraft:boolean; baseRevision:number|null};
+export type SavedSurveyDraft = SurveyDraftState & {draft:(SurveyDraftContent & {baseRevision:number;savedAt:string})|null};
 export type SurveyPreview = {
   projectId: string; baseRevision: number; headers: string[]; filename: string; sha256: string; sourceVersion: string;
   valid: boolean;
@@ -125,6 +128,9 @@ export type CadClearance = {
   horizontalMm: number; verticalMm: number; distanceMm: number; clash: boolean; unit: 'mm'; method: string;
 };
 export type WorkspaceCalls = {
+  get_design_survey_draft: {params:Record<string,never>;result:SavedSurveyDraft};
+  save_design_survey_draft: {params:SurveyDraftContent & {expectedRevision:number;expectedDraftVersion:number};result:SurveyDraftState};
+  discard_design_survey_draft: {params:{expectedDraftVersion:number};result:SurveyDraftState};
   measure_design_cad_clearance: {params:{expectedRevision:number;firstId:string;secondId:string};result:CadClearance};
   preview_design_assistant_waypoint: {params:WaypointRequest;result:WaypointProposal};
   record_design_assistant_waypoint_input: {params:Pick<WaypointRequest,'expectedRevision'|'routeId'|'waypointIndex'> & {missingDimensions:MissingDimensions};result:Snapshot};
