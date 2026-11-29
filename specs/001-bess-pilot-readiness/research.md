@@ -1,0 +1,4 @@
+# Cơ sở bàn giao
+Nguồn sản phẩm: docs/DESIGN_WORKSPACE.md; docs/STUDIO_WINDOWS_BUILD.md; docs/C1_REVIEW_API_MCP.md; docs/QUY_TRINH_NGHIEM_THU.md; SYSTEM_DESIGN.md. Bằng chứng RC2 ngày 29/11/2026 ở D:/Codex-Resources/20-Research/PV-BESS/BESS-Design-Studio-Desktop/QA-0.9.8/REVIEW-RC2.md và RC2-Native-61ce2099/README.md bên cạnh.
+Đã có dữ liệu hồi quy tổng hợp, thử hai nhánh native và đối chiếu tệp xuất. Cơ chế ký diễn tập trên một máy khác với phân quyền server. Chữ ký Windows, cài/nâng cấp sạch, hai máy vật lý và đối chiếu OEM còn mở. Khi có nguồn mới, ghi locator, phiên bản, quyền sử dụng và tác động tới claim.
+Lỗi OCCT trên full suite một tiến trình được ghi trong docs/DESIGN_WORKSPACE.md. Nếu thay đổi CAD/OCCT, lưu cả kết quả từng module và kết quả cùng tiến trình để reviewer đánh giá phạm vi.
