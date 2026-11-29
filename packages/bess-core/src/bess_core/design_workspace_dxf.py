@@ -7,6 +7,8 @@ EQUIPMENT_PORT locates declared terminals. CAD_PART stores each placed prism's c
 footprint, base elevation and height. CAD_ASSEMBLY stores placement frame origins.
 """
 import json
+from hashlib import sha256
+import re
 
 
 LAYERS = {"CABLE_ROUTE": 5, "ROUTE_ANCHOR": 3, "EQUIPMENT_PORT": 7, "INTENDED_PORT": 4,
@@ -59,6 +61,15 @@ def export_workspace_dxf(snapshot):
 
     instances = (snapshot.get("cadGeometry") or {}).get("instances", [])
     layers = {**LAYERS, "CAD_PART": 3, "CAD_ASSEMBLY": 4} if instances else LAYERS
+    mechanical = {}
+    layer_names = {}
+    for item in (design.get("cadModel") or {}).get("layers") or []:
+        key = item["id"]
+        slug = re.sub(r"[^A-Za-z0-9_-]+", "_", key)[:32].strip("_") or "LAYER"
+        name = "BESS_" + slug + "_" + sha256(key.encode("utf8")).hexdigest()[:16]
+        mechanical[name] = item
+        layer_names[key] = name
+    layers = {**layers, **dict.fromkeys(mechanical, 3)}
     route_results = {row["routeId"]: row for row in snapshot["analysis"]["electrical"]}
     if any(row.get("geometryMode") == "incomplete-xyz" for row in route_results.values()):
         layers = {**layers, "ROUTE_PROJECTION": 2}
@@ -68,8 +79,11 @@ def export_workspace_dxf(snapshot):
         (100, "AcDbRegAppTableRecord"), (2, "BESS_STUDIO"), (70, 0), (0, "ENDTAB"),
         (0, "TABLE"), (2, "LAYER"), (70, len(layers)))
     for name, color in layers.items():
+        layer = mechanical.get(name)
         add((0, "LAYER"), (100, "AcDbSymbolTableRecord"), (100, "AcDbLayerTableRecord"), (2, name),
-            (70, 0), (62, color), (6, "CONTINUOUS"))
+            (70, 4 if layer and layer["locked"] else 0), (62, color), (6, "CONTINUOUS"))
+        if layer:
+            attach(layer)
     add((0, "ENDTAB"), (0, "ENDSEC"), (0, "SECTION"), (2, "ENTITIES"))
 
     ports = {p["id"]: (p["xMm"], p["yMm"]) for eq in design["equipment"] for p in eq["ports"]}
@@ -104,16 +118,19 @@ def export_workspace_dxf(snapshot):
         info = {key: instance[key] for key in ("id", "definitionId", "kind", "parentId", "anchorPortId",
                                                 "worldOriginMm", "worldYawDeg", "sizeMm")}
         origin = instance["worldOriginMm"]
+        assigned = layer_names.get(instance.get("layerId"))
+        if assigned:
+            info.update(layerId=instance["layerId"], layerLocked=mechanical[assigned]["locked"])
         if instance["kind"] == "assembly":
-            point("CAD_ASSEMBLY", origin, info, origin[2])
+            point(assigned or "CAD_ASSEMBLY", origin, info, origin[2])
         else:
             outline = instance["outlineMm"]
-            start("LWPOLYLINE", "CAD_PART", "AcDbPolyline")
+            start("LWPOLYLINE", assigned or "CAD_PART", "AcDbPolyline")
             add((90, len(outline)), (70, 1), (38, origin[2]), (39, instance["sizeMm"][2]))
             for x, y, _ in outline:
                 add((10, x), (20, y))
             attach(info)
-        text("LABEL", (origin[0], origin[1] + size / 2), size, instance["id"])
+        text(assigned or "LABEL", (origin[0], origin[1] + size / 2), size, instance["id"])
     for eq in design["equipment"]:
         for p in eq["ports"]:
             xy = ports[p["id"]]

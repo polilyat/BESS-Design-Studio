@@ -26,6 +26,7 @@ type ViewerProps = {
   cadDraft?: boolean;
   savedCadGeometry?: CadGeometry;
   canMoveCad?: boolean;
+  cadLocks?: ReadonlyMap<string,string>;
   onMoveCad?: (id: string, positionMm: CadVector, expectedDesign: Design) => void;
 };
 
@@ -112,7 +113,7 @@ type CadDrag = CadMoveTarget & {
 };
 
 function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, proposedRoute, cadGeometry, cadDraft,
-  savedCadGeometry, canMoveCad, onMoveCad }: ViewerProps) {
+  savedCadGeometry, canMoveCad, cadLocks, onMoveCad }: ViewerProps) {
   const plan = mode === 'plan';
   const cadInstances = plan ? cadGeometry?.instances ?? noCadInstances : noCadInstances;
   const hasDrawing = cadInstances.length > 0 || design.equipment.length > 0 || design.routes.length > 0;
@@ -284,7 +285,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
 
   function cadMoveTarget(placed: CadPlaced): CadMoveTarget | undefined {
     const instance = modelInstances.get(placed.id);
-    if (!cadMoveReady || !instance || instance.anchorPortId) return;
+    if (!cadMoveReady || !instance || instance.anchorPortId || cadLocks?.has(placed.id)) return;
     const parent = instance.parentId ? worldInstances.get(instance.parentId) : undefined;
     if (instance.parentId && !parent) return;
     return { placed, instance, parentYaw: parent?.worldYawDeg ?? 0 };
@@ -449,7 +450,8 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
             value={gridText} aria-invalid={!validGrid} onChange={event => setGridText(event.target.value)} /></label>}
           {snap && !validGrid && <span role="status">Bước lưới phải lớn hơn 0 và tối đa 1.000.000.000 mm.</span>}
           {selectedInstance?.anchorPortId && <span>XY khóa tại cổng {selectedInstance.anchorPortId}</span>}
-          {!selectedInstance?.anchorPortId && <span>Kéo hoặc dùng phím mũi tên · Shift ×10 · Esc hủy kéo</span>}
+          {selectedInstance && cadLocks?.has(selectedInstance.id) && <span>Khóa theo lớp {cadLocks.get(selectedInstance.id)}</span>}
+          {!selectedInstance?.anchorPortId && !cadLocks?.has(selectedInstance?.id??'') && <span>Kéo hoặc dùng phím mũi tên · Shift ×10 · Esc hủy kéo</span>}
         </>}
       </div>}
       <div className="engineering-viewer-zoom" role="group" aria-label="Tỷ lệ hiển thị">

@@ -98,6 +98,12 @@ def cad_section(snapshot):
                        [(row["id"], row["definitionId"], row["parentId"] or row["anchorPortId"] or "Gốc công trình",
                          " / ".join(display(axis) for axis in row["worldOriginMm"]), row["worldYawDeg"])
                         for row in geometry["instances"]])
+    layers = (snapshot["design"].get("cadModel") or {}).get("layers") or []
+    if layers:
+        placements += table(("Lớp CAD", "Tên", "Trạng thái", "Mã cấu kiện"),
+                            [(layer["id"], layer["label"], "Đã khóa" if layer["locked"] else "Có thể chỉnh",
+                              ", ".join(row["id"] for row in geometry["instances"] if row.get("layerId") == layer["id"]))
+                             for layer in layers])
     bill = table(("Định nghĩa", "Tên", "Số lượng lắp"), [(row["definitionId"], row["label"], row["quantity"])
                                                          for row in geometry["bom"]])
     hits = geometry["clashes"]

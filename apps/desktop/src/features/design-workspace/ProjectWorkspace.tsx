@@ -3,6 +3,7 @@ import { Box, Cable, CheckCheck, CircuitBoard, ClipboardCheck, Eye, FolderInput,
 import { EngineeringViewer, type ViewerSelection } from './EngineeringViewer';
 import { CadAssemblyEditor, cadOriginLabel, emptyCadModel } from './CadAssemblyEditor';
 import { CadInspection } from './CadInspection';
+import { protectedCadBranches } from './CadLayers';
 import { CableElevation } from './CableElevation';
 import { CableBends } from './CableBends';
 import { Conditions } from './Conditions';
@@ -51,6 +52,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const dirty=!!latestDraft;
   const design=latestDraft?.design??snapshot?.design;
   const cadGeometry=latestDraft ? (preview?.cadGeometry??latestDraft.cadGeometry) : snapshot?.cadGeometry;
+  const cadLocks=useMemo(()=>protectedCadBranches(design?.cadModel??undefined,snapshot?.design.cadModel??undefined),[design?.cadModel,snapshot?.design.cadModel]);
   const editAllowed=project.role!=='viewer';
   const surveyWriteAllowed=project.role ? ['owner','reviewer','editor'].includes(project.role) : personal;
   const analysis=preview?.analysis??(!dirty?snapshot?.analysis:undefined);
@@ -226,7 +228,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
       <span className="mono">{design.caseId}</span></header>
       <EngineeringViewer design={design} analysis={analysis??null} selection={displayedSelection} mode={mode} onSelect={choose} onMoveRoutePoint={move}
         cadGeometry={cadGeometry} cadDraft={dirty&&cadGeometry!==snapshot.cadGeometry} savedCadGeometry={dirty?snapshot.cadGeometry:undefined}
-        canMoveCad={editAllowed&&!busy} onMoveCad={moveCad}
+        canMoveCad={editAllowed&&!busy} cadLocks={cadLocks} onMoveCad={moveCad}
         proposedRoute={activeProposal?.preview.design.routes.find(r=>r.id===activeProposal.routeId)}/>
       </section>
       <div className="dw-detail"><nav className="dw-tabs" aria-label="Bảng kỹ thuật">{tabs.map(([id,title,Icon])=><button key={id} aria-pressed={tab===id} onClick={()=>{
@@ -242,7 +244,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
         {tab==='cad'&&cadGeometry&&<CadInspection key={snapshot.projectId+'-'+snapshot.revision+'-'+history.past.length}
           detailsRef={inspectionPanel} geometry={cadGeometry} selectionId={selectedCad?.id} onSelect={selectCad}
           measure={dirty?undefined:(firstId,secondId)=>call('measure_design_cad_clearance',{expectedRevision:snapshot.revision,firstId,secondId})}/>}
-        {tab==='cad'&&<CadAssemblyEditor model={design.cadModel??emptyCadModel} equipment={design.equipment}
+        {tab==='cad'&&<CadAssemblyEditor model={design.cadModel??emptyCadModel} savedModel={snapshot.design.cadModel??undefined} equipment={design.equipment}
           geometry={cadGeometry} savedGeometry={snapshot.cadGeometry} locked={busy} canEdit={editAllowed}
           selectedId={displayedSelection?.kind==='cad'?displayedSelection.id:undefined} select={selectCad} stage={stageCad}/>}
         {tab==='equipment'&&<fieldset disabled={!editAllowed||busy}><EquipmentEditor design={design} edit={edit} select={choose}/>

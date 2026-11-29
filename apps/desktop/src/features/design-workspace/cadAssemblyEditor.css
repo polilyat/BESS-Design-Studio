@@ -3,6 +3,10 @@
   border-block: 1px solid var(--line);
 }
 
+.dw-cad-layers { margin: 8px 0; padding: 0; list-style: none; }
+.dw-cad-layers li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 5px 0; }
+.dw-cad-layers li span { margin-inline-end: auto; }
+
 .dw-cad-heading {
   flex-wrap: wrap;
   gap: 0 8px;

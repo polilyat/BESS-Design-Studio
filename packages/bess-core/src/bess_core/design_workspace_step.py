@@ -81,7 +81,13 @@ def _document(snapshot, design):
         TDataStd_Name.Set_s(label, TCollection_ExtendedString(token))
         products[token] = (_json(identity), name, _json(metadata))
 
-    product(root, ["project", project["projectId"]], root_name, {**project, "unit": "mm", "upAxis": "Z", "scope": "mechanical-parts"})
+    metadata = {**project, "unit": "mm", "upAxis": "Z", "scope": "mechanical-parts"}
+    if cad.layers:
+        metadata["mechanicalLayers"] = [
+            {**layer.model_dump(), "occurrenceIds": sorted(i.id for i in instances.values()
+                                                          if i.id in included and i.layer_id == layer.id)}
+            for layer in cad.layers]
+    product(root, ["project", project["projectId"]], root_name, metadata)
     labels, part_labels = {}, {}
     for instance in instances.values():
         if instance.id not in included:

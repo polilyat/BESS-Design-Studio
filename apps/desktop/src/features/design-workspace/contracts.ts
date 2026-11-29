@@ -40,11 +40,13 @@ export type CadDefinition = {
 };
 export type CadInstance = {
   id: string; definitionId: string; positionMm: CadVector; yawDeg: number; parentId?: string | null; anchorPortId?: string | null;
+  layerId?: string | null;
 };
-export type CadModel = { definitions: CadDefinition[]; instances: CadInstance[] };
+export type CadLayer = { id:string; label:string; locked:boolean };
+export type CadModel = { definitions: CadDefinition[]; instances: CadInstance[]; layers?:CadLayer[] };
 export type CadPlaced = Pick<CadDefinition, 'label' | 'kind' | 'sizeMm'> &
   Pick<CadInstance, 'id' | 'definitionId' | 'parentId' | 'anchorPortId'> &
-  { worldOriginMm: CadVector; worldYawDeg: number; outlineMm: CadVector[] };
+  { worldOriginMm: CadVector; worldYawDeg: number; outlineMm: CadVector[]; layerId?:string; layerLocked?:boolean };
 export type CadGeometry = {
   unit: 'mm'; instances: CadPlaced[];
   bom: { definitionId: string; label: string; kind: CadDefinition['kind']; quantity: number }[];

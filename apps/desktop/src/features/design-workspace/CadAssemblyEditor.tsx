@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { CadDefinition, CadGeometry, CadInstance, CadModel, CadPlaced, CadVector, Equipment } from './contracts';
 import { display } from './Results';
 import { CadCopyControls } from './CadCopyControls';
+import { CadLayers, protectedCadBranches } from './CadLayers';
 import './cadAssemblyEditor.css';
 
 export const emptyCadModel: CadModel = { definitions: [], instances: [] };
@@ -12,6 +13,7 @@ const dimensions = ['Rộng', 'Sâu', 'Cao'];
 
 type Props = {
   model: CadModel;
+  savedModel?: CadModel;
   equipment: Equipment[];
   geometry?: CadGeometry;
   savedGeometry?: CadGeometry;
@@ -25,7 +27,7 @@ type Props = {
 const field = (data: FormData, name: string) => String(data.get(name) ?? '').trim();
 const number = (data: FormData, name: string) => Number(field(data, name));
 
-export function CadAssemblyEditor({ model, equipment, geometry, savedGeometry, selectedId, locked, canEdit, select, stage }: Props) {
+export function CadAssemblyEditor({ model, savedModel, equipment, geometry, savedGeometry, selectedId, locked, canEdit, select, stage }: Props) {
   const [definitionId, setDefinitionId] = useState('');
   const [libraryOpen, setLibraryOpen] = useState(!model.definitions.length);
   const definition = model.definitions.find(item => item.id === definitionId);
@@ -34,11 +36,13 @@ export function CadAssemblyEditor({ model, equipment, geometry, savedGeometry, s
   const saved = savedGeometry?.instances.find(item => item.id === selectedId);
   const definitions = new Map(model.definitions.map(item => [item.id, item]));
   const editDisabled = locked || !canEdit;
+  const protectedLayer = instance && protectedCadBranches(model,savedModel).get(instance.id);
 
   return <section className="dw-editor dw-cad-editor" aria-labelledby="dw-cad-title">
     <h3 id="dw-cad-title">Cụm lắp trên mặt bằng</h3>
     <p>Gốc mỗi chi tiết là góc nhỏ nhất theo XYZ. Góc dương quay ngược chiều kim đồng hồ quanh +Z.</p>
     {!canEdit && <p>Quyền chỉ đọc · Có thể xem vị trí và xuất hồ sơ đã lưu.</p>}
+    <CadLayers model={model} saved={savedModel} disabled={editDisabled} stage={next=>stage(next,selectedId)}/>
     <details open={libraryOpen} onToggle={event => setLibraryOpen(event.currentTarget.open)} className="dw-cad-library">
       <summary>Thư viện CAD ({model.definitions.length})</summary>
       <fieldset disabled={editDisabled}>
@@ -61,7 +65,7 @@ export function CadAssemblyEditor({ model, equipment, geometry, savedGeometry, s
     {!!model.instances.length && <div className="dw-tablewrap">
       <table aria-label="Cụm lắp trên mặt bằng">
         <thead><tr><th scope="col">Mã instance</th><th scope="col">Định nghĩa</th><th scope="col">Mốc đặt</th>
-          <th scope="col">XYZ bản vẽ (mm)</th><th scope="col">Góc Z bản vẽ</th></tr></thead>
+          <th scope="col">XYZ bản vẽ (mm)</th><th scope="col">Góc Z bản vẽ</th>{!!model.layers?.length&&<th scope="col">Lớp CAD</th>}</tr></thead>
         <tbody>{model.instances.map(item => {
           const world = geometry?.instances.find(candidate => candidate.id === item.id);
           return <tr key={item.id} data-selected={selectedId === item.id}>
@@ -70,21 +74,23 @@ export function CadAssemblyEditor({ model, equipment, geometry, savedGeometry, s
             <td>{item.parentId ?? item.anchorPortId ?? 'Mốc bản vẽ'}</td>
             <td className="mono">{world ? world.worldOriginMm.map(display).join(' / ') : '—'}</td>
             <td className="mono">{world ? display(world.worldYawDeg) + '°' : '—'}</td>
+            {!!model.layers?.length&&<td>{item.layerId??'—'}</td>}
           </tr>;
         })}</tbody>
       </table>
     </div>}
     {placed && <CadPosition placed={placed} saved={saved} />}
-    {instance && <CadCopyControls key={instance.id} model={model} instance={instance} locked={editDisabled} stage={stage}/>}
+    {protectedLayer&&<p role="status">Vị trí hoặc cấu kiện con thuộc lớp đang khóa <b>{protectedLayer}</b>. Lưu thao tác mở khóa trước khi chỉnh.</p>}
+    {instance && <CadCopyControls key={instance.id} model={model} instance={instance} locked={editDisabled||!!protectedLayer} stage={stage}/>}
     {!!model.definitions.length && <fieldset disabled={editDisabled}>
       <div className="dw-fields">
         <h4>{instance ? 'Vị trí ' + instance.id : 'Đặt instance'}</h4>
         {instance && <button type="button" className="button" onClick={() => select(undefined)}>Đặt instance mới</button>}
       </div>
-      <InstanceForm key={JSON.stringify(instance)} instance={instance} model={model} equipment={equipment}
+      <fieldset disabled={!!protectedLayer}><InstanceForm key={JSON.stringify(instance)} instance={instance} model={model} savedModel={savedModel} equipment={equipment}
         apply={next => stage({ ...model, instances: instance
           ? model.instances.map(item => item.id === instance.id ? next : item)
-          : [...model.instances, next] }, next.id)} />
+          : [...model.instances, next] }, next.id)} /></fieldset>
     </fieldset>}
     {!!geometry?.clashes.length && <section aria-label="Va chạm chi tiết" className="dw-cad-clashes">
       <h4>Va chạm chi tiết ({geometry.clashes.length})</h4>
@@ -149,8 +155,8 @@ function DefinitionForm({ definition, apply, existingIds }: {
   </form>;
 }
 
-function InstanceForm({ instance, model, equipment, apply }: {
-  instance?: CadInstance; model: CadModel; equipment: Equipment[]; apply: (instance: CadInstance) => Promise<boolean>;
+function InstanceForm({ instance, model, savedModel, equipment, apply }: {
+  instance?: CadInstance; model: CadModel; savedModel?: CadModel; equipment: Equipment[]; apply: (instance: CadInstance) => Promise<boolean>;
 }) {
   const [binding, setBinding] = useState(instance?.anchorPortId ? 'port' : instance?.parentId ? 'assembly' : 'world');
   const [error, setError] = useState('');
@@ -168,6 +174,7 @@ function InstanceForm({ instance, model, equipment, apply }: {
     setError('');
     void apply({
       id, definitionId: field(data, 'definition'), yawDeg: number(data, 'yaw'),
+      ...(model.layers?.length || instance?.layerId ? {layerId: field(data,'layer') || null} : {}),
       positionMm: binding === 'port' ? [0, 0, number(data, 'axis2')] : [number(data, 'axis0'), number(data, 'axis1'), number(data, 'axis2')],
       parentId: binding === 'assembly' ? field(data, 'parent') : null,
       anchorPortId: binding === 'port' ? field(data, 'port') : null,
@@ -180,6 +187,11 @@ function InstanceForm({ instance, model, equipment, apply }: {
         {model.definitions.map(item => <option key={item.id} value={item.id}>{item.id} · {item.label}</option>)}
       </select></label>
       <label>Mã instance<input name="id" required maxLength={120} readOnly={!!instance} defaultValue={instance?.id} /></label>
+      {!!model.layers?.length&&<label>Lớp của cấu kiện<select name="layer" defaultValue={instance?.layerId??''}>
+        <option value="">Chưa gán lớp</option>
+        {model.layers.map(layer=><option key={layer.id} value={layer.id}
+          disabled={layer.locked||savedModel?.layers?.some(saved=>saved.id===layer.id&&saved.locked)}>{layer.label} · {layer.id}</option>)}
+      </select></label>}
       <label>Mốc đặt<select value={binding} onChange={event => setBinding(event.target.value)}>
         <option value="world">Mốc bản vẽ</option><option value="assembly" disabled={!parents.length}>Cụm cha</option>
         <option value="port" disabled={!ports.length}>Cổng khảo sát</option>
