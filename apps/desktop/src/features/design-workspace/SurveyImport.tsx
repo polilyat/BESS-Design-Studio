@@ -78,7 +78,7 @@ export function SurveyImport({ snapshot, call, canEdit, busy, dirty, onCommit, o
 
   async function chooseFile(selected: File) {
     const ticket = ++request.current;
-    setFile(undefined);
+    setFile({ filename: selected.name, csvText: '', headers: [] });
     setMapping(emptyMapping);
     setReview(undefined);
     setError('');
@@ -150,13 +150,18 @@ export function SurveyImport({ snapshot, call, canEdit, busy, dirty, onCommit, o
     }}>
       <fieldset disabled={blocked || loading}>
         <div className="dw-fields">
-          <label>Tệp khảo sát CSV
-            <input type="file" accept=".csv,text/csv" aria-describedby={file ? 'dw-survey-filename' : undefined} onChange={event => {
-              const selected = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (selected) void chooseFile(selected);
-            }} />
-          </label>
+          <div className="dw-survey-picker">
+            <label htmlFor="dw-survey-file">Tệp khảo sát CSV</label>
+            <div className="dw-survey-file-control">
+              <input id="dw-survey-file" type="file" accept=".csv,text/csv" aria-describedby="dw-survey-filename" onChange={event => {
+                const selected = event.currentTarget.files?.[0];
+                event.currentTarget.value = '';
+                if (selected) void chooseFile(selected);
+              }} />
+              <span aria-hidden="true" className="button">Chọn tệp</span>
+              <span id="dw-survey-filename" title={file?.filename}>{file?.filename ?? 'Chưa chọn tệp'}</span>
+            </div>
+          </div>
           <label>Phiên bản nguồn
             <input required maxLength={120} value={sourceVersion} onChange={event => {
               setSourceVersion(event.target.value);
@@ -164,7 +169,6 @@ export function SurveyImport({ snapshot, call, canEdit, busy, dirty, onCommit, o
             }} />
           </label>
         </div>
-        {file && <p id="dw-survey-filename" className="dw-survey-file">Tệp đang dùng · <strong>{file.filename}</strong></p>}
         {!!file?.headers.length && <div className="dw-fields" role="group" aria-label="Ánh xạ cột CSV">
           {mappingFields.map(([key, label]) => <label key={key}>{label}
             <select required value={mapping[key]} onChange={event => {
