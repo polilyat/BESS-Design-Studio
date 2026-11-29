@@ -555,7 +555,7 @@ def snapshot(project_id, workspace, latest, *, archived=False):
 
 def saved_snapshot(project_id, workspace, current_revision):
     # A saved revision keeps its assessment at issue. A historical read is different from a draft preview.
-    record = snapshot(project_id, workspace, True)
+    record = snapshot(project_id, workspace, True, archived=workspace["revision"] != current_revision)
     if record["revision"] != current_revision:
         record.update(current=False, currentRevision=current_revision)
         analysis = record["analysis"]
