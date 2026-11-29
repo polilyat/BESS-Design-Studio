@@ -12,11 +12,12 @@ const displayTime = (stamp:string,zone:string) => new Intl.DateTimeFormat('vi-VN
   timeZone:zone,dateStyle:'short',timeStyle:'long',
 }).format(new Date(stamp));
 
-export function TwinViewer({snapshot,call,selection,canEdit,onContext}:{
+export function TwinViewer({snapshot,call,selection,canEdit,onContext,preferredReplayId}:{
   snapshot:Snapshot;call:WorkspaceCall;selection?:EvidenceSelection|null;canEdit:boolean;onContext?:(value:TwinContext|null)=>void;
+  preferredReplayId?:string;
 }) {
   const [response,setResponse]=useState<TwinResponse>();
-  const [replayId,setReplayId]=useState<string>();
+  const [replayId,setReplayId]=useState(preferredReplayId);
   const [assetId,setAssetId]=useState(selection?.id??'');
   const [frameIndex,setFrameIndex]=useState(0);
   const [zone,setZone]=useState<string>(snapshot.design.timeZone.includes('+07')?'Asia/Ho_Chi_Minh':'UTC');
@@ -28,6 +29,8 @@ export function TwinViewer({snapshot,call,selection,canEdit,onContext}:{
   const binding=replay?.bindings.find(x=>x.assetId===assetId)??replay?.bindings[0];
   const projectId=snapshot.projectId;
   const objects=modelObjects(snapshot);
+  const selectedInstant=selection?.time?.includes("T")?Date.parse(selection.time):NaN;
+  const missingSelectionTime=Number.isFinite(selectedInstant)&&!replay?.frames.some(item=>Date.parse(item.timestamp)===selectedInstant);
 
   useEffect(()=>{
     const request=++sequence.current;
@@ -36,12 +39,12 @@ export function TwinViewer({snapshot,call,selection,canEdit,onContext}:{
       if(sequence.current!==request)return;
       if(value.projectId!==projectId)throw Error('Phản hồi replay thuộc dự án khác.');
       setResponse(value);
-      const cursor=selection?.time && value.replay?.frames.findIndex(item=>Date.parse(item.timestamp)===Date.parse(selection.time!));
+      const cursor=value.replay?.frames.findIndex(item=>Date.parse(item.timestamp)===selectedInstant);
       setFrameIndex(typeof cursor==='number'&&cursor>=0?cursor:0);
     }).catch(e=>{if(sequence.current===request){setResponse(undefined);setError(problem(e));}})
       .finally(()=>{if(sequence.current===request)setBusy(false);});
     return ()=>{sequence.current++;};
-  },[call,projectId,snapshot.revision,replayId,reload,selection?.time]);
+  },[call,projectId,snapshot.revision,replayId,reload,selectedInstant]);
   useEffect(()=>{if(selection?.id)setAssetId(selection.id);},[selection?.id]);
   useEffect(()=>{
     onContext?.(replay&&frame&&binding?{replay,frame,binding}:null);
@@ -102,6 +105,8 @@ export function TwinViewer({snapshot,call,selection,canEdit,onContext}:{
       <div className="ev-identity"><b>{replay.sourceKind==='synthetic'?'Dữ liệu minh họa':'Dữ liệu đo do người nhập khai báo'}</b>
         <span>Thiết kế {replay.designRevision} · CAD {replay.cadRevision}</span><span>Chỉ đọc vận hành</span></div>
       {replay.stale&&<p className="dw-warning" role="status">Replay thuộc phiên bản thiết kế hoặc CAD cũ.</p>}
+      {selection?.id&&binding.assetId!==selection.id&&<p className="dw-warning" role="status">Viewer đang chọn {selection.id}. Replay đang hiển thị {binding.assetId}.</p>}
+      {missingSelectionTime&&<p className="dw-warning" role="status">Bộ replay này thiếu khung đúng thời điểm đang chọn trong viewer.</p>}
       {replay.mappingState==='replaced'&&<p className="dw-warning" role="status">Đang xem ánh xạ đã được thay thế.</p>}
       <div className="ev-fields">
         <label>Đối tượng và cảm biến<select value={binding.assetId} onChange={e=>setAssetId(e.target.value)}>

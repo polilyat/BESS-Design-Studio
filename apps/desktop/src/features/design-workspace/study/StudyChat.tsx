@@ -95,7 +95,7 @@ export function StudyChat({study,frameIndex,caseId,selection,mode,stale,chat,sna
       <button className="button" aria-pressed={active==='replay'} onClick={()=>setActive('replay')}>Replay</button>
       <button className="button" onClick={()=>mode==='electrical'&&snapshot.design.routes.some(item=>item.id===data.electrical.routeId)?onOpenCable(data.electrical.routeId):onOpenCad()}>Mở để sửa CAD</button></div>
     {active==='sources'?<div className="ev-chat-panel"><SourcesViewer snapshot={snapshot} call={call} assetIds={evidenceIds} canEdit={false}/></div>:
-     active==='replay'?<div className="ev-chat-panel"><TwinViewer snapshot={snapshot} call={call} selection={{kind:selection?.kind??'study',id:evidenceIds[0]??'',time:correlationTime}} canEdit={false}/></div>:
+     active==='replay'?<div className="ev-chat-panel"><TwinViewer snapshot={snapshot} call={call} selection={{kind:selection?.kind??'study',id:evidenceIds[0]??'',time:correlationTime}} canEdit={false} preferredReplayId="study-ab"/></div>:
      active==='notes'?chat:<><div className="rs-conversation" role="log" ref={conversation}>{turns.map((t,i)=><article key={i}><p className="rs-question">{t.question}</p><p>{t.answer}</p></article>)}
       {!turns.length&&<button className="rs-prompt" onClick={()=>send(mode==='thermal'?'Vì sao A bị chặn ở phút đầu?':'Đọc tín hiệu đang chọn')}>{mode==='thermal'?'Vì sao A bị chặn ở phút đầu?':'Đọc tín hiệu đang chọn'}</button>}
       {preview&&<form className="rs-preview" onSubmit={e=>{e.preventDefault();setPreview({...preview,ready:true});}}>
