@@ -42,6 +42,8 @@ export type Electrical = {routeId:string;lengthM:number|null;resistanceMilliohm:
 export type Finding = {id:string;routeId:string;portId:string;end:'from'|'to';status:string;message:string};
 export type Result = {id:string;domain:string;objectId:string;caseId:string;source:string;boundary:string;unit:string;ruleId:string;ruleVersion:string;ruleSource?:string;validity:string;checkedAt?:string;threshold:unknown;value:unknown;status:string};
 export type Thermal = {
+  assessment?: 'insufficient'|'fail'|'pass'|'unchecked';
+  reasons?: string[];
   sourceMatchesCase?:boolean;
   tmax: {cellId:string;time:string;value:number}|null;
   delta: {hotCellId:string;coldCellId:string;time:string;value:number}|null;

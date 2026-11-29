@@ -106,6 +106,7 @@ export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,di
   }
   const erc=analysis.erc.filter(r=>!routeId||r.routeId===routeId);
   const {tmax,delta}=analysis.thermal;
+  const thermalStatus=analysis.thermal.assessment;
   const changes=snapshot.assistantHistory??(snapshot.assistantChange?[snapshot.assistantChange]:[]);
   return <section className="dw-assistant" aria-label="Trợ lý thiết kế">
     <header><h2>Trợ lý thiết kế</h2><small>Công cụ tại máy · Hồ sơ {snapshot.revision}</small></header>
@@ -151,7 +152,13 @@ export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,di
       </div>}
       {intent==='thermal'&&<div className="dw-assistant-panel"><h3>Nhiệt theo cell</h3>
         <p>{design.caseId} · {design.timeZone} · {design.thermalDataKind==='synthetic'?'Dữ liệu mẫu':'Dữ liệu cung cấp'}</p>
-        {(!tmax||!delta||analysis.thermal.sourceMatchesCase===false||!snapshot.checked)&&<p role="status">Chưa đủ cơ sở kết luận cho ca hiện tại. Kiểm tra nguồn và phiên bản trong Điều kiện.</p>}
+        <p className="dw-thermal-status" role="status" data-assessment={thermalStatus??'unchecked'}>{{
+          pass:'Đạt tiêu chí nhiệt của ca hiện tại.',
+          fail:'Không đạt tiêu chí nhiệt của ca hiện tại.',
+          insufficient:'Chưa đủ cơ sở kết luận cho ca hiện tại.',
+          unchecked:'Chưa có kết luận nhiệt đã kiểm cho phiên bản này.',
+        }[thermalStatus??'unchecked']}</p>
+        {!!analysis.thermal.reasons?.length&&<ul className="dw-thermal-reasons">{analysis.thermal.reasons.map(reason=><li key={reason}>{reason}</li>)}</ul>}
         {tmax&&<button className="dw-probe" onClick={()=>onFocus({kind:'cell',id:tmax.cellId,time:tmax.time,metric:'tmax'})}><b>Tmax · {display(tmax.value)} °C</b>{tmax.cellId} · {tmax.time}</button>}
         {delta&&<button className="dw-probe" onClick={()=>onFocus({kind:'cell',id:delta.hotCellId,time:delta.time,metric:'delta'})}><b>ΔT · {display(delta.value)} K</b>{delta.hotCellId} / {delta.coldCellId} · {delta.time}</button>}
         <small>{design.thermalSource}</small>

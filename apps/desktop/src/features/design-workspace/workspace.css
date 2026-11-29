@@ -77,3 +77,7 @@
 .dw-proposal{background:var(--raised);padding:9px;border-left:2px solid var(--accent)}.dw-proposal dl>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px}
 .dw-proposal dd{font:11px var(--font-mono);margin:0}.dw-assistant-prompt .button{margin-top:6px}
 .dw-proposed-route{stroke:var(--accent);stroke-width:4;fill:none;stroke-dasharray:8 5;pointer-events:none}
+.dw-thermal-status{font-weight:650}
+.dw-thermal-status[data-assessment=fail],.dw-thermal-status[data-assessment=insufficient]{color:var(--danger)}
+.dw-thermal-status[data-assessment=pass]{color:var(--success)}
+.dw-thermal-reasons{padding-left:16px;list-style:disc;color:var(--soft)}
