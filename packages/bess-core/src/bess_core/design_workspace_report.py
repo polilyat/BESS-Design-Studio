@@ -217,10 +217,14 @@ code,pre{overflow-wrap:anywhere;white-space:pre-wrap}summary{cursor:pointer}foot
 @page{size:A4 portrait;margin:14mm}@media print{body{max-width:none;margin:0;padding:0;font-size:9.5pt}
 h1{font-size:19pt}h2,h3{break-after:avoid}tr,.summary{break-inside:avoid}thead{display:table-header-group}
 details{display:none}table{font-size:8.5pt}td,th{padding:4px}body{print-color-adjust:exact}}"""
+    audit = ("<details><summary>Bản ghi JSON đầy đủ để đối chiếu</summary><pre>" + escape(data) + "</pre></details>") if data is not None else ""
+    archive = (f"<p>Bản lưu lịch sử R{snapshot['revision']} · Hồ sơ hiện hành R{snapshot['exportedAgainstRevision']}. "
+               "Quyết định và kết quả dưới đây thuộc thời điểm lưu phiên bản.</p>"
+               if "exportedAgainstRevision" in snapshot else "")
     return f"""<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hồ sơ đề xuất · {title}</title><style>{css}</style></head><body>
 <header>Hồ sơ đề xuất kỹ thuật BESS<h1>{title}</h1><p>{scope}</p></header>
-<div class="summary"><strong>{state}</strong><p>{action}</p></div>{metadata}
+<div class="summary"><strong>{state}</strong><p>{action}</p>{archive}</div>{metadata}
 {design_basis_section(design.get("designBasis"))}{survey_section(snapshot)}{cad_section(snapshot)}{bends_section(snapshot)}
 <h2>Phương án trình duyệt</h2><p>Các tuyến dưới đây xác định kết nối và phạm vi của phương án trình duyệt.</p>{proposal}{assistant}
 <h2>Kiểm tra sơ đồ và mạch điện</h2>{erc}{electrical}
@@ -231,5 +235,5 @@ Nguồn giá trị cell · {escape(display(design["thermalSource"]))}</p>{therma
 <h2>Bằng chứng và việc cần xử lý</h2>{evidence}{blockers}
 {oem_section(design.get("oemBasis"), analysis["oemQualification"])}
 <h2>Thẩm tra và quyết định</h2><p>{inspection}</p>{decisions}
-<p>{action}</p><details><summary>Bản ghi JSON đầy đủ để đối chiếu</summary><pre>{escape(data)}</pre></details>
+<p>{action}</p>{audit}
 <footer>BESS Design Studio · Hồ sơ R{snapshot["revision"]}</footer></body></html>"""

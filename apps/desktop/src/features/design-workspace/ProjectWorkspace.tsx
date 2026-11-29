@@ -12,11 +12,16 @@ import { DesignAssistant } from './DesignAssistant';
 import { EquipmentEditor, PointsEditor, RouteEditor } from './ModelEditor';
 import { SurveyImport } from './SurveyImport';
 import { Results, Review, display, verdict } from './Results';
+import { DeliveryPanel } from './DeliveryPanel';
+import { WorkspaceCatalog, type CatalogDestination } from './WorkspaceCatalog';
+import { ProjectEvidenceWorkbench } from './evidence/ProjectEvidenceWorkbench';
+import { SolverJobsPanel } from '../simulation';
+import { downloadVerifiedExport } from './verifiedExport';
 import { problem, workspaceCall } from './transport';
 import type { CadGeometry, CadModel, CadVector, Design, ExportFormat, PointMm, Project, Snapshot, SurveyInput, WaypointProposal } from './contracts';
 import './workspace.css';
 
-const tabs=[['survey','Khảo sát',FolderInput],['cad','Bố trí CAD',Box],['equipment','Thiết bị',Layers3],['cables','Bảng cáp',Cable],['conditions','Điều kiện',SlidersHorizontal],['checks','Kiểm tra',CircuitBoard],['review','Phê duyệt',ClipboardCheck]] as const;
+const tabs=[['survey','Khảo sát',FolderInput],['cad','Bố trí CAD',Box],['equipment','Thiết bị',Layers3],['cables','Bảng cáp',Cable],['conditions','Điều kiện',SlidersHorizontal],['checks','Kiểm tra',CircuitBoard],['jobs','Job mô phỏng',Layers3],['review','Phê duyệt',ClipboardCheck]] as const;
 type Tab=typeof tabs[number][0];
 type Draft = { design: Design; cadGeometry?: CadGeometry };
 type DraftHistory = { past: Draft[]; future: Draft[] };
@@ -37,6 +42,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const [fixture,setFixture]=useState('');
   const [report,setReport]=useState('');
   const [studyMode,setStudyMode]=useState<'thermal'|'electrical'|null>(null);
+  const [evidenceMode,setEvidenceMode]=useState<'twin'|'sources'|null>(null);
   const [reload,setReload]=useState(0);
   const alive=useRef(false);
   const cableTable=useRef<HTMLTableElement>(null);
@@ -173,12 +179,14 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
       if(alive.current)setReport(file.content);
     });
   }
-  async function download(format:ExportFormat){
+  const [receipt,setReceipt]=useState<import('./contracts').ExportReceipt>();
+  async function download(format:ExportFormat,sourceRevision?:number){
     if(!snapshot)return;await run(async()=>{
-      const file=await call('export_design_workspace',{expectedRevision:snapshot.revision,format});
-      const media={html:'text/html',json:'application/json',dxf:'image/vnd.dxf','bom-csv':'text/csv',step:'model/step'}[format];
-      const url=URL.createObjectURL(new Blob([file.content],{type:media+';charset=utf-8'}));
-      const link=document.createElement('a');link.href=url;link.download=file.filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      const file=await call('export_design_workspace',{expectedRevision:snapshot.revision,sourceRevision,format});
+      if(!alive.current)return;
+      const proof=await downloadVerifiedExport(file,format,snapshot.projectId,sourceRevision??snapshot.revision);
+      if(!alive.current)return;
+      setReceipt(proof);
       setNotice('Đã xuất '+file.filename);
     });
   }
@@ -190,6 +198,17 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const hasSavedSolids=snapshot.cadGeometry?.instances.some(item=>item.kind==='part');
   const hasSavedDrawing=hasSavedPorts||snapshot.design.routes.length>0||!!snapshot.cadGeometry?.instances.length;
   const hasSavedBom=!!snapshot.cadGeometry?.bom.length;
+  function jump(target:CatalogDestination){
+    setReport('');
+    if(target==='electrical'||target==='thermal'){setStudyMode(target);return;}
+    if(target==='twin'||target==='sources'){setEvidenceMode(target);return;}
+    if(target==='chat'){setSidePanel('chat');return;}
+    if(target==='sld'){setMode('sld');setTab('cables');return;}
+    if(target==='cad')setMode('plan');
+    setTab(target);
+  }
+  if(evidenceMode)return <ProjectEvidenceWorkbench key={project.id} project={project} snapshot={snapshot} call={call}
+    mode={evidenceMode} selection={displayedSelection} onBack={()=>setEvidenceMode(null)} chat={chat}/>;
   if(studyMode) return <StudyWorkbench project={project} initial={snapshot} mode={studyMode}
     onMode={setStudyMode} onBack={()=>setStudyMode(null)} onOpenCable={id=>{
       setStudyMode(null);setReport('');choose({kind:'route',id,routeId:id});setMode('sld');setTab('cables');
@@ -199,7 +218,9 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
     <div className="dw-actions">
       <div className="study-entry" role="group" aria-label="Danh mục kết quả"><span>Kết quả</span>
         <button className="button" disabled={dirty||busy} onClick={()=>setStudyMode('electrical')}>Điện</button>
-        <button className="button" disabled={dirty||busy} onClick={()=>setStudyMode('thermal')}>Nhiệt</button></div>
+        <button className="button" disabled={dirty||busy} onClick={()=>setStudyMode('thermal')}>Nhiệt</button>
+        <button className="button" disabled={dirty||busy} onClick={()=>setEvidenceMode('twin')}>Digital twin</button>
+        <button className="button" disabled={dirty||busy} onClick={()=>setEvidenceMode('sources')}>Kho tri thức</button></div>
       <button className="button" disabled={busy||!dirty} onClick={undo}><Undo2 size={14}/>Hoàn tác</button>
       <button className="button" disabled={busy||!history.future.length} onClick={redo}><Redo2 size={14}/>Làm lại</button>
       <button className="button" disabled={busy||(!dirty&&!history.future.length)} onClick={cancel}><X size={14}/>Hủy nháp</button>
@@ -212,6 +233,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
       {busy&&<span role="status">Đang xử lý…</span>}{notice&&<span role="status">{notice}</span>}
     </div>
     {error&&<p className="dw-warning" role="alert">{error}</p>}
+    <WorkspaceCatalog locked={dirty||busy} onJump={jump}/>
     <div className="dw-content"><div className="dw-main-column">
       {report&&<section className="dw-report"><header><strong>Hồ sơ đề xuất · phiên bản {snapshot.revision}</strong><button className="button" onClick={()=>setReport('')}>Quay lại thẩm tra</button></header>
         <iframe sandbox="" title="Báo cáo đề xuất kỹ thuật" srcDoc={report}/></section>}
@@ -282,9 +304,13 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
         })}/></fieldset>}
         {tab==='checks'&&(analysis?<><div className="dw-checkcounts">{design.thermalDataKind==='synthetic'?'Dữ liệu mẫu':'Dữ liệu cung cấp'} · {analysis.sampleCount} giá trị nhiệt · {analysis.checkedSampleCount??0} đã kiểm bằng quy tắc · {analysis.independentlyVerifiedSampleCount??0} đã xác minh độc lập · {analysis.checkedCount} kết quả đã kiểm</div><Results analysis={analysis} focus={focus}/>
           {snapshot.check&&<details className="dw-editor"><summary>Các kết quả tính lại ({snapshot.check.recheckedResultIds.length}) · hồ sơ {snapshot.check.revision}</summary><p>{snapshot.check.at}</p><ul>{snapshot.check.recheckedResultIds.map(id=><li key={id}>{id}</li>)}</ul></details>}</>:<p className="dw-hint">Xem chênh lệch để tính lại bản nháp.</p>)}
+        {tab==='jobs'&&<SolverJobsPanel key={project.id} call={call} designRevision={snapshot.designRevision}
+          cadRevision={snapshot.cadRevision} editable={editAllowed&&!dirty&&!busy} projectId={project.id}/>}
         {tab==='review'&&<>{personal&&<p className="dw-hint">Máy trạm cục bộ mô phỏng hai vai trò ký duyệt.</p>}
           <Review key={snapshot.decisions.length} snapshot={snapshot} actorId={actorId} role={project.role??'viewer'} locked={busy||dirty} decide={(action,note)=>void run(async()=>accept(await call('decide_design_workspace',{expectedRevision:snapshot.revision,action,note}),'Đã ghi quyết định.'))} download={download} readReport={readReport}/>
-          {snapshot.state==='step7'&&editAllowed&&<button className="button dw-resume" onClick={()=>setTab('conditions')}>Bổ sung điều kiện và bằng chứng ở bước 7</button>}</>}
+          {snapshot.state==='step7'&&editAllowed&&<button className="button dw-resume" onClick={()=>setTab('conditions')}>Bổ sung điều kiện và bằng chứng ở bước 7</button>}
+          <DeliveryPanel key={snapshot.projectId+'-'+snapshot.revision} snapshot={snapshot} download={download}
+            locked={busy||dirty} receipt={receipt} role={project.role??'viewer'} personal={personal}/></>}
       </div></div></div>
       <aside className="dw-chat" aria-label="Trao đổi cạnh bản vẽ">
         <nav aria-label="Chat cạnh viewer" className="dw-side-tabs"><button aria-pressed={sidePanel==='assistant'} onClick={()=>setSidePanel('assistant')}>Trợ lý</button><button aria-pressed={sidePanel==='chat'} onClick={()=>setSidePanel('chat')}>Chat dự án</button></nav>

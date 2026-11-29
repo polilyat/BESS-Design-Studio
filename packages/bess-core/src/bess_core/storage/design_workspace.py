@@ -1,5 +1,6 @@
 """One engineering workspace and append-only study/review history per project database."""
 from contextlib import closing
+from base64 import b64decode, b64encode
 from hashlib import sha256
 import hmac
 import json
@@ -73,7 +74,8 @@ class Decide(AtRevision):
 
 
 class Export(AtRevision):
-    format: Literal["json", "html", "dxf", "bom-csv", "step"]
+    format: Literal["json", "html", "pdf", "diagnostic-json", "dxf", "bom-csv", "step"]
+    source_revision: Annotated[int, Field(ge=0)] | None = None
 
 
 class Clearance(AtRevision):
@@ -538,6 +540,18 @@ def snapshot(project_id, workspace, latest):
 def export(snapshot, fmt):
     # Filename uses numbers and a digest so project-controlled identifiers cannot travel outside the export directory.
     base = f"BESS-{digest(snapshot['projectId'])[:10]}-r{snapshot['revision']}"
+    if fmt == "diagnostic-json":
+        from ..design_workspace_pdf import converter
+        summary = {"schema": "studio.diagnostics.v1", "revision": snapshot["revision"],
+                   "designRevision": snapshot["designRevision"], "cadRevision": snapshot["cadRevision"],
+                   "workflowState": snapshot["state"], "pdfRendererAvailable": bool(converter()),
+                   "routeCount": len(snapshot["design"]["routes"]), "resultCount": snapshot["analysis"]["resultCount"],
+                   "checkedCount": snapshot["analysis"]["checkedCount"], "surveyImportCount": len(snapshot["surveyImports"])}
+        return {"filename": base + "-diagnostic.json", "content": json.dumps(summary, indent=2)}
+    if fmt == "pdf":
+        from ..design_workspace_pdf import render_proposal
+        pdf = render_proposal(report(snapshot, None))
+        return {"filename": base + ".pdf", "content": b64encode(pdf).decode("ascii"), "encoding": "base64"}
     if fmt == "bom-csv":
         return {"filename": base + "-BOM.csv", "content": export_cad_bom(snapshot)}
     if fmt == "step":
@@ -601,7 +615,23 @@ class DesignWorkspace:
             if isinstance(params, Clearance):
                 return measure_clearance(snapshot(self.project_id, saved, True), params.first_id, params.second_id)
             if isinstance(params, Export):
-                return export(snapshot(self.project_id, saved, True), params.format)
+                selected = params.source_revision
+                if selected is not None and selected != revision:
+                    row = conn.execute("SELECT workspace_json FROM design_workspace_revision WHERE revision=?", (selected,)).fetchone()
+                    if selected and not row:
+                        raise DesignError("unknown_revision", "Không tìm thấy phiên bản hồ sơ cần xuất.")
+                    saved = json.loads(row[0]) if row else initial(self.name)
+                    restore_assistant_history(conn, saved)
+                    restore_basis(conn, saved)
+                # Rendering uses immutable input and may take several seconds.
+                conn.commit()
+                record = snapshot(self.project_id, saved, True)
+                if saved["revision"] != revision:
+                    record.update(current=False, exportedAgainstRevision=revision)
+                file = export(record, params.format)
+                raw = (b64decode(file["content"]) if file.get("encoding") == "base64" else file["content"].encode("utf-8"))
+                return {**file, "sha256": sha256(raw).hexdigest(), "byteLength": len(raw),
+                        "revision": saved["revision"], "projectId": self.project_id}
             updated = saved
             if isinstance(params, Import):
                 cad = saved["design"].get("cadModel") or {}

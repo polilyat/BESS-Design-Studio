@@ -70,6 +70,9 @@ class LocalProjects:
             return entry
 
     def dispatch(self, project, method: str, params: dict):
+        from .local_recovery import METHODS as RECOVERY_METHODS, local_recovery
+        if method in RECOVERY_METHODS:
+            return local_recovery(self.directory, project, method, params)
         if method not in PARAMS:
             raise InputError(404, "Lệnh workspace không được hỗ trợ.")
         # A personal workstation rehearses two roles. The shared service binds actual account identities.

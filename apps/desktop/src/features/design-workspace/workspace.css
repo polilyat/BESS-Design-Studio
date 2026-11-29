@@ -92,3 +92,11 @@
 .dw-thermal-status[data-assessment=fail],.dw-thermal-status[data-assessment=insufficient]{color:var(--danger)}
 .dw-thermal-status[data-assessment=pass]{color:var(--success)}
 .dw-thermal-reasons{padding-left:16px;list-style:disc;color:var(--soft)}
+.dw-catalog{position:relative;flex:none;border-bottom:1px solid var(--line,#cad3d5);font-size:.85rem}
+.dw-catalog>summary{padding:.42rem 1rem;cursor:pointer;font-weight:600}
+.dw-catalog-body{padding:.4rem 1rem .8rem}
+.dw-catalog-list{max-height:13rem;overflow:auto}
+.dw-catalog-list>div{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.35rem 0;border-top:1px solid var(--line,#cad3d5)}
+.dw-catalog-list small,.dw-delivery-receipt strong{display:block}
+.dw-catalog-list b{font-variant-numeric:tabular-nums;margin-right:.3rem}
+.dw-delivery-receipt{margin:.7rem 0;overflow-wrap:anywhere}
