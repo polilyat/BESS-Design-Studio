@@ -111,9 +111,9 @@ def evaluate_bends(route, geometry_mode):
     states = {f["status"] for f in (*corners, *segments)}
     status = "fail" if "fail" in states else "insufficient" if reasons or "insufficient" in states else "pass"
     if status != "pass":
-        located = next((f"Đỉnh {c['pointIndex'] + 1} · {c['reasons'][0]}" for c in corners if c["status"] == status), None)
+        located = next((f"P{c['pointIndex']} · {c['reasons'][0]}" for c in corners if c["status"] == status), None)
         if located is None:
-            located = next((f"Đoạn {s['startIndex'] + 1}–{s['endIndex'] + 1} · {s['reasons'][0]}"
+            located = next((f"Đoạn P{s['startIndex']}–P{s['endIndex']} · {s['reasons'][0]}"
                             for s in segments if s["status"] == status), None)
         if located:
             reasons.insert(0, located)
