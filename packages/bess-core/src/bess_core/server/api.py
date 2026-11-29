@@ -95,7 +95,7 @@ async def invalid_body(_, failure):
 @app.exception_handler(DesignError)
 async def design_error(_, exc):
     status = {"unauthorized": 401, "forbidden": 403, "unknown_run": 404, "unknown_method": 404,
-              "run_active": 409, "lease_lost": 409, "request_conflict": 409, "revision_conflict": 409,
+              "run_active": 409, "lease_lost": 409, "request_conflict": 409, "revision_conflict": 409, "proposal_conflict": 409,
               "cad_version_conflict": 409, "workflow_conflict": 409, "unknown_workflow": 404}.get(exc.code, 400)
     return JSONResponse(jsonable_encoder({"code": exc.code, "message": str(exc), **exc.details}), status_code=status)
 

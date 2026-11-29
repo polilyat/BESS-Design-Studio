@@ -58,3 +58,12 @@ class LocalWorkspaceTest(unittest.TestCase):
             with self.assertRaises(HTTPError) as err:
                 rpc(a, "check_design_workspace", expectedRevision=sa["revision"])
             self.assertEqual(err.exception.code, HTTPStatus.CONFLICT)
+            route = changed["design"]["routes"][0]
+            request = {"expectedRevision": changed["revision"], "routeId": route["id"], "waypointIndex": 1,
+                       "xMm": route["points"][1]["xMm"], "yMm": route["points"][1]["yMm"] + 120}
+            proposal = rpc(a, "preview_design_assistant_waypoint", **request)
+            self.assertEqual(rpc(a, "get_design_workspace"), changed)
+            saved = rpc(a, "confirm_design_assistant_waypoint", **request, token=proposal["token"])
+            self.assertEqual(saved["assistantChange"]["actorId"], "local:engineer")
+            self.assertEqual(rpc(a, "get_design_workspace"), saved)
+            self.assertEqual(rpc(b, "get_design_workspace"), sb)

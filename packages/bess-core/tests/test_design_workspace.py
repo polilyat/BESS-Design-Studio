@@ -104,6 +104,78 @@ def test_user_workspace_and_group_coverage(tmp_path):
     assert not preview["technicalReady"] and not preview["checked"]
 
 
+def test_assistant_waypoint_confirmation_is_bound_to_project_actor_revision_and_change(tmp_path):
+    left = DesignWorkspace(tmp_path / "left.db", "left", "Factory").dispatch
+    right = DesignWorkspace(tmp_path / "right.db", "right", "Factory").dispatch
+    points = [{"xMm": 0, "yMm": 0}, {"xMm": 1200, "yMm": 0}, {"xMm": 3000, "yMm": 0}]
+    design = left("get_design_workspace", {})["design"] | {
+        "equipment": [{"id": "store", "ports": [points[0] | {"id": "s"}]},
+                      {"id": "load", "ports": [points[-1] | {"id": "l"}]}],
+        "routes": [{"id": "WIRE-12", "fromPortId": "s", "toPortId": "l", "expectedFromPortId": "s",
+                    "expectedToPortId": "l", "points": points, "baseLengthM": 3, "referenceGeometryMm": 3000,
+                    "currentA": 2, "temperatureC": 20, "conductorMilliohmPerM": 1, "fixedMilliohm": 0,
+                    "source": "DWG 12"}],
+    }
+    for call in (left, right):
+        call("save_design_workspace", {"expectedRevision": 0, "design": design})
+    preview_method = "preview_design_assistant_waypoint"
+    confirm_method = "confirm_design_assistant_waypoint"
+    body = {"expectedRevision": 1, "routeId": "WIRE-12", "waypointIndex": 1, "xMm": 1200, "yMm": 900}
+    old = left("get_design_workspace", {})
+    proposal = left(preview_method, body, "engineer")
+    assert proposal["before"] == points[1]
+    assert proposal["after"] == {"xMm": 1200, "yMm": 900}
+    assert proposal["preview"]["preview"] and proposal["preview"]["revision"] == 1
+    assert proposal["preview"]["analysis"]["electrical"][0]["lengthM"] > 3
+    assert left("get_design_workspace", {}) == old
+    token_body = body | {"token": proposal["token"]}
+    invalid_cases = (
+        (left, preview_method, body | {"routeId": "OTHER"}, "engineer", "editor", "unknown_route"),
+        (left, preview_method, body | {"waypointIndex": 0}, "engineer", "editor", "invalid_waypoint"),
+        (left, preview_method, body | {"waypointIndex": 2}, "engineer", "editor", "invalid_waypoint"),
+        (left, preview_method, body | {"yMm": 0}, "engineer", "editor", "unchanged_waypoint"),
+        (left, preview_method, body, "viewer", "viewer", "forbidden"),
+        (left, confirm_method, token_body, "viewer", "viewer", "forbidden"),
+        (left, confirm_method, token_body, "someone-else", "editor", "proposal_conflict"),
+        (left, confirm_method, token_body | {"yMm": 901}, "engineer", "editor", "proposal_conflict"),
+        (right, confirm_method, token_body, "engineer", "editor", "proposal_conflict"),
+    )
+    for call, method, request, actor, role, expected in invalid_cases:
+        with pytest.raises(DesignError) as denied:
+            call(method, request, actor, role)
+        assert denied.value.code == expected
+    with pytest.raises(ValidationError):
+        left(preview_method, body | {"xMm": float("inf")}, "engineer")
+    assert left("get_design_workspace", {}) == old
+    assert right("get_design_workspace", {})["revision"] == 1
+    reviewed = left("decide_design_workspace", {"expectedRevision": 1, "action": "return", "note": "Fix the bend"},
+                    "chief", "reviewer")
+    with pytest.raises(DesignError) as stale:
+        left(confirm_method, token_body, "engineer")
+    assert (stale.value.code, stale.value.details["actualRevision"]) == ("revision_conflict", 2)
+    revised_body = body | {"expectedRevision": reviewed["revision"]}
+    fresh = left(preview_method, revised_body, "engineer")
+    saved = left(confirm_method, revised_body | {"token": fresh["token"]}, "engineer")
+    assert saved["decisions"] == [] and saved["state"] == "draft"
+    assert (saved["revision"], saved["designRevision"], saved["cadRevision"]) == (3, 2, 2)
+    assert saved["design"]["routes"][0]["points"] == [points[0], proposal["after"], points[2]]
+    change = saved["assistantChange"]
+    assert (change["source"], change["actorId"], change["baseRevision"]) == ("assistant_waypoint", "engineer", 2)
+    reopened = DesignWorkspace(tmp_path / "left.db", "left").dispatch
+    assert reopened("get_design_workspace", {}) == saved
+    assert reopened("get_design_workspace", {"revision": 2})["decisions"] == reviewed["decisions"]
+    checked = reopened("check_design_workspace", {"expectedRevision": 3})
+    assert checked["assistantChange"] == change
+    exported = reopened("export_design_workspace", {"expectedRevision": 4, "format": "json"})
+    assert json.loads(exported["content"])["assistantChange"] == change
+    assert fresh["token"] not in exported["content"]
+    html = reopened("export_design_workspace", {"expectedRevision": 4, "format": "html"})["content"]
+    assert "Chỉnh điểm uốn qua trợ lý" in html and "R2 → R3" in html
+    edited = reopened("save_design_workspace", {"expectedRevision": 4, "design": design})
+    assert "assistantChange" not in edited
+    assert reopened("get_design_workspace", {"revision": 3})["assistantChange"] == change
+
+
 def test_temperature_basis_and_evidence_kind(tmp_path):
     call = DesignWorkspace(tmp_path / "new.db").dispatch
     fixture = call("import_design_fixture", {"fixture": "an-phu-ready", "expectedRevision": 0})
@@ -222,6 +294,14 @@ def test_native_local_projects_without_legacy_fixtures(tmp_path):
             assert updated["revision"] == 1 and updated["design"]["name"] == "Local BESS"
             assert call("get_study")["error"]["code"] == "missing_study_fixture"
             assert engineering("get_design_workspace")["revision"] == 1
+            fixture = engineering("import_design_fixture", expectedRevision=1, fixture="an-phu-hold")
+            route = fixture["design"]["routes"][0]
+            bend = {"expectedRevision": 2, "routeId": route["id"], "waypointIndex": 1, "xMm": 2100, "yMm": 900}
+            proposal = engineering("preview_design_assistant_waypoint", **bend)
+            assert engineering("get_design_workspace") == fixture
+            saved = engineering("confirm_design_assistant_waypoint", **bend, token=proposal["token"])
+            assert saved["assistantChange"]["baseRevision"] == 2
+            assert saved["design"]["routes"][0]["points"][1] == {"xMm": 2100, "yMm": 900}
             assert not legacy_db.exists()
         finally:
             process.stdin.close()

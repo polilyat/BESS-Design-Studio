@@ -36,6 +36,15 @@ def report(snapshot, data):
                        snapshot["cadRevision"], design["profileId"])])
     proposal = table(("Tuyến đề xuất", "Cổng đi dự kiến", "Cổng đến dự kiến", "Ranh giới tính điện"),
                      [(r["id"], r["expectedFromPortId"], r["expectedToPortId"], r["boundary"]) for r in design["routes"]])
+    assistant = ""
+    if change := snapshot.get("assistantChange"):
+        before, after = change["before"], change["after"]
+        assistant = "<h3>Chỉnh điểm uốn qua trợ lý</h3>" + table(
+            ("Tuyến", "Điểm uốn", "X trước (mm)", "Y trước (mm)", "X sau (mm)", "Y sau (mm)",
+             "Người xác nhận", "Thời điểm", "Hồ sơ nền → lưu", "Thiết kế / CAD"),
+            [(change["routeId"], change["waypointIndex"] + 1, before["xMm"], before["yMm"], after["xMm"],
+              after["yMm"], change["actorId"], change["at"], f'R{change["baseRevision"]} → R{change["revision"]}',
+              f'{change["designRevision"]} / {change["cadRevision"]}')])
     erc = table(("Tuyến", "Đầu", "Cổng yêu cầu", "Cổng đang nối", "Kết quả ERC"),
                 [(r["routeId"], "Đi" if r["end"] == "from" else "Đến", r["portId"], r["actualPortId"],
                   VERDICTS[r["status"]]) for r in analysis["erc"]])
@@ -97,7 +106,7 @@ details{display:none}table{font-size:8.5pt}td,th{padding:4px}body{print-color-ad
 <title>Hồ sơ đề xuất · {title}</title><style>{css}</style></head><body>
 <header>Hồ sơ đề xuất kỹ thuật BESS<h1>{title}</h1><p>{scope}</p></header>
 <div class="summary"><strong>{state}</strong><p>{action}</p></div>{metadata}
-<h2>Phương án trình duyệt</h2><p>Các tuyến dưới đây xác định kết nối và phạm vi của phương án trình duyệt.</p>{proposal}
+<h2>Phương án trình duyệt</h2><p>Các tuyến dưới đây xác định kết nối và phạm vi của phương án trình duyệt.</p>{proposal}{assistant}
 <h2>Kiểm tra sơ đồ và mạch điện</h2>{erc}{electrical}
 <p>Điện trở, sụt áp và tổn hao vòng được tính tại dòng và nhiệt độ lõi ghi trong bảng.</p>{sources}
 <h2>Nhiệt độ cell và tiêu chí</h2><p>{kind} {coverage} {counts}</p>

@@ -33,7 +33,7 @@ def test_authenticated_workspace_review_and_separate_signatures(monkeypatch):
         user = post("/v1/auth/activate", {"code": invitation["code"], "password": "qa-" + uuid4().hex}, {})
         return invitation["user"]["id"], {"Authorization": "Bearer " + user["token"]}
     _, viewer = account("viewer")
-    _, editor = account("editor")
+    editor_id, editor = account("editor")
     _, outsider = account(None)
     reviewer_id, reviewer = account("reviewer")
     investor_id, investor = account("owner")
@@ -78,3 +78,15 @@ def test_authenticated_workspace_review_and_separate_signatures(monkeypatch):
     rpc("decide_design_workspace", decision | {"expectedRevision": 7}, reviewer, 400)
     returned = rpc("decide_design_workspace", {"expectedRevision": 7, "action": "return", "note": "Revisit heat data"}, reviewer)
     assert returned["state"] == "step7" and returned["decisions"][0]["actorId"] == reviewer_id
+    bend = {"expectedRevision": returned["revision"], "routeId": route["id"], "waypointIndex": 1,
+            "xMm": route["points"][1]["xMm"], "yMm": route["points"][1]["yMm"] + 100}
+    rpc("preview_design_assistant_waypoint", bend, viewer, 403)
+    proposal = rpc("preview_design_assistant_waypoint", bend, editor)
+    confirmed = bend | {"token": proposal["token"]}
+    rpc("confirm_design_assistant_waypoint", confirmed, viewer, 403)
+    rpc("confirm_design_assistant_waypoint", confirmed, reviewer, 409)
+    assert rpc("get_design_workspace", {}, viewer) == returned
+    saved = rpc("confirm_design_assistant_waypoint", confirmed, editor)
+    assert saved["decisions"] == []
+    assert saved["assistantChange"]["actorId"] == editor_id
+    assert rpc("get_design_workspace", {}, viewer) == saved
