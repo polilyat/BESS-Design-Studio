@@ -72,7 +72,7 @@ class Decide(AtRevision):
 
 
 class Export(AtRevision):
-    format: Literal["json", "html", "dxf", "bom-csv"]
+    format: Literal["json", "html", "dxf", "bom-csv", "step"]
 
 
 class Clearance(AtRevision):
@@ -498,6 +498,10 @@ def export(snapshot, fmt):
     base = f"BESS-{digest(snapshot['projectId'])[:10]}-r{snapshot['revision']}"
     if fmt == "bom-csv":
         return {"filename": base + "-BOM.csv", "content": export_cad_bom(snapshot)}
+    if fmt == "step":
+        from ..design_workspace_step import export_workspace_step
+        return {"filename": base + "-CAD" + str(snapshot["cadRevision"]) + ".step",
+                "content": export_workspace_step(snapshot)}
     filename = f"{base}.{fmt}"
     if fmt == "dxf":
         return {"filename": filename, "content": export_workspace_dxf(snapshot)}

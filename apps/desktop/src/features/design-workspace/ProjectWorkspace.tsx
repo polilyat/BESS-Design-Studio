@@ -166,7 +166,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   async function download(format:ExportFormat){
     if(!snapshot)return;await run(async()=>{
       const file=await call('export_design_workspace',{expectedRevision:snapshot.revision,format});
-      const media={html:'text/html',json:'application/json',dxf:'image/vnd.dxf','bom-csv':'text/csv'}[format];
+      const media={html:'text/html',json:'application/json',dxf:'image/vnd.dxf','bom-csv':'text/csv',step:'model/step'}[format];
       const url=URL.createObjectURL(new Blob([file.content],{type:media+';charset=utf-8'}));
       const link=document.createElement('a');link.href=url;link.download=file.filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
       setNotice('Đã xuất '+file.filename);
@@ -177,7 +177,8 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const selectedCad=selection?.kind==='cad'?cadGeometry?.instances.find(item=>item.id===selection.id):undefined;
   const displayedSelection=selection?.kind==='cad'&&!design.cadModel?.instances.some(item=>item.id===selection.id)?null:selection;
   const hasSavedPorts=snapshot.design.equipment.some(item=>item.ports.length>0);
-  const hasSavedDrawing=hasSavedPorts||snapshot.design.routes.length>0||snapshot.cadGeometry?.instances.some(item=>item.kind==='part');
+  const hasSavedSolids=snapshot.cadGeometry?.instances.some(item=>item.kind==='part');
+  const hasSavedDrawing=hasSavedPorts||snapshot.design.routes.length>0||!!snapshot.cadGeometry?.instances.length;
   const hasSavedBom=!!snapshot.cadGeometry?.bom.length;
   if(studyMode) return <StudyWorkbench project={project} initial={snapshot} mode={studyMode}
     onMode={setStudyMode} onBack={()=>setStudyMode(null)} onOpenCable={id=>{
@@ -209,6 +210,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
       {mode==='plan'&&<div className="dw-actions dw-cad-exports" role="group" aria-label="Xuất bản vẽ và vật tư">
         <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedDrawing} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất mặt bằng theo tọa độ mm của bản đã lưu'} onClick={()=>void download('dxf')}>Xuất DXF</button>
         <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedBom} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất số lượng theo bản đã lưu'} onClick={()=>void download('bom-csv')}>Xuất BOM (CSV)</button>
+        <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedSolids} title="Xuất cụm cơ khí với tọa độ lắp và đơn vị mm" onClick={()=>void download('step')}>Xuất STEP</button>
       </div>}
       <span className="mono">{design.caseId}</span></header>
       <EngineeringViewer design={design} analysis={analysis??null} selection={displayedSelection} mode={mode} onSelect={choose} onMoveRoutePoint={move}
@@ -248,7 +250,8 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
           {!design.routes.length&&<tr><td colSpan={6}>Chưa có tuyến cáp.</td></tr>}</tbody></table></div>
            {analysis?.referenceCircuits?.length ? <details className="dw-editor"><summary>Mạch đối chiếu ({analysis.referenceCircuits.length})</summary>{analysis.referenceCircuits.map(c=><p key={c.id}><b>{c.id}</b> · {c.routeId} · {c.resistanceMilliohm} mΩ · {c.voltageDropV} V · {c.lossW} W · {c.source}</p>)}</details>:null}
           <fieldset disabled={!editAllowed||busy}><RouteEditor design={design} edit={edit} route={route} onChoose={id=>choose({kind:'route',id,routeId:id})}/>
-          {route&&<PointsEditor design={design} edit={edit} route={route}/>}</fieldset>
+          {route&&<PointsEditor design={design} edit={edit} route={route} selectedIndex={selection?.waypointIndex}
+            locate={i=>{setMode('plan');choose({kind:'route',id:route.id,routeId:route.id,waypointIndex:i});}}/>}</fieldset>
           {route&&<CableBends key={route.id} route={route} result={analysis?.bends?.find(b=>b.routeId===route.id)} locked={busy||!editAllowed}
             edit={next=>edit({...design,routes:design.routes.map(r=>r.id===next.id?next:r)})}
             locate={i=>{setMode('plan');choose({kind:'route',id:route.id,routeId:route.id,waypointIndex:i});}}/>}

@@ -37,7 +37,7 @@ DESCRIPTIONS = {
     "discard_design_survey_draft": "Discard only the current account's survey draft at its expected version.",
     "check_design_workspace": "Record engineering checks against the expected workspace revision.",
     "decide_design_workspace": "Record a technical approval, return, or investor decision on the expected workspace revision.",
-    "export_design_workspace": "Return a JSON snapshot, HTML report, DXF drawing, or installed CAD bill of materials (bom-csv) for the expected workspace revision.",
+    "export_design_workspace": "Export JSON, an HTML report, a DXF drawing, a STEP mechanical assembly, or its CAD bill of materials (bom-csv) at the expected revision.",
     ASSISTANT_PREVIEW: "Preview a waypoint change and return a confirmation token for the issuing account and revision.",
     "confirm_design_assistant_waypoint": "Apply a previously previewed waypoint change with its confirmation token.",
     "record_design_assistant_waypoint_input": "Record which dimensions an engineer must provide for a waypoint change.",

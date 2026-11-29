@@ -131,7 +131,7 @@ export type MissingDimensions = Array<'xMm'|'yMm'>;
 export type InputRequest = Pick<AssistantChange,'source'|'actorId'|'baseRevision'|'revision'|'routeId'|'waypointIndex'|'at'> & {missingDimensions:MissingDimensions};
 export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string;resultStudy?:import('./study/studyTypes').WorkspaceStudy;assistantChange?:AssistantChange|null;assistantHistory?:AssistantChange[];assistantInputRequests?:InputRequest[];surveyImports?:SurveyReceipt[];cadGeometry?:CadGeometry};
 export type Project = {id:string;title:string;role?:string};
-export type ExportFormat = 'json'|'html'|'dxf'|'bom-csv';
+export type ExportFormat = 'json'|'html'|'dxf'|'bom-csv'|'step';
 export type CadClearance = {
   firstId: string; secondId: string; projectId: string; revision: number; cadRevision: number;
   horizontalMm: number; verticalMm: number; distanceMm: number; clash: boolean; unit: 'mm'; method: string;

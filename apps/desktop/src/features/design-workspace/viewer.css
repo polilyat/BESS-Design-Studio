@@ -165,6 +165,7 @@
 }
 .engineering-viewer-canvas .engineering-viewer-anchor[aria-pressed=true]{fill:var(--accent)}
 .engineering-viewer-selected-vertex circle{fill:none;stroke:var(--accent);stroke-width:2.5}
+.dw-points form[data-selected=true]{border-color:var(--accent);background:var(--accent-bg)}
 .engineering-viewer-selected-vertex text{fill:var(--accent);font-weight:700;paint-order:stroke;stroke:var(--panel);stroke-width:3px}
 
 .engineering-viewer-scale path { fill: none; stroke: var(--ink-soft); stroke-width: 1.5; }

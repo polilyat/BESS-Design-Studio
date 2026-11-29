@@ -84,12 +84,25 @@ export function RouteEditor({design,edit,route,onChoose}:{route?:Route;onChoose:
     </form>
   </section>;
 }
-export function PointsEditor({design,edit,route}:{route:Route}&FormProps){
+export function PointsEditor({design,edit,route,selectedIndex,locate}:{route:Route;selectedIndex?:number;locate:(index:number)=>void}&FormProps){
   function modify(points:Route['points']){edit({...design,routes:design.routes.map(r=>r.id===route.id?{...r,points}:r)});}
-  return <div className="dw-editor"><h3>Điểm neo · {route.id}</h3><div className="dw-points">{route.points.map((p,i)=><form key={i+'-'+JSON.stringify(p)} onSubmit={event=>{
+  const index=selectedIndex!==undefined && selectedIndex<route.points.length ? selectedIndex : undefined;
+  const segment=Math.min(index??route.points.length-2,route.points.length-2);
+  function insertPoint() {
+    const a=route.points[segment], b=route.points[segment+1];
+    if (!a || !b) return;
+    const midpoint={xMm:(a.xMm+b.xMm)/2, yMm:(a.yMm+b.yMm)/2,
+      ...(a.zMm!=null&&b.zMm!=null?{zMm:(a.zMm+b.zMm)/2}:{})};
+    modify([...route.points.slice(0,segment+1),midpoint,...route.points.slice(segment+1)]);
+    locate(segment+1);
+  }
+  return <div className="dw-editor"><h3>Điểm neo · {route.id}</h3><div className="dw-points">{route.points.map((p,i)=><form data-selected={index===i} key={i+'-'+JSON.stringify(p)} onSubmit={event=>{
     const data=entry(event); modify(route.points.map((point,n)=>n===i?{...point,xMm:num(data,'x'),yMm:num(data,'y'),...elevation(data)}:point));
-  }}><strong>P{i}</strong><Field name="x" label={'X P'+i+' (mm)'} number initial={p.xMm}/><Field name="y" label={'Y P'+i+' (mm)'} number initial={p.yMm}/>
+  }}><strong><button type="button" aria-pressed={index===i} aria-label={'Định vị điểm neo P'+i} onClick={()=>locate(i)}>P{i}</button></strong><Field name="x" label={'X P'+i+' (mm)'} number initial={p.xMm}/><Field name="y" label={'Y P'+i+' (mm)'} number initial={p.yMm}/>
     <Field name="z" label={'Z P'+i+' (mm)'} number required={false} initial={p.zMm??undefined}/><button className="button" type="submit">Đặt P{i}</button></form>)}</div>
-    {route.points.length>=2&&<button className="button" onClick={()=>{const [a,b]=route.points.slice(-2);modify([...route.points.slice(0,-1),{xMm:(a.xMm+b.xMm)/2,yMm:(a.yMm+b.yMm)/2,...(a.zMm!=null&&b.zMm!=null?{zMm:(a.zMm+b.zMm)/2}:{})},b]);}}><Plus size={13}/>Chèn điểm neo</button>}
+    {route.points.length>=2&&<button className="button" onClick={insertPoint} title={'Chèn tại trung điểm P'+segment+'–P'+(segment+1)}><Plus size={13}/>Chèn điểm neo</button>}
+    {index!==undefined&&index>0&&index<route.points.length-1&&<button className="button" onClick={()=>{
+      modify(route.points.filter((_,i)=>i!==index));locate(index-1);
+    }}>Gỡ điểm P{index} khỏi bản nháp</button>}
   </div>;
 }

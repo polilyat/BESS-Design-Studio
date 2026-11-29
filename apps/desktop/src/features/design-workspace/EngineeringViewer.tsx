@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Analysis, CadGeometry, CadInstance, CadPlaced, CadVector, Design, PointMm, Route } from './contracts';
 import { cadPlanPlacement, type CadPlacement } from './cadPlanPlacement';
+import { instanceBranch } from './cadInstanceTree';
 import './viewer.css';
 
 export type ViewerSelection = {
@@ -51,14 +52,14 @@ function planLabel(anchor: PointMm, label: string, sceneWidth: number, fontSize:
     text: characters.length > limit ? characters.slice(0, limit - 1).join('') + '…' : label };
 }
 
-function fitPlan(points: PointMm[], viewWidth: number, viewHeight: number) {
+function fitPlan(points: PointMm[], viewWidth: number, viewHeight: number, minimumSpan = 250) {
   const bounds = points.filter(finitePoint).reduce((b, p) => [
     Math.min(b[0], p.xMm), Math.min(b[1], p.yMm), Math.max(b[2], p.xMm), Math.max(b[3], p.yMm),
   ], [Infinity, Infinity, -Infinity, -Infinity]);
   const [minX, minY, maxX, maxY] = Number.isFinite(bounds[0]) ? bounds : [0, 0, 0, 0];
   const padding = Math.min(32, viewWidth / 6, viewHeight / 6);
-  const scale = Math.min((viewWidth - 2 * padding) / Math.max(maxX - minX, 250),
-    (viewHeight - 2 * padding) / Math.max(maxY - minY, 250));
+  const scale = Math.min((viewWidth - 2 * padding) / Math.max(maxX - minX, minimumSpan),
+    (viewHeight - 2 * padding) / Math.max(maxY - minY, minimumSpan));
   const centerX = (maxX + minX) / 2;
   const centerY = (maxY + minY) / 2;
   return {
@@ -127,6 +128,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
   const [gridText, setGridText] = useState('25');
   const [viewport, setViewport] = useState({ width, height: planHeight });
   const [zoomIndex, setZoomIndex] = useState(0);
+  const [focusedPoints, setFocusedPoints] = useState<PointMm[] | null>(null);
   const [panning, setPanning] = useState(false);
   const moving = draft?.design === design ? draft : null;
   const gridId = useId();
@@ -168,16 +170,16 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
     if (!element) return;
     element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2;
     element.scrollTop = (element.scrollHeight - element.clientHeight) / 2;
-  }, [hasDrawing, zoom, viewport]);
+  }, [hasDrawing, zoom, viewport, focusedPoints]);
 
   const layout = useMemo(() => {
-    const coordinates = fitPlan([
+    const coordinates = fitPlan(focusedPoints ?? [
       ...design.equipment.flatMap(({ ports }) => ports),
       ...design.routes.flatMap(({ points }) => points),
       ...(proposedRoute?.points ?? []),
       ...cadInstances.flatMap(item => [item.worldOriginMm, ...item.outlineMm].map(planPoint)),
       ...oldFootprints.flatMap(item => item.outlineMm.map(planPoint)),
-    ], sceneWidth, viewport.height);
+    ], sceneWidth, viewport.height, focusedPoints ? 50 : 250);
     const sources = new Set(design.routes.flatMap(({ fromPortId, expectedFromPortId }) => [fromPortId, expectedFromPortId]));
     const portLocations = new Map<string, { p: PointMm; side: number }>();
     let rowTop = 35;
@@ -207,7 +209,24 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
       return { item, box, plottedPorts };
     });
     return { coordinates, portLocations, equipment, layoutHeight: rowTop + rowHeight + 36 };
-  }, [design, plan, sceneWidth, viewport.height, proposedRoute, cadInstances, oldFootprints]);
+  }, [design, plan, sceneWidth, viewport.height, proposedRoute, cadInstances, oldFootprints, focusedPoints]);
+
+  function selectionFootprint(): PointMm[] {
+    if (!selection) return [];
+    if (selection.kind === 'route') {
+      const route = design.routes.find(item => item.id === selection.id);
+      if (!route) return [];
+      const waypoint = selection.waypointIndex !== undefined && route.points[selection.waypointIndex];
+      return waypoint ? [waypoint] : route.points;
+    }
+    if (selection.kind === 'cad' && design.cadModel) {
+      const ids = new Set(instanceBranch(design.cadModel, selection.id).map(item => item.id));
+      return cadInstances.filter(item => ids.has(item.id)).flatMap(item =>
+        [item.worldOriginMm, ...item.outlineMm].map(planPoint));
+    }
+    return design.equipment.flatMap(eq => eq.ports.filter(port =>
+      (selection.kind === 'port' && port.id === selection.id) || (selection.kind === 'equipment' && eq.id === selection.id)));
+  }
 
   const selectedRoute = selection?.kind === 'route' ? selection.id : selection?.routeId;
   const connection = (portId: string) => {
@@ -436,7 +455,12 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, prop
       <div className="engineering-viewer-zoom" role="group" aria-label="Tỷ lệ hiển thị">
         <button type="button" disabled={zoomIndex === 0} aria-label="Thu nhỏ bản vẽ" title="Thu nhỏ bản vẽ"
           onClick={() => setZoomIndex((current) => Math.max(0, current - 1))}>−</button>
-        <button type="button" aria-label="Vừa khung bản vẽ" onClick={() => setZoomIndex(0)}>Vừa khung</button>
+        <button type="button" aria-label="Vừa khung bản vẽ" onClick={() => { setFocusedPoints(null); setZoomIndex(0); }}>Vừa khung</button>
+        {plan && <button type="button" disabled={!selection} aria-label="Phóng vừa đối tượng đã chọn"
+          onClick={() => {
+            const footprint = selectionFootprint();
+            if (footprint.length) { setFocusedPoints(footprint); setZoomIndex(0); }
+          }}>Vừa đối tượng</button>}
         <button type="button" disabled={zoomIndex === zoomSteps.length - 1} aria-label="Phóng to bản vẽ" title="Phóng to bản vẽ"
           onClick={() => setZoomIndex((current) => Math.min(zoomSteps.length - 1, current + 1))}>+</button>
       </div>
