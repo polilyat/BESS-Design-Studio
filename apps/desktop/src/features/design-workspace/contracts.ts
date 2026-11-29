@@ -24,10 +24,18 @@ export type Thermal = {
 };
 export type Analysis = {erc:Finding[]; electrical:Electrical[];referenceCircuits:(Electrical&{id:string;source:string})[]; thermal:Thermal; results:Result[];blockers:string[];sampleCount:number;checkedSampleCount:number;independentlyVerifiedSampleCount:number;checkedCount:number;affectedResultIds:string[]};
 export type Decision = {action:string;note?:string;actorId?:string;role?:string;at?:string};
-export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string};
+export type WaypointRequest = PointMm & {expectedRevision:number;routeId:string;waypointIndex:number};
+export type AssistantChange = {source:string;actorId:string;at:string;revision:number;designRevision:number;cadRevision:number;baseRevision:number;routeId:string;waypointIndex:number;before:PointMm;after:PointMm};
+export type WaypointProposal = Pick<AssistantChange,'source'|'actorId'|'baseRevision'|'routeId'|'waypointIndex'|'before'|'after'> & {token:string;preview:Snapshot};
+export type MissingDimensions = Array<'xMm'|'yMm'>;
+export type InputRequest = Pick<AssistantChange,'source'|'actorId'|'baseRevision'|'revision'|'routeId'|'waypointIndex'|'at'> & {missingDimensions:MissingDimensions};
+export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string;assistantChange?:AssistantChange|null;assistantInputRequests?:InputRequest[]};
 export type Project = {id:string;title:string;role?:string};
 export type ExportFormat = 'json'|'html'|'dxf';
 export type WorkspaceCalls = {
+  preview_design_assistant_waypoint: {params:WaypointRequest;result:WaypointProposal};
+  record_design_assistant_waypoint_input: {params:Pick<WaypointRequest,'expectedRevision'|'routeId'|'waypointIndex'> & {missingDimensions:MissingDimensions};result:Snapshot};
+  confirm_design_assistant_waypoint: {params:WaypointRequest & {token:string};result:Snapshot};
   get_design_workspace: {params:Record<string,never>;result:Snapshot};
   preview_design_workspace: {params:{expectedRevision:number;design:Design};result:Snapshot};
   save_design_workspace: {params:{expectedRevision:number;design:Design};result:Snapshot};

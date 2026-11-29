@@ -1,0 +1,154 @@
+import { useState } from 'react';
+import type { ViewerSelection } from './EngineeringViewer';
+import type { MissingDimensions, Snapshot, WaypointProposal, WorkspaceCall } from './contracts';
+import { display, verdict } from './Results';
+
+type Props = {
+  snapshot: Snapshot;
+  selection: ViewerSelection|null;
+  proposal?: WaypointProposal;
+  disabled: boolean;
+  canEdit: boolean;
+  dirty: boolean;
+  call: WorkspaceCall;
+  onPreview: (proposal?: WaypointProposal)=>void;
+  onSave: (snapshot: Snapshot, notice: string)=>void;
+  onFocus: (selection: ViewerSelection, plan?: boolean)=>void;
+  onRun: (action: ()=>Promise<void>)=>Promise<void>;
+  onCheck: ()=>void;
+};
+const normalize = (text:string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/đ/g,'d');
+const pointLabel = (p:{xMm:number;yMm:number}) => '('+display(p.xMm)+', '+display(p.yMm)+') mm';
+const changedValues = [['lengthM','Chiều dài','m'],['voltageDropV','Sụt áp','V'],['lossW','Tổn hao','W']] as const;
+
+export function DesignAssistant({snapshot,selection,proposal,disabled,canEdit,dirty,call,onPreview,onSave,onFocus,onRun,onCheck}:Props) {
+  const [intent,setIntent]=useState<'move'|'erc'|'thermal'|'help'|null>(null);
+  const [request,setRequest]=useState('');
+  const [x,setX]=useState(''), [y,setY]=useState('');
+  const {design,analysis}=snapshot;
+  const routeId=selection?.routeId ?? (selection?.kind==='route'?selection.id:undefined);
+  const route=design.routes.find(r=>r.id===routeId);
+  const index=selection?.waypointIndex ?? (route?.points.length===3?1:undefined);
+  const point=index!==undefined ? route?.points[index] : undefined;
+  const interior=Boolean(route && index!==undefined && index>0 && index<route.points.length-1);
+  const pending=proposal?.baseRevision===snapshot.revision && proposal.routeId===routeId && proposal.waypointIndex===index && !dirty ? proposal : undefined;
+  const previous=snapshot.analysis.electrical.find(r=>r.routeId===routeId);
+  const next=pending?.preview.analysis.electrical.find(r=>r.routeId===routeId);
+  const [message,setMessage]=useState('');
+  const reset=()=>{onPreview(undefined);setMessage('');};
+  const selectPoint=(id:string,i?:number)=>{
+    reset();setX('');setY('');
+    onFocus({kind:'route',id,routeId:id,waypointIndex:i},true);
+  };
+  function ask(text:string) {
+    reset();setRequest('');
+    const q=normalize(text);
+    if (/doi|sua|move|dich|neo|tọa|toa|\bxy\b/.test(q)) {
+      setIntent('move');setX('');setY('');
+      const named=design.routes.filter(r=>q.split(/[\s,;:()]+/).includes(normalize(r.id)));
+      const target=named.length===1?named[0]:route??(design.routes.length===1?design.routes[0]:undefined);
+      const idx=q.match(/\bp(\d+)\b/);
+      if(target) onFocus({kind:'route',id:target.id,routeId:target.id,waypointIndex:idx?Number(idx[1]):(target.id===routeId?index:undefined)},true);
+      const coord=(axis:string)=>q.match(new RegExp('\\b'+axis+'\\s*(?:=|:)?\\s*(-?\\d+(?:[.,]\\d+)?)','i'))?.[1]?.replace(',','.')??'';
+      setX(coord('x'));setY(coord('y'));
+    } else if (/nhiet|tmax|δt|delta|nong/.test(q)) {
+      setIntent('thermal');
+    } else if (/erc|dien|cong|ket noi/.test(q)) {
+      setIntent('erc');
+      if (/chay|kiem tra lai/.test(q) && canEdit && !dirty) onCheck();
+    } else {
+      setIntent('help');setMessage('Bạn muốn định vị kết quả điện, xem nhiệt theo cell hay dời một điểm neo của tuyến cáp?');
+    }
+  }
+  const missing:MissingDimensions=[];
+  if(!x.trim())missing.push('xMm');
+  if(!y.trim())missing.push('yMm');
+  const cannotWrite=disabled||dirty||!canEdit;
+  async function preview() {
+    if(cannotWrite||!route||!interior||index===undefined||missing.length)return;
+    await onRun(async()=>{
+      const value=await call('preview_design_assistant_waypoint',{expectedRevision:snapshot.revision,routeId:route.id,waypointIndex:index,xMm:Number(x),yMm:Number(y)});
+      onPreview(value);
+    });
+  }
+  async function confirm() {
+    if(cannotWrite||!pending)return;
+    await onRun(async()=>{
+      try {
+        const saved=await call('confirm_design_assistant_waypoint',{expectedRevision:pending.baseRevision,routeId:pending.routeId,waypointIndex:pending.waypointIndex,...pending.after,token:pending.token});
+        onSave(saved,'Đã áp dụng đề xuất vào CAD '+saved.cadRevision+'.');
+        setIntent(null);setX('');setY('');
+      } catch(error) {
+        onPreview(undefined);
+        const head=await call('get_design_workspace',{});
+        if(head.revision!==pending.baseRevision) {
+          const current=head.design.routes.find(r=>r.id===pending.routeId)?.points[pending.waypointIndex];
+          onSave(head,'Bản nền đã đổi từ hồ sơ '+pending.baseRevision+' sang '+head.revision+'.');
+          setMessage('Điểm nền khi đề xuất '+pointLabel(pending.before)+'. Hiện tại '+(current?pointLabel(current):'đã bỏ điểm')+'. Hãy xem trước lại trên phiên bản mới.');
+          return;
+        }
+        throw error;
+      }
+    });
+  }
+  const erc=analysis.erc.filter(r=>!routeId||r.routeId===routeId);
+  const {tmax,delta}=analysis.thermal;
+  const audit=snapshot.assistantChange;
+  return <section className="dw-assistant" aria-label="Trợ lý thiết kế">
+    <header><h2>Trợ lý thiết kế</h2><small>Công cụ tại máy · Hồ sơ {snapshot.revision}</small></header>
+    <div className="dw-assistant-body">
+      {dirty&&<p role="status">Lưu hoặc hủy bản nháp để đề xuất trên bản CAD hiện hành.</p>}
+      <div className="dw-assistant-tools">
+        <button onClick={()=>ask('Dời điểm neo')} aria-pressed={intent==='move'}>Dời điểm neo</button>
+        <button onClick={()=>ask('ERC')} aria-pressed={intent==='erc'}>Tra ERC</button>
+        <button onClick={()=>ask('nhiệt')} aria-pressed={intent==='thermal'}>Tra nhiệt</button>
+      </div>
+      {message&&<p role="status">{message}</p>}
+      {intent==='move'&&<div className="dw-assistant-panel">
+        <h3>Đề xuất dời điểm neo</h3>
+        {!design.routes.length?<p>Thêm tuyến trong Bảng cáp để chọn điểm neo.</p>:<>
+          <label>Tuyến cần dời<select disabled={disabled} value={routeId??''} onChange={e=>selectPoint(e.target.value)}><option value="" disabled>Chọn tuyến trên bản vẽ hoặc tại đây</option>{design.routes.map(r=><option key={r.id}>{r.id}</option>)}</select></label>
+          {route&&<>{route.points.length<3?<p>Tuyến {route.id} chỉ có hai đầu. Thêm điểm giữa ở Bảng cáp.</p>:<>
+            <label>Điểm giữa tuyến<select disabled={disabled} value={interior?index:''} onChange={e=>selectPoint(route.id,Number(e.target.value))}><option value="" disabled>Chọn điểm neo giữa tuyến</option>{route.points.slice(1,-1).map((p,i)=><option key={i} value={i+1}>P{i+1} · {pointLabel(p)}</option>)}</select></label>
+            {interior&&point&&<>{pending?<section className="dw-proposal" aria-label="Đề xuất chờ xác nhận">
+              <h3>Trước và sau · P{index}</h3><p>{pointLabel(pending.before)} → <b>{pointLabel(pending.after)}</b></p>
+              <p>Nét đứt trên CAD biểu diễn tuyến đề xuất.</p>
+              <dl>{changedValues.map(([key,label,unit])=><div key={key}><dt>{label} ({unit})</dt><dd>{display(previous?.[key])} → {display(next?.[key])}</dd></div>)}</dl>
+              <details><summary>Phép kiểm chịu ảnh hưởng ({pending.preview.analysis.affectedResultIds.length})</summary>{pending.preview.analysis.affectedResultIds.map(id=><p key={id}>{id}</p>)}</details>
+              <button className="button primary" disabled={cannotWrite} onClick={()=>void confirm()}>Áp dụng đề xuất</button>
+              <button className="button" disabled={disabled} onClick={reset}>Sửa đề xuất</button>
+              <button className="button" disabled={disabled} onClick={()=>{reset();setIntent(null);setMessage('Đã hủy đề xuất. CAD '+snapshot.cadRevision+' giữ nguyên.');}}>Hủy đề xuất</button>
+            </section>:<form onSubmit={e=>{e.preventDefault();void preview();}}>
+              <p>Điểm P{index} hiện ở {pointLabel(point)}. Nhập tọa độ đích trên mặt bằng XY.</p>
+              <div className="dw-assistant-xy">{(['X','Y'] as const).map((axis,i)=><label key={axis}>{axis} đích (mm)<input required type="number" step="any" disabled={cannotWrite} value={i?y:x} onChange={e=>(i?setY:setX)(e.target.value)}/></label>)}</div>
+              <button className="button primary" disabled={cannotWrite||!!missing.length}>Xem trước trên CAD</button>
+              {!!missing.length&&<button type="button" className="button" disabled={cannotWrite} onClick={()=>void onRun(async()=>{
+                const saved=await call('record_design_assistant_waypoint_input',{expectedRevision:snapshot.revision,routeId:route.id,waypointIndex:index!,missingDimensions:missing});
+                onSave(saved,'Đã ghi người phụ trách và kích thước cần bổ sung.');setIntent(null);
+              })}>Chưa biết · ghi việc cần bổ sung</button>}
+            </form>}</>}
+          </>}</>}
+        </>}
+      </div>}
+      {intent==='erc'&&<div className="dw-assistant-panel"><h3>Đầu nối {routeId??'trong dự án'}</h3>
+        <p>{snapshot.checked?'Đã kiểm':'Kết quả dự tính'} · CAD {snapshot.cadRevision}</p>
+        {erc.map(r=><button key={r.id} className="dw-probe" onClick={()=>onFocus({kind:r.portId?'port':'route',id:r.portId||r.routeId,routeId:r.routeId,end:r.end})}><b>{r.routeId} · {r.portId||'Cổng hở'}</b><span>{verdict(r.status)} · {r.message}</span></button>)}
+        {!erc.length&&<p>Chưa có đầu nối để tra trong phạm vi này.</p>}
+        <button className="button" disabled={cannotWrite} onClick={onCheck}>Chạy kiểm tra phiên bản này</button>
+      </div>}
+      {intent==='thermal'&&<div className="dw-assistant-panel"><h3>Nhiệt theo cell</h3>
+        <p>{design.caseId} · {design.timeZone} · {design.thermalDataKind==='synthetic'?'Dữ liệu mẫu':'Dữ liệu cung cấp'}</p>
+        {(!tmax||!delta||analysis.thermal.sourceMatchesCase===false||!snapshot.checked)&&<p role="status">Chưa đủ cơ sở kết luận cho ca hiện tại. Kiểm tra nguồn và phiên bản trong Điều kiện.</p>}
+        {tmax&&<button className="dw-probe" onClick={()=>onFocus({kind:'cell',id:tmax.cellId,time:tmax.time,metric:'tmax'})}><b>Tmax · {display(tmax.value)} °C</b>{tmax.cellId} · {tmax.time}</button>}
+        {delta&&<button className="dw-probe" onClick={()=>onFocus({kind:'cell',id:delta.hotCellId,time:delta.time,metric:'delta'})}><b>ΔT · {display(delta.value)} K</b>{delta.hotCellId} / {delta.coldCellId} · {delta.time}</button>}
+        <small>{design.thermalSource}</small>
+      </div>}
+      {audit&&<details><summary>Thay đổi đã xác nhận · CAD {audit.cadRevision}</summary><p>{audit.routeId} · P{audit.waypointIndex} · {pointLabel(audit.before)} → {pointLabel(audit.after)}</p><small>{audit.actorId} · {audit.at}</small></details>}
+      {!!snapshot.assistantInputRequests?.length&&<details><summary>Lịch sử yêu cầu bổ sung ({snapshot.assistantInputRequests.length})</summary>{snapshot.assistantInputRequests.map(r=><p key={r.revision}>{r.routeId} · P{r.waypointIndex} · cần {r.missingDimensions.map(d=>d==='xMm'?'X':'Y').join(', ')} (mm) · {r.actorId} · hồ sơ {r.baseRevision}</p>)}</details>}
+    </div>
+    <form className="dw-assistant-prompt" onSubmit={e=>{e.preventDefault();if(request.trim())ask(request);}}>
+      <label>Yêu cầu theo bản vẽ<textarea rows={2} maxLength={800} placeholder="Ví dụ: dời P1 đến X 1600 Y 650" value={request} onChange={e=>setRequest(e.target.value)}/></label>
+      <button className="button" disabled={disabled||!request.trim()}>Tra trên dự án</button>
+    </form>
+  </section>;
+}

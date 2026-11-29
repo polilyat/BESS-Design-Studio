@@ -9,6 +9,7 @@ export type ViewerSelection = {
   time?: string;
   end?: 'from' | 'to';
   metric?: 'tmax' | 'delta';
+  waypointIndex?: number;
 };
 
 type ViewerProps = {
@@ -18,6 +19,7 @@ type ViewerProps = {
   selection: ViewerSelection | null;
   onSelect: (selection: ViewerSelection) => void;
   onMoveRoutePoint: (routeId: string, index: number, point: PointMm) => void;
+  proposedRoute?: Route;
 };
 
 const width = 748;
@@ -80,7 +82,7 @@ type PointDrag = {
 
 type ViewPan = { pointerId: number; clientX: number; clientY: number; left: number; top: number };
 
-function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: ViewerProps) {
+function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint, proposedRoute }: ViewerProps) {
   const plan = mode === 'plan';
   const hasDrawing = design.equipment.length > 0 || design.routes.length > 0;
   const stage = useRef<HTMLDivElement>(null);
@@ -122,6 +124,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
     const coordinates = fitPlan([
       ...design.equipment.flatMap(({ ports }) => ports),
       ...design.routes.flatMap(({ points }) => points),
+      ...(proposedRoute?.points ?? []),
     ], sceneWidth, viewport.height);
     const sources = new Set(design.routes.flatMap(({ fromPortId, expectedFromPortId }) => [fromPortId, expectedFromPortId]));
     const portLocations = new Map<string, { p: PointMm; side: number }>();
@@ -152,7 +155,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
       return { item, box, plottedPorts };
     });
     return { coordinates, portLocations, equipment, layoutHeight: rowTop + rowHeight + 36 };
-  }, [design, plan, sceneWidth, viewport.height]);
+  }, [design, plan, sceneWidth, viewport.height, proposedRoute]);
 
   const selectedRoute = selection?.kind === 'route' ? selection.id : selection?.routeId;
   const connection = (portId: string) => {
@@ -207,6 +210,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
     if (!grab) return;
     event.preventDefault();
     event.currentTarget.focus({ preventScroll: true });
+    onSelect({ kind: 'route', id: routeId, routeId, waypointIndex: index });
     svg.current.setPointerCapture(event.pointerId);
     const next = { design, routeId, index, pointerId: event.pointerId, origin: p, grab, next: p };
     drag.current = next;
@@ -259,7 +263,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
   }
 
   const selectedWire = design.routes.find(({ id }) => id === selectedRoute);
-  const frameCaption = moving ? `Điểm ${moving.index + 1} · X ${screenNumber.format(moving.next.xMm)} mm · Y ${screenNumber.format(moving.next.yMm)} mm`
+  const frameCaption = moving ? `P${moving.index} · X ${screenNumber.format(moving.next.xMm)} mm · Y ${screenNumber.format(moving.next.yMm)} mm`
     : zoom > 1 ? 'Kéo vùng trống hoặc dùng phím mũi tên trên bản vẽ để dịch khung.'
       : plan && selectedWire?.points.length ? 'Phím mũi tên dịch điểm 1 mm. Giữ Shift để dịch 10 mm. Escape hủy kéo.'
         : plan ? 'Chọn một tuyến để hiện các điểm neo.' : 'Chọn đường nối, thiết bị hoặc cổng trên sơ đồ.';
@@ -316,6 +320,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
         <circle cx="1" cy="1" r="1" className="engineering-viewer-dot" />
       </pattern></defs>
       <rect width={sceneWidth} height={sceneHeight} fill={`url(#${gridId})`} data-canvas-background="" />
+      {plan && proposedRoute && <polyline className="dw-proposed-route" points={coordinateList(proposedRoute.points.map(layout.coordinates.project))} aria-label={'Tuyến đề xuất · '+proposedRoute.id}><title>{'Tuyến đề xuất · '+proposedRoute.id}</title></polyline>}
       {design.routes.map((route) => {
         const selected = route.id === selectedRoute;
         const ends = portsForRoute(route).map(({ actual, expected, end }) => {
@@ -390,12 +395,17 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
         const active = isMoving ? moving.next : p;
         const screen = layout.coordinates.project(active);
         return <circle className="engineering-viewer-anchor" key={index} data-moving={isMoving}
-          tabIndex={0} role="button" aria-label={`Điểm neo ${index + 1} · X ${active.xMm} mm · Y ${active.yMm} mm`}
+          tabIndex={0} role="button" aria-label={`Điểm neo P${index} · X ${active.xMm} mm · Y ${active.yMm} mm`}
           aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
           cx={screen.xMm} cy={screen.yMm} r="7"
           onPointerDown={(event) => startDrag(event, selectedWire.id, index, p)}
-          onKeyDown={(event) => moveWithKey(event, selectedWire.id, index, p)}>
-          <title>{`Điểm ${index + 1} · ${active.xMm}, ${active.yMm} mm`}</title>
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              onSelect({kind:'route',id:selectedWire.id,routeId:selectedWire.id,waypointIndex:index});
+            } else moveWithKey(event, selectedWire.id, index, p);
+          }}>
+          <title>{`P${index} · ${active.xMm}, ${active.yMm} mm`}</title>
         </circle>;
       })}
       {plan && sceneWidth >= 120 && sceneHeight >= 80 && <g className="engineering-viewer-scale" aria-hidden="true"

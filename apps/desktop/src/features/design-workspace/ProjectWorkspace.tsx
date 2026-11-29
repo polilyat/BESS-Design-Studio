@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Cable, CheckCheck, CircuitBoard, ClipboardCheck, Eye, FolderInput, Layers3, RotateCcw, Save, SlidersHorizontal, Undo2, X } from 'lucide-react';
 import { EngineeringViewer, type ViewerSelection } from './EngineeringViewer';
 import { Conditions } from './Conditions';
+import { DesignAssistant } from './DesignAssistant';
 import { EquipmentEditor, PointsEditor, RouteEditor } from './ModelEditor';
 import { Results, Review, display, verdict } from './Results';
 import { problem, workspaceCall } from './transport';
-import type { Design, ExportFormat, PointMm, Project, Snapshot } from './contracts';
+import type { Design, ExportFormat, PointMm, Project, Snapshot, WaypointProposal } from './contracts';
 import './workspace.css';
 
 const tabs=[['equipment','Thiết bị',Layers3],['cables','Bảng cáp',Cable],['conditions','Điều kiện',SlidersHorizontal],['checks','Kiểm tra',CircuitBoard],['review','Phê duyệt',ClipboardCheck]] as const;
@@ -16,6 +17,8 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const [snapshot,setSnapshot]=useState<Snapshot>();
   const [history,setHistory]=useState<Design[]>([]);
   const [preview,setPreview]=useState<Snapshot>();
+  const [proposal,setProposal]=useState<WaypointProposal>();
+  const [sidePanel,setSidePanel]=useState<'assistant'|'chat'>('assistant');
   const [tab,setTab]=useState<Tab>('equipment');
   const [mode,setMode]=useState<'sld'|'plan'|'thermal'>('sld');
   const [selection,setSelection]=useState<ViewerSelection|null>(null);
@@ -31,6 +34,10 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const editAllowed=project.role!=='viewer';
   const analysis=preview?.analysis??(!dirty?snapshot?.analysis:undefined);
   const route=design?.routes.find(r=>r.id===(selection?.routeId??(selection?.kind==='route'?selection.id:undefined)))??design?.routes[0];
+  const selectedRouteId=selection?.routeId??(selection?.kind==='route'?selection.id:undefined);
+  const selectedPoint=selection?.waypointIndex??(route?.points.length===3?1:undefined);
+  const activeProposal=!dirty&&snapshot?.revision===proposal?.baseRevision&&proposal?.routeId===selectedRouteId&&proposal?.waypointIndex===selectedPoint?proposal:undefined;
+  useEffect(()=>{setProposal(undefined);},[selectedRouteId,selectedPoint,snapshot?.revision,dirty,sidePanel]);
   useEffect(()=>{setReport('');},[snapshot?.revision]);
   useEffect(()=>{
     let active=true;alive.current=true;setBusy(true);setError('');
@@ -74,7 +81,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   }
   function move(id:string,index:number,point:PointMm){
     if(!design)return;edit({...design,routes:design.routes.map(r=>r.id===id?{...r,points:r.points.map((p,i)=>i===index?point:p)}:r)});
-    setSelection({kind:'route',id,routeId:id});setTab('cables');
+    setSelection({kind:'route',id,routeId:id,waypointIndex:index});setTab('cables');
   }
   function recheck(){
     if(!snapshot)return;
@@ -119,7 +126,8 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
       <section className="dw-figure"><header><nav aria-label="Chế độ bản vẽ">{([['sld','Sơ đồ SLD'],['plan','Mặt bằng CAD'],['thermal','Trường nhiệt']] as const).map(([id,title])=><button key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}>{title}</button>)}</nav>
       {mode==='plan'&&<button className="button dw-cad-export" disabled={busy||dirty||!design.routes.length} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất tuyến và cổng theo tọa độ mm của bản đã lưu'} onClick={()=>void download('dxf')}>Xuất DXF</button>}
       <span className="mono">{design.caseId}</span></header>
-      <EngineeringViewer design={design} analysis={analysis??null} selection={selection} mode={mode} onSelect={choose} onMoveRoutePoint={move}/>
+      <EngineeringViewer design={design} analysis={analysis??null} selection={selection} mode={mode} onSelect={choose} onMoveRoutePoint={move}
+        proposedRoute={activeProposal?.preview.design.routes.find(r=>r.id===activeProposal.routeId)}/>
       </section>
       <div className="dw-detail"><nav className="dw-tabs" aria-label="Bảng kỹ thuật">{tabs.map(([id,title,Icon])=><button key={id} aria-pressed={tab===id} onClick={()=>{
         if(id==='cables'&&route&&!selection?.routeId)choose({kind:'route',id:route.id,routeId:route.id});
@@ -156,7 +164,14 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
           <Review key={snapshot.decisions.length} snapshot={snapshot} actorId={actorId} role={project.role??'viewer'} locked={busy||dirty} decide={(action,note)=>void run(async()=>accept(await call('decide_design_workspace',{expectedRevision:snapshot.revision,action,note}),'Đã ghi quyết định.'))} download={download} readReport={readReport}/>
           {snapshot.state==='step7'&&editAllowed&&<button className="button dw-resume" onClick={()=>setTab('conditions')}>Bổ sung điều kiện và bằng chứng ở bước 7</button>}</>}
       </div></div></div>
-      <aside className="dw-chat" aria-label="Trao đổi cạnh bản vẽ">{selection&&<div className="dw-chat-context">Đang chọn <strong>{selection.id}</strong>{selection.time&&<span> · {selection.time}</span>}</div>}{chat}</aside>
+      <aside className="dw-chat" aria-label="Trao đổi cạnh bản vẽ">
+        <nav aria-label="Chat cạnh viewer" className="dw-side-tabs"><button aria-pressed={sidePanel==='assistant'} onClick={()=>setSidePanel('assistant')}>Trợ lý</button><button aria-pressed={sidePanel==='chat'} onClick={()=>setSidePanel('chat')}>Chat dự án</button></nav>
+        {selection&&<div className="dw-chat-context">Đang chọn <strong>{selection.id}</strong>{selection.waypointIndex!==undefined&&' · P'+selection.waypointIndex}{selection.time&&<span> · {selection.time}</span>}</div>}
+        <div hidden={sidePanel!=='assistant'} className="dw-side-body"><DesignAssistant snapshot={snapshot} selection={selection} proposal={activeProposal} disabled={busy} dirty={dirty} canEdit={editAllowed} call={call}
+          onPreview={p=>{setProposal(p);if(p){setMode('plan');setReport('');}}} onSave={accept} onCheck={recheck} onRun={run}
+          onFocus={(s,plan)=>{setReport('');if(plan){choose(s);setMode('plan');}else focus(s);}}/></div>
+        <div hidden={sidePanel!=='chat'} className="dw-side-body">{chat}</div>
+      </aside>
     </div>
   </main>;
 }
