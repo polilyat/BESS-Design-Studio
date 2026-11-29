@@ -150,13 +150,15 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
       const input = { filename: selected.name, csvText, expectedRevision: snapshot.revision, sourceVersion: '1', mapping: emptyMapping };
       await readPreview(input, preview => {
         setFile({ filename: selected.name, csvText, headers: preview.headers });
-        setMapping({
-          equipmentId: preview.headers.find(header => header.toLowerCase() === 'equipmentid') ?? '',
-          portId: preview.headers.find(header => header.toLowerCase() === 'portid') ?? '',
-          x: preview.headers.find(header => header.toLowerCase() === 'x') ?? '',
-          y: preview.headers.find(header => header.toLowerCase() === 'y') ?? '',
-          unit: preview.headers.find(header => header.toLowerCase() === 'unit') ?? '',
-        });
+        const nextMapping = {...emptyMapping};
+        for (const [key] of mappingFields) {
+          if(preview.headers.includes(mapping[key])) nextMapping[key]=mapping[key];
+        }
+        for (const [key] of mappingFields) {
+          if (!nextMapping[key]) nextMapping[key] = preview.headers.find(header =>
+            header.toLowerCase()===key.toLowerCase() && !Object.values(nextMapping).includes(header)) ?? '';
+        }
+        setMapping(nextMapping);
         if (!preview.headers.length) setReview({ input, preview });
       });
     } catch (err) {
