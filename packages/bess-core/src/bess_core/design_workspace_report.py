@@ -1,0 +1,107 @@
+"""Printable proposal and review record rendered from one saved engineering snapshot."""
+from html import escape
+
+
+STATES = {"draft": ("Bản dự thảo", "Lưu và kiểm lại phiên bản hiện hành trước khi trình kỹ sư trưởng."),
+          "blocked": ("Chưa đủ điều kiện", "Hoàn thiện các mục còn mở, sau đó kiểm lại và trình kỹ sư trưởng."),
+          "ready": ("Chờ kỹ sư trưởng", "Trình kỹ sư trưởng duyệt kỹ thuật trong phạm vi ca tính đã ghi."),
+          "step7": ("Đã trả về bước 7", "Sửa theo ý kiến kỹ sư trưởng tại bước 7, lưu phiên bản mới và kiểm lại."),
+          "approved": ("Đã duyệt kỹ thuật", "Trình chủ đầu tư quyết định trên đúng phiên bản kỹ sư trưởng đã duyệt."),
+          "accepted": ("Chủ đầu tư đã chấp thuận", "Ghi nhận phương án đã chấp thuận trong phạm vi và ca tính dưới đây."),
+          "declined": ("Chủ đầu tư đã từ chối", "Xem lý do của chủ đầu tư trước khi lập phiên bản đề xuất mới.")}
+VERDICTS = {"pass": "Đạt", "fail": "Không đạt", "missing": "Thiếu dữ liệu", "stale": "Khác ca dữ liệu nguồn",
+            "modeled": "Giá trị mô hình"}
+ACTIONS = {"approve": "Duyệt kỹ thuật", "return": "Trả về bước 7", "accept": "Chấp thuận phương án",
+           "decline": "Từ chối phương án"}
+
+
+def display(value):
+    if isinstance(value, float):
+        return format(value, ".12g").replace(".", ",")
+    return "—" if value is None or value == "" else str(value)
+
+
+def table(headers, rows):
+    cells = "".join("<th scope='col'>" + escape(h) + "</th>" for h in headers)
+    body = "".join("<tr>" + "".join("<td>" + escape(display(v)) + "</td>" for v in row) + "</tr>" for row in rows)
+    return "<table><thead><tr>" + cells + "</tr></thead><tbody>" + body + "</tbody></table>" if body else "<p>Chưa có bản ghi.</p>"
+
+
+def report(snapshot, data):
+    design, analysis = snapshot["design"], snapshot["analysis"]
+    title, scope = escape(design["name"]), escape(design["scope"])
+    state, action = STATES[snapshot["state"]]
+    metadata = table(("Dự án", "Ca tính", "Phiên bản hồ sơ", "Thiết kế", "CAD", "Tiêu chí đang áp dụng"),
+                     [(snapshot["projectId"], design["caseId"], snapshot["revision"], snapshot["designRevision"],
+                       snapshot["cadRevision"], design["profileId"])])
+    proposal = table(("Tuyến đề xuất", "Cổng đi dự kiến", "Cổng đến dự kiến", "Ranh giới tính điện"),
+                     [(r["id"], r["expectedFromPortId"], r["expectedToPortId"], r["boundary"]) for r in design["routes"]])
+    erc = table(("Tuyến", "Đầu", "Cổng yêu cầu", "Cổng đang nối", "Kết quả ERC"),
+                [(r["routeId"], "Đi" if r["end"] == "from" else "Đến", r["portId"], r["actualPortId"],
+                  VERDICTS[r["status"]]) for r in analysis["erc"]])
+    electric_rows = []
+    for r in analysis["electrical"]:
+        electric_rows.append(("Đề xuất", r))
+    for r in analysis["referenceCircuits"]:
+        electric_rows.append((r["id"], r))
+    electrical = table(("Phương án", "Tuyến", "Đi / về (m)", "Lõi (°C)", "Dòng (A)", "R vòng (mΩ)", "Sụt áp (V)", "Tổn hao (W)"),
+                       [(label, r["routeId"], display(r["lengthM"]) + " / " + display(r["returnLengthM"]),
+                         r["temperatureC"], r["currentA"], r["resistanceMilliohm"], r["voltageDropV"], r["lossW"])
+                        for label, r in electric_rows])
+    sources = table(("Phương án", "Tuyến", "Nguồn và vị trí tra cứu"),
+                    [(label, r["routeId"], r["source"]) for label, r in electric_rows])
+    thermals = [r for r in analysis["results"] if r["domain"] == "thermal"]
+    therm_rows = []
+    for r in thermals:
+        is_peak = r["unit"] == "°C"
+        cells = r.get("cellId") if is_peak else " / ".join(v for v in (r.get("hotCellId"), r.get("coldCellId")) if v)
+        therm_rows.append(("Tmax" if is_peak else "ΔT cùng nhóm", r.get("groupId"), cells, r.get("time"), r["value"],
+                           r["unit"], "≤ " + display(r["threshold"]) if r["threshold"] is not None else None,
+                           VERDICTS[r["status"]]))
+    thermal = table(("Đại lượng", "Nhóm", "Cell (nóng / lạnh)", "Thời điểm", "Giá trị", "Đơn vị", "Ngưỡng", "So tiêu chí"), therm_rows)
+    criteria = table(("ID tiêu chí", "Phiên bản", "Căn cứ ngưỡng"),
+                     [(p["id"], p["version"], p["source"]) for p in design["profiles"] if p["id"] == design["profileId"]])
+    evidence = table(("ID bằng chứng", "Đối tượng / yêu cầu", "Kiểm hồ sơ", "Nguồn khai báo"),
+                     [(r["objectId"], r["boundary"], VERDICTS[r["status"]], r["source"])
+                      for r in analysis["results"] if r["domain"] == "evidence"])
+    counts = (f'{analysis["frameCount"]} khung, {analysis["sampleCount"]} giá trị đầu vào. '
+              f'{analysis["checkedSampleCount"]} giá trị đã kiểm bằng mô hình cho ca hiện hành. '
+              f'{analysis["independentlyVerifiedSampleCount"]} giá trị có xác minh độc lập.')
+    blockers = ("<ul>" + "".join("<li>" + escape(v) + "</li>" for v in analysis["blockers"]) + "</ul>"
+                if analysis["blockers"] else "<p>Các phép kiểm trong phạm vi khai báo đã đủ dữ liệu và đạt tiêu chí.</p>"
+                if snapshot["checked"] else "<p>Cần chạy kiểm tra bản hiện hành để ghi kết luận.</p>")
+    check = snapshot["check"]
+    inspection = (f'Lượt kiểm R{check["revision"]} · {escape(check["at"])} · {escape(check["actorId"])}'
+                  if check else "Chưa ghi lượt kiểm.")
+    if check and not snapshot["checked"]:
+        inspection += " · Lượt cũ, cần kiểm lại."
+    decisions = table(("Bước", "Quyết định", "Người ghi", "Thời điểm", "Hồ sơ / thiết kế / CAD", "Ý kiến"),
+                      [("Kỹ sư trưởng" if d["action"] in {"approve", "return"} else "Chủ đầu tư", ACTIONS[d["action"]],
+                        d["actorId"], d["at"], f'R{d["revision"]} / {d["designRevision"]} / {d["cadRevision"]}', d["note"])
+                       for d in snapshot["decisions"]])
+    coverage = ("Nguồn chỉ cung cấp các cực trị theo nhóm." if design["frameCoverage"] == "reported-group-extrema"
+                else "Độ phủ đánh giá trên danh sách cell khai báo tại từng khung.")
+    kind = "Dữ liệu nhiệt giả định." if design.get("thermalDataKind") == "synthetic" else "Dữ liệu nhiệt do dự án cung cấp."
+    css = """*{box-sizing:border-box}body{font:15px/1.45 'Segoe UI',Arial,sans-serif;color:#162e35;max-width:1080px;
+margin:36px auto;padding:0 28px}h1{font-size:2rem;margin:.25em 0}h2{font-size:1.2rem;margin:1.5em 0 .45em;color:#124653}
+h3{font-size:1rem;margin:1em 0 .25em}p{margin:.45em 0}.summary{background:#edf4f4;border-left:4px solid #347486;padding:12px}
+table{width:100%;border-collapse:collapse;font-size:.9rem;margin:.55em 0 1em}td,th{text-align:left;
+vertical-align:top;padding:6px 7px;overflow-wrap:anywhere;border-bottom:1px solid #c3cfd1}th{background:#edf2f3}
+code,pre{overflow-wrap:anywhere;white-space:pre-wrap}summary{cursor:pointer}footer{margin-top:2em;color:#566668}
+@page{size:A4 portrait;margin:14mm}@media print{body{max-width:none;margin:0;padding:0;font-size:9.5pt}
+h1{font-size:19pt}h2,h3{break-after:avoid}tr,.summary{break-inside:avoid}thead{display:table-header-group}
+details{display:none}table{font-size:8.5pt}td,th{padding:4px}body{print-color-adjust:exact}}"""
+    return f"""<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hồ sơ đề xuất · {title}</title><style>{css}</style></head><body>
+<header>Hồ sơ đề xuất kỹ thuật BESS<h1>{title}</h1><p>{scope}</p></header>
+<div class="summary"><strong>{state}</strong><p>{action}</p></div>{metadata}
+<h2>Phương án trình duyệt</h2><p>Các tuyến dưới đây xác định kết nối và phạm vi của phương án trình duyệt.</p>{proposal}
+<h2>Kiểm tra sơ đồ và mạch điện</h2>{erc}{electrical}
+<p>Điện trở, sụt áp và tổn hao vòng được tính tại dòng và nhiệt độ lõi ghi trong bảng.</p>{sources}
+<h2>Nhiệt độ cell và tiêu chí</h2><p>{kind} {coverage} {counts}</p>
+<p>Ranh giới đo · {escape(design["thermalBoundary"])}<br>Múi giờ của dự án · {escape(design["timeZone"])}<br>
+Nguồn giá trị cell · {escape(display(design["thermalSource"]))}</p>{thermal}{criteria}
+<h2>Bằng chứng và việc cần xử lý</h2>{evidence}{blockers}
+<h2>Thẩm tra và quyết định</h2><p>{inspection}</p>{decisions}
+<p>{action}</p><details><summary>Bản ghi JSON đầy đủ để đối chiếu</summary><pre>{escape(data)}</pre></details>
+<footer>BESS Design Studio · Hồ sơ R{snapshot["revision"]}</footer></body></html>"""

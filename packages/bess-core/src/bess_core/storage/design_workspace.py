@@ -1,13 +1,13 @@
 """One engineering workspace and append-only study/review history per project database."""
 from contextlib import closing
 from hashlib import sha256
-from html import escape
 import json
 from typing import Annotated, Literal
 
-from pydantic import Field, StringConstraints
+from pydantic import Field, StringConstraints, model_validator
 
 from ..design_workspace import WorkspaceDesign, evaluate, route_values
+from ..design_workspace_report import report
 from ..design_workspace_samples import an_phu
 from ..models import DesignError, Model
 from .c1_review import AtRevision, encoded, now, require_revision
@@ -28,6 +28,12 @@ class Read(Model):
 
 class Save(AtRevision):
     design: WorkspaceDesign
+
+    @model_validator(mode="after")
+    def valid_time_axis(self):
+        if problems := self.design.time_axis_errors():
+            raise ValueError(" ".join(problems))
+        return self
 
 
 class Import(AtRevision):
@@ -62,7 +68,25 @@ def geometry(design):
 def initial(name):
     design = WorkspaceDesign.model_validate({"name": name}).model_dump(by_alias=True)
     return {"revision": 0, "designRevision": 0, "cadRevision": 0, "design": design, "check": None,
-            "thermalBasis": None, "decisions": []}
+            "thermalBasisVersion": 2, "thermalBasis": None, "decisions": []}
+
+
+def connected_polyline(route, ports):
+    vertices = [ports[route.expected_from_port_id], *route.points, ports[route.expected_to_port_id]]
+    path = []
+    for vertex in vertices:
+        point = (vertex.x_mm, vertex.y_mm)
+        if path and path[-1] == point:
+            continue
+        if len(path) >= 2:
+            a, b = path[-2:]
+            ux, uy = b[0] - a[0], b[1] - a[1]
+            vx, vy = point[0] - b[0], point[1] - b[1]
+            # Subdivision of a straight segment does not change its physical path. Keep reversals.
+            if ux * vy == uy * vx and ux * vx + uy * vy > 0:
+                path.pop()
+        path.append(point)
+    return path
 
 
 def thermal_basis(design):
@@ -75,7 +99,7 @@ def thermal_basis(design):
         connected = route.model_copy(update={"from_port_id": route.expected_from_port_id, "to_port_id": route.expected_to_port_id})
         values = route_values(connected, ports)
         circuits.append([route.id, route.expected_from_port_id, route.expected_to_port_id,
-                         [p.model_dump(by_alias=True) for p in route.points], route.current_a, route.temperature_c,
+                         connected_polyline(route, ports), route.current_a, route.temperature_c,
                          values["lengthM"], values["returnLengthM"], values["resistanceMilliohm"], route.boundary])
     used_ports = {p for r in model.routes for p in (r.expected_from_port_id, r.expected_to_port_id)}
     return digest([model.case_id, model.time_zone, sorted((p, ports[p].x_mm, ports[p].y_mm) for p in used_ports),
@@ -87,7 +111,7 @@ def supplied_frames(design):
 
 
 def restore_basis(conn, workspace):
-    if "thermalBasis" in workspace:
+    if workspace.get("thermalBasisVersion") == 2:
         return
     design = workspace["design"]
     first = design
@@ -99,6 +123,7 @@ def restore_basis(conn, workspace):
             break
         first = candidate
     workspace["thermalBasis"] = thermal_basis(first) if design["frames"] else None
+    workspace["thermalBasisVersion"] = 2
     design.setdefault("requiredEvidenceIds", [item["id"] for item in first["evidence"]])
 
 
@@ -193,19 +218,7 @@ def export(snapshot, fmt):
     filename = f"BESS-{digest(snapshot['projectId'])[:10]}-r{snapshot['revision']}.{fmt}"
     if fmt == "json":
         return {"filename": filename, "content": data}
-    rows = []
-    for result in snapshot["analysis"]["results"]:
-        fields = (result["id"], result["value"], result["unit"], result["boundary"],
-                  result["ruleId"], result["ruleVersion"], result["threshold"], result["status"], result["source"])
-        rows.append("<tr>" + "".join(f"<td>{escape(str(v)) if v is not None else '—'}</td>" for v in fields) + "</tr>")
-    title = escape(snapshot["design"]["name"])
-    page = (f'<!doctype html><html lang="vi"><meta charset="utf-8"><title>{title}</title><h1>{title}</h1>'
-            f'<p>{escape(snapshot["design"]["scope"])}</p><p>Revision {snapshot["revision"]} · '
-            f'Design {snapshot["designRevision"]} · CAD {snapshot["cadRevision"]} · {snapshot["state"]}</p>'
-            '<table border="1"><thead><tr><th>ID</th><th>Giá trị</th><th>Đơn vị</th><th>Ranh giới</th>'
-            '<th>Tiêu chí</th><th>Phiên bản</th><th>Ngưỡng</th><th>Kết luận</th><th>Nguồn</th></tr></thead><tbody>'
-            + "".join(rows) + "</tbody></table><h2>Hồ sơ đầy đủ</h2><pre>" + escape(data) + "</pre></html>")
-    return {"filename": filename, "content": page}
+    return {"filename": filename, "content": report(snapshot, data)}
 
 
 class DesignWorkspace:

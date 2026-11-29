@@ -2,6 +2,8 @@ import json
 import sqlite3
 import subprocess
 import sys
+from html import unescape
+from pydantic import ValidationError
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 
@@ -60,6 +62,11 @@ def test_revision_check_gate_and_report(tmp_path, fixture):
     assert json.loads(dispatch("export_design_workspace", {"format": "json", "expectedRevision": final["revision"]})["content"]) == final
     html = dispatch("export_design_workspace", {"format": "html", "expectedRevision": final["revision"]})["content"]
     assert "5.065" in html and "Cap_Nhiet!A15:E16" in html
+    visible, raw = html.split("<details>", 1)
+    assert "<details open" not in html and json.loads(unescape(raw.split("<pre>")[1].split("</pre>")[0])) == final
+    for text in ("Phương án trình duyệt", "R3.DC+", "PCS-01.DC+", "C12", "15:40", "C10 / C07", "17:05",
+                 "Dữ liệu nhiệt giả định", "810,4", "5,065", "Xem biên bản", "UTC+07:00", "@media print"):
+        assert text in visible
 
 
 def test_user_workspace_and_group_coverage(tmp_path):
@@ -115,6 +122,35 @@ def test_temperature_basis_and_evidence_kind(tmp_path):
     assert blocked["design"]["routes"][0]["referenceTemperatureC"] == 20
     assert blocked["analysis"]["electrical"][0]["resistanceMilliohm"] is None
     assert any("hệ số nhiệt" in row for row in blocked["analysis"]["blockers"])
+
+
+def test_representation_of_same_cable_and_time_axis(tmp_path):
+    api = DesignWorkspace(tmp_path / "layout.db").dispatch
+    initial = api("import_design_fixture", {"fixture": "an-phu-ready", "expectedRevision": 0})
+    design = initial["design"]
+    route = design["routes"][0]
+    route["toPortId"] = route["expectedToPortId"]
+    route["points"][-1]["yMm"] = -1050
+    route["points"].append(dict(route["points"][-1]))
+    body = {"expectedRevision": 1, "design": design}
+    canonical = api("preview_design_workspace", body)
+    assert canonical["thermalBasis"] == initial["thermalBasis"]
+    assert canonical["analysis"]["thermal"]["sourceMatchesCase"]
+    electrical = canonical["analysis"]["electrical"][0]
+    assert (electrical["lengthM"], electrical["currentA"], electrical["resistanceMilliohm"], electrical["lossW"]) == (28, 400, 5.065, 810.4)
+    assert not canonical["analysis"]["blockers"]
+    route["points"][1]["xMm"] += 100
+    assert not api("preview_design_workspace", body)["analysis"]["thermal"]["sourceMatchesCase"]
+    design["timeZone"] = "Asia/Ho_Chi_Minh"
+    design["frames"][0]["time"] = "2026-03-15T15:40:10+07:00"
+    api("preview_design_workspace", body)
+    design["frames"][0]["time"] = "99:88"
+    with pytest.raises(ValidationError, match="99:88"):
+        api("save_design_workspace", body)
+    design["frames"][0]["time"] = "15:40"
+    design["timeZone"] = "UTC+19:87"
+    with pytest.raises(ValidationError, match="Múi giờ"):
+        api("save_design_workspace", body)
 
 
 def test_existing_signature_expires_when_calculation_basis_changes(tmp_path):

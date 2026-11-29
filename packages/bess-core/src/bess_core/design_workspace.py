@@ -1,6 +1,9 @@
 """Project-owned route, ERC and cell-temperature study. Canonical units are mm, m, A, °C and mΩ."""
 from math import dist
+from datetime import datetime, time
+import re
 from typing import Annotated, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, FiniteFloat, StringConstraints, model_validator
 
@@ -109,6 +112,31 @@ def unique(values, kind):
     return set(items)
 
 
+def valid_zone(value):
+    if value in {"UTC", "GMT", "Etc/UTC", "Asia/Ho_Chi_Minh", "Asia/Saigon"}:
+        return True
+    offset = re.fullmatch(r"(?:UTC|GMT)?[+-](\d{1,2})(?::?([0-5]\d))?", value)
+    if offset:
+        hours, minutes = int(offset[1]), int(offset[2] or 0)
+        return hours < 14 or (hours == 14 and minutes == 0)
+    try:
+        ZoneInfo(value)
+        return True
+    except (ZoneInfoNotFoundError, ValueError):
+        return False
+
+
+def valid_frame_time(value):
+    try:
+        if "T" in value[1:] or " " in value:
+            datetime.fromisoformat(value)
+        else:
+            time.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
 def route_values(r, ports):
     xy = [(p.x_mm, p.y_mm) for p in r.points]
     geometry = sum(dist(a, b) for a, b in zip(xy, xy[1:]))
@@ -141,6 +169,11 @@ class WorkspaceDesign(Model):
     thermal_boundary: Description = "Các cell đã cung cấp trong từng khung cùng thời điểm"
     scope: Description = "Kiểm tra mô hình theo đầu vào và tiêu chí của dự án"
 
+    def time_axis_errors(self):
+        problems = [] if valid_zone(self.time_zone) else [f"Múi giờ không hợp lệ: {self.time_zone}."]
+        problems.extend(f"Thời điểm khung nhiệt không hợp lệ: {f.time}." for f in self.frames if not valid_frame_time(f.time))
+        return problems
+
     @model_validator(mode="after")
     def references(self):
         for rows in (self.equipment, self.routes, self.cells, self.profiles, self.evidence, self.reference_circuits):
@@ -167,7 +200,7 @@ class WorkspaceDesign(Model):
 
 
 def evaluate(design):
-    results, erc, electrical, blockers = [], [], [], []
+    results, erc, electrical, blockers = [], [], [], design.time_axis_errors()
     ports = {p.id: p for eq in design.equipment for p in eq.ports}
     profile = next((p for p in design.profiles if p.id == design.profile_id), None)
 
