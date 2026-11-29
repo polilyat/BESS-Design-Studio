@@ -13,7 +13,8 @@ def test_study_origin_scope_revision_and_missing_observations(tmp_path, fixture,
     other = DesignWorkspace(tmp_path / "two.sqlite", "project-two")
     model = workspace.dispatch("import_design_fixture", {"expectedRevision": 0, "fixture": fixture})
     study = model["resultStudy"]
-    original = json.loads((Path(__file__).resolve().parents[3] / "specs/002-bess-commercial/contracts/demo-result.json").read_text())
+    fixture_path = Path(__file__).resolve().parents[3] / "specs/002-bess-commercial/contracts/demo-result.json"
+    original = json.loads(fixture_path.read_bytes())
     data = study["data"]
     assert data["projectId"] == original["projectId"]
     if not complete:

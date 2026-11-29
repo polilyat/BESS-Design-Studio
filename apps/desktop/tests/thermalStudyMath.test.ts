@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { StudyData } from '../src/features/design-workspace/study/studyTypes.ts';
-import { cellsOnSlice, frameThermal, globalThermal, sliceCamera, thermalCriterion, thermalSample, thermalSwatch }
+import { cellsOnSlice, frameThermal, globalThermal, selectedExtrema, sliceCamera, thermalCriterion, thermalSample, thermalSwatch }
   from '../src/features/design-workspace/study/thermalStudyMath.ts';
 
 const fixture = JSON.parse(readFileSync(new URL('../../../specs/002-bess-commercial/contracts/demo-result.json', import.meta.url), 'utf8')) as StudyData;
@@ -32,6 +32,8 @@ test('lists tied IDs in lexical order independently of source order', () => {
   const frame = frameThermal(data, 'A', 0);
   assert.deepEqual(frame.hotIds, ['Hot-A', 'Hot-Z']);
   assert.deepEqual(frame.coldIds, ['Cold-A', 'Cold-Z']);
+  assert.deepEqual(selectedExtrema(frame, 'tmax'), ['Hot-A']);
+  assert.deepEqual(selectedExtrema(frame, 'delta'), ['Hot-A', 'Cold-A']);
   assert.equal(frame.delta, 5);
 });
 

@@ -1,7 +1,7 @@
 import { useMemo, type KeyboardEvent } from 'react';
 import type { CaseId, StudyData, StudySelection } from './studyTypes';
 import {
-  cellsOnSlice, frameThermal, globalThermal, sliceCamera, thermalCriterion,
+  cellsOnSlice, frameThermal, globalThermal, selectedExtrema, sliceCamera, thermalCriterion,
   thermalPlot, thermalSample, thermalScaleGradient, thermalSwatch,
 } from './thermalStudyMath';
 import './thermalStudy.css';
@@ -149,8 +149,8 @@ export function ThermalStudy({ data, frameIndex, caseId, compare, selection, onS
         const frame = frameThermal(data, displayedCase, frameIndex);
         const selected = selection?.caseId === displayedCase ? selection : null;
         const hasAllSamples = frame.totalCount > 0 && frame.sampleCount === frame.totalCount;
-        const hot = frame.hotIds.slice(0, 1);
-        const pair = [...new Set([...hot, ...frame.coldIds.slice(0, 1)])];
+        const hot = selectedExtrema(frame, 'tmax');
+        const pair = selectedExtrema(frame, 'delta');
         const ties = [
           frame.hotIds.length > 1 ? `Tmax ${frame.hotIds.join(', ')}` : null,
           frame.coldIds.length > 1 ? `Tmin ${frame.coldIds.join(', ')}` : null,

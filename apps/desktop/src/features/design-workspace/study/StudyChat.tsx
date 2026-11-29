@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { MessageSquare, Send } from 'lucide-react';
 import type { CaseId, StudySelection, WorkspaceStudy } from './studyTypes';
-import { frameThermal } from './thermalStudyMath';
+import { frameThermal, thermalSample } from './thermalStudyMath';
 
 const signals = {currentA:'I',sourceV:'U nguồn',dropV:'ΔV',lossW:'P_loss'};
 const units = {currentA:'A',sourceV:'V',dropV:'V',lossW:'W'};
@@ -24,8 +24,11 @@ export function StudyChat({study,frameIndex,caseId,selection,mode,stale,chat}:{
   function answer(question:string){
     const query=fold(question);
     if (/nguong|gioi han/.test(query)&&/nang|doi|tang|ha|giam|dat|sua/.test(query)){
-      const number=query.match(/[-+]?\d+(?:[.,]\d+)?/);
-      const value=number?Number(number[0].replace(',','.')):NaN;
+      const values=query.match(/[-+]?\d+(?:[.,]\d+)?/g)??[];
+      const destination=query.match(/(?:\blen|\bxuong|\bsang|\bthanh|\bve|\bden|\bbang)\s+([-+]?\d+(?:[.,]\d+)?)/);
+      const absolute=destination?.[1]??(values.length===1&&!/\b(them|bot)\b/.test(query)?values[0]:undefined);
+      const value=absolute===undefined?NaN:Number(absolute.replace(',','.'));
+      setPreview(null);
       if(Number.isFinite(value)) {
         setPreview({value,metric:'',scope:'',unit:'',ready:false});
         return 'Cần xác định chỉ tiêu, đơn vị và ca áp dụng trước khi xem chênh lệch.';
@@ -40,6 +43,18 @@ export function StudyChat({study,frameIndex,caseId,selection,mode,stale,chat}:{
     if(index<0)return 'Không có frame tại '+time+' s trong lần chạy này.';
     const ref=' · '+targetCase+' / '+time+' s';
     if(stale)return 'Kết quả thuộc phiên bản thiết kế cũ'+ref+'. Cần kết quả của thiết kế hiện tại trước khi đánh giá.';
+    const words=query.split(/\s+/).map(word=>word.replace(/^[([{]+|[.,!?;:)\]}]+$/g,''));
+    const mentioned=data.cellIds.filter(id=>words.includes(fold(id)));
+    const asksAboutCell=/cell|nhiet do|dang chon/.test(query);
+    const asksAboutExtrema=/tmax|delta|δt|chenh lech|cuc tri|bi chan/.test(query);
+    if(mode==='thermal'&&!asksAboutExtrema&&(mentioned.length||asksAboutCell&&selection?.kind==='cell')){
+      const ids=mentioned.length?mentioned:selection!.ids;
+      const readings=ids.map(id=>{
+        const value=thermalSample(data,targetCase,index,data.cellIds.indexOf(id));
+        return id+' = '+(value===null?'thiếu mẫu':value+' °C');
+      });
+      return 'Ca '+targetCase+' tại '+time+' s. '+readings.join(', ')+'. Nguồn: '+data.rackId+' · frame '+time+' s.';
+    }
     if(/chan|nhiet|tmax|delta|Δt|cell|nong/i.test(query)||mode==='thermal'){
       const f=frameThermal(data,targetCase,index);
       if(f.max===null||f.delta===null||f.sampleCount<f.totalCount)return 'Thiếu dữ liệu cell'+ref+' ('+f.sampleCount+'/'+f.totalCount+'). Chưa đủ cơ sở so ngưỡng.';
@@ -49,7 +64,13 @@ export function StudyChat({study,frameIndex,caseId,selection,mode,stale,chat}:{
     if(key){const value=key!=='sourceV'&&e.currentA[index]==null?null:e[key][index];return e.routeId+' · '+signals[key]+' tại '+time+' s: '+(value==null?'thiếu mẫu':value+' '+units[key])+'. Từ '+e.from+' đến '+e.to+'.';}
     return e.routeId+' · '+time+' s · '+e.from+' → '+e.to+'. I = '+(e.currentA[index]??'—')+' A, U nguồn = '+(e.sourceV[index]??'—')+' V.';
   }
-  function send(question:string){if(!question.trim())return;setTurns(t=>[...t,{question:question.trim(),answer:answer(question.trim())}]);setText('');}
+  function send(question:string){
+    const prompt=question.trim();
+    if(!prompt)return;
+    const turn={question:prompt,answer:answer(prompt)};
+    setTurns(previous=>[...previous,turn]);
+    setText('');
+  }
   function submit(e:FormEvent){e.preventDefault();send(text);}
   return <aside className="rs-chat" aria-label="Chat cạnh viewer">
     <header><MessageSquare size={17}/><h2>Chat</h2><div className="rs-chat-tabs"><button aria-pressed={active==='results'} onClick={()=>setActive('results')}>Kết quả</button><button aria-pressed={active==='notes'} onClick={()=>setActive('notes')}>Dự án</button></div></header>

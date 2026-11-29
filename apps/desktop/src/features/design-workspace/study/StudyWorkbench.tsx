@@ -5,22 +5,22 @@ import { problem } from '../transport';
 import type { CaseId, StudySelection, WorkspaceStudy } from './studyTypes';
 import { ThermalStudy } from './ThermalStudy';
 import { ElectricalStudy } from './ElectricalStudy';
-import { frameThermal } from './thermalStudyMath';
+import { frameThermal, selectedExtrema } from './thermalStudyMath';
 import { StudyChat } from './StudyChat';
 import './study.css';
 
 type Mode='thermal'|'electrical';
 type View={frame:number;caseId:CaseId;compare:boolean;selection:StudySelection};
 const defaultView:View={frame:0,caseId:'A',compare:false,selection:null};
-function loadView(projectId:string,study?:WorkspaceStudy):View{
+function loadView(projectId:string,mode:Mode,study?:WorkspaceStudy):View{
   if(!study)return defaultView;
   try{
     const stored=JSON.parse(sessionStorage.getItem('bess-study/'+projectId)||'null');
     if(stored?.hash!==study.artifactSha256)return defaultView;
-    return validatedView(stored.view,study);
+    return validatedView(stored.view,study,mode);
   }catch{return defaultView;}
 }
-function validatedView(view:View,study:WorkspaceStudy):View{
+function validatedView(view:View,study:WorkspaceStudy,mode:Mode):View{
   const data=study.data;
   if(!view||!Number.isInteger(view.frame)||view.frame<0||view.frame>=data.frameSeconds.length||
     !['A','B'].includes(view.caseId)||typeof view.compare!=='boolean')throw Error('Lựa chọn không hợp lệ.');
@@ -28,13 +28,14 @@ function validatedView(view:View,study:WorkspaceStudy):View{
   if(s&&(!['cell','tmax','delta','route','signal'].includes(s.kind)||!['A','B'].includes(s.caseId)||
     !Array.isArray(s.ids)||s.ids.some(id=>![...data.cellIds,data.electrical.routeId,data.electrical.from,data.electrical.to].includes(id))||
     (s.signal&&!['currentA','sourceV','dropV','lossW'].includes(s.signal))))throw Error('Đối tượng không có trong kết quả.');
-  return {frame:view.frame,caseId:view.caseId,compare:view.compare,selection:s??null};
+  const matchesMode = s && ((s.kind==='route'||s.kind==='signal') === (mode==='electrical'));
+  return {frame:view.frame,caseId:view.caseId,compare:view.compare,selection:matchesMode?s:null};
 }
 export function StudyWorkbench({project,initial,mode,onMode,onBack,onOpenCable,call,onSnapshot,chat,canImport}:{
   project:Project;initial:Snapshot;mode:Mode;onMode:(value:Mode)=>void;onBack:()=>void;onOpenCable:(id:string)=>void;
   call:WorkspaceCall;onSnapshot:(s:Snapshot)=>void;chat:ReactNode;canImport:boolean;
 }){
-  const [saved,setSaved]=useState(initial),[view,setView]=useState<View>(()=>loadView(project.id,initial.resultStudy));
+  const [saved,setSaved]=useState(initial),[view,setView]=useState<View>(()=>loadView(project.id,mode,initial.resultStudy));
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [variant,setVariant]=useState('results-ab');
   const [chatWidth,setChatWidth]=useState(()=>Math.max(238,Math.min(320,Math.round(window.innerWidth*.23))));
@@ -59,7 +60,7 @@ export function StudyWorkbench({project,initial,mode,onMode,onBack,onOpenCable,c
       let pick=v.selection?{...v.selection,caseId}:null;
       if(pick?.kind==='tmax'||pick?.kind==='delta'){
         const metrics=frameThermal(data,caseId,frame);
-        const ids=pick.kind==='tmax'?metrics.hotIds:[...new Set([...metrics.hotIds,...metrics.coldIds])];
+        const ids=selectedExtrema(metrics,pick.kind);
         pick=ids.length&&metrics.sampleCount===metrics.totalCount?{...pick,ids}:null;
       }
       return {...v,frame,caseId,selection:pick};
@@ -87,7 +88,7 @@ export function StudyWorkbench({project,initial,mode,onMode,onBack,onOpenCable,c
       const record=JSON.parse(await file.text());
       if(record.format!=='bess-study-view/1'||record.projectId!==project.id||record.runId!==study.runId||
         record.study?.artifactSha256!==study.artifactSha256||!['thermal','electrical'].includes(record.mode))throw Error('Tệp không khớp dự án hoặc lần chạy hiện tại.');
-      const next=validatedView(record.view,study);setView(next);onMode(record.mode);setNotice('Đã mở lại lựa chọn trên kết quả của dự án.');
+      const next=validatedView(record.view,study,record.mode);setView(next);onMode(record.mode);setNotice('Đã mở lại lựa chọn trên kết quả của dự án.');
     }catch(err){setNotice(problem(err));}
     if(fileInput.current)fileInput.current.value='';
   }

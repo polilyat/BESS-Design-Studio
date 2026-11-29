@@ -38,6 +38,12 @@ export function frameThermal(data: StudyData, caseId: CaseId, frameIndex: number
   };
 }
 
+export function selectedExtrema(frame: ReturnType<typeof frameThermal>, kind: 'tmax'|'delta') {
+  const hot = frame.hotIds.slice(0, 1);
+  if (kind === 'tmax') return hot;
+  return [...new Set([...hot, ...frame.coldIds.slice(0, 1)])];
+}
+
 export function globalThermal(data: StudyData, caseId: CaseId) {
   let peak: { value: number; frameIndex: number; cellIds: string[] } | null = null;
   let spread: { value: number; frameIndex: number; hotIds: string[]; coldIds: string[] } | null = null;
