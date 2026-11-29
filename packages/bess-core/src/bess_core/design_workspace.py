@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field, FiniteFloat, StringConstraints, model_validator
 
-from .design_workspace_basis import DesignBasis
+from .design_workspace_basis import DesignBasis, OemBasis
 from .models import Model
 
 Key = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
@@ -171,6 +171,8 @@ class WorkspaceDesign(Model):
     scope: Description = "Kiểm tra mô hình theo đầu vào và tiêu chí của dự án"
     design_basis: DesignBasis | None = Field(default=None, exclude_if=lambda value: value is None)
 
+    oem_basis: OemBasis | None = Field(default=None, exclude_if=lambda value: value is None)
+
     def time_axis_errors(self):
         problems = [] if valid_zone(self.time_zone) else [f"Múi giờ không hợp lệ: {self.time_zone}."]
         problems.extend(f"Thời điểm khung nhiệt không hợp lệ: {f.time}." for f in self.frames if not valid_frame_time(f.time))
@@ -302,11 +304,17 @@ def evaluate(design):
         blockers.append(f"{missing} · chưa có trong hồ sơ bằng chứng bắt buộc")
     if not design.evidence:
         blockers.append("Chưa khai báo bằng chứng bắt buộc của ca tính.")
+    qualification = (
+        design.oem_basis.qualification(design.thermal_data_kind == "synthetic")
+        if design.oem_basis else {"status": "not-required", "reasons": []}
+    )
+    blockers.extend(qualification["reasons"])
     references = []
     for base in design.reference_circuits:
         references.append({**base.model_dump(by_alias=True), **base.series_results(base.length_m + base.return_length_m)})
     thermal = {"tmax": tmax, "delta": delta, "assessment": "insufficient" if thermal_gaps else "unchecked",
                "reasons": thermal_reasons}
     return {"erc": erc, "electrical": electrical, "referenceCircuits": references, "thermal": thermal,
-            "results": results, "blockers": blockers, "sampleCount": sum(len(f.temperatures) for f in design.frames),
+            "results": results, "blockers": blockers, "oemQualification": qualification,
+            "sampleCount": sum(len(f.temperatures) for f in design.frames),
             "frameCount": len(design.frames)}

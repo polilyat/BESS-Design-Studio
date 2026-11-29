@@ -10,7 +10,7 @@ STATES = {"draft": ("Bản dự thảo", "Lưu và kiểm lại phiên bản hi�
           "accepted": ("Chủ đầu tư đã chấp thuận", "Ghi nhận phương án đã chấp thuận trong phạm vi và ca tính dưới đây."),
           "declined": ("Chủ đầu tư đã từ chối", "Xem lý do của chủ đầu tư trước khi lập phiên bản đề xuất mới.")}
 VERDICTS = {"pass": "Đạt", "fail": "Không đạt", "missing": "Thiếu dữ liệu", "stale": "Khác ca dữ liệu nguồn",
-            "modeled": "Giá trị mô hình"}
+            "modeled": "Giá trị mô hình", "declared": "Đã khai báo"}
 THERMAL_ASSESSMENTS = {"insufficient": "Chưa đủ cơ sở", "unchecked": "Chưa kiểm", "pass": "Đạt", "fail": "Không đạt"}
 ACTIONS = {"approve": "Duyệt kỹ thuật", "return": "Trả về bước 7", "accept": "Chấp thuận phương án",
            "decline": "Từ chối phương án"}
@@ -52,6 +52,25 @@ def design_basis_section(basis):
                        for r in basis["standards"]])
     return (heading + f'<p>{source_kinds[basis["sourceKind"]]}</p>' + conditions
             + "<h3>Tiêu chuẩn theo công trình</h3>" + standards)
+
+
+def oem_section(basis, qualification):
+    labels = {"not-required": "Không yêu cầu trong phạm vi ca tính",
+              "insufficient": "Chưa đủ bằng chứng", "unverified": "Chưa xác minh độc lập"}
+    status = '<h2>Đối chiếu OEM</h2><p><strong>' + labels[qualification["status"]] + "</strong></p>"
+    reasons = qualification["reasons"]
+    if reasons:
+        status += "<ul>" + "".join("<li>" + escape(reason) + "</li>" for reason in reasons) + "</ul>"
+    if not basis:
+        return status
+    fields = (("Mã tài liệu", "documentId"), ("Ấn bản", "edition"),
+              ("Vị trí tra cứu", "sourceLocator"), ("Căn cứ quyền sử dụng", "usePermission"),
+              ("Điều kiện vận hành", "operatingConditions"), ("Ranh giới đo", "measurementBoundary"),
+              ("Nguồn số đo", "measurementSource"), ("Thiết bị đo và hiệu chuẩn", "instrumentation"),
+              ("Đơn vị nguồn và quy đổi", "measurementUnits"),
+              ("Căn cứ dung sai chốt trước", "toleranceSource"), ("Dung sai sai lệch Tmax (K)", "maxTmaxErrorK"),
+              ("Dung sai sai lệch ΔT (K)", "maxSpreadErrorK"), ("Người kiểm độc lập dự kiến", "independentReviewer"))
+    return status + table(("Hạng mục", "Khai báo dự án"), [(label, basis[key]) for label, key in fields])
 
 
 def report(snapshot, data):
@@ -112,7 +131,7 @@ def report(snapshot, data):
     thermal = table(("Đại lượng", "Nhóm", "Cell (nóng / lạnh)", "Thời điểm", "Giá trị", "Đơn vị", "Ngưỡng", "So tiêu chí"), therm_rows)
     criteria = table(("ID tiêu chí", "Phiên bản", "Căn cứ ngưỡng"),
                      [(p["id"], p["version"], p["source"]) for p in design["profiles"] if p["id"] == design["profileId"]])
-    evidence = table(("ID bằng chứng", "Đối tượng / yêu cầu", "Kiểm hồ sơ", "Nguồn khai báo"),
+    evidence = table(("ID bằng chứng", "Đối tượng / yêu cầu", "Tình trạng khai báo", "Nguồn khai báo"),
                      [(r["objectId"], r["boundary"], VERDICTS[r["status"]], r["source"])
                       for r in analysis["results"] if r["domain"] == "evidence"])
     counts = (f'{analysis["frameCount"]} khung, {analysis["sampleCount"]} giá trị đầu vào. '
@@ -156,6 +175,7 @@ details{display:none}table{font-size:8.5pt}td,th{padding:4px}body{print-color-ad
 <p>Ranh giới đo · {escape(design["thermalBoundary"])}<br>Múi giờ của dự án · {escape(design["timeZone"])}<br>
 Nguồn giá trị cell · {escape(display(design["thermalSource"]))}</p>{thermal}{criteria}
 <h2>Bằng chứng và việc cần xử lý</h2>{evidence}{blockers}
+{oem_section(design.get("oemBasis"), analysis["oemQualification"])}
 <h2>Thẩm tra và quyết định</h2><p>{inspection}</p>{decisions}
 <p>{action}</p><details><summary>Bản ghi JSON đầy đủ để đối chiếu</summary><pre>{escape(data)}</pre></details>
 <footer>BESS Design Studio · Hồ sơ R{snapshot["revision"]}</footer></body></html>"""

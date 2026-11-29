@@ -30,6 +30,23 @@ export type DesignBasis = {
   operatingBoundaries: string;
   standards: StandardReference[];
 };
+export type OemBasis = {
+  required: boolean;
+  documentId: string;
+  edition: string;
+  sourceLocator: string;
+  usePermission: string;
+  operatingConditions: string;
+  measurementBoundary: string;
+  measurementSource: string;
+  instrumentation: string;
+  measurementUnits: string;
+  toleranceSource: string;
+  maxTmaxErrorK: number | null;
+  maxSpreadErrorK: number | null;
+  independentReviewer: string;
+};
+export type OemQualification = { status: 'not-required' | 'insufficient' | 'unverified'; reasons: string[] };
 export type Design = {
   name: string; caseId: string; timeZone: string; thermalDataKind?:'supplied'|'synthetic';
   equipment: Equipment[]; routes: Route[]; cells: {id:string;groupId?:string}[];
@@ -37,6 +54,7 @@ export type Design = {
   profiles: {id:string; maxC:number; maxDeltaK:number; version?:string; source:string}[]; profileId:string;
   evidence:{id:string; label:string; available:boolean; source:string}[]; thermalSource:string; thermalBoundary?:string; scope?:string; frameCoverage?:'all-cells'|'reported-group-extrema';
   designBasis?: DesignBasis | null;
+  oemBasis?: OemBasis | null;
 };
 export type Electrical = {routeId:string;lengthM:number|null;resistanceMilliohm:number|null;voltageDropV:number|null;lossW:number|null};
 export type Finding = {id:string;routeId:string;portId:string;end:'from'|'to';status:string;message:string};
@@ -48,7 +66,7 @@ export type Thermal = {
   tmax: {cellId:string;time:string;value:number}|null;
   delta: {hotCellId:string;coldCellId:string;time:string;value:number}|null;
 };
-export type Analysis = {erc:Finding[]; electrical:Electrical[];referenceCircuits:(Electrical&{id:string;source:string})[]; thermal:Thermal; results:Result[];blockers:string[];sampleCount:number;checkedSampleCount:number;independentlyVerifiedSampleCount:number;checkedCount:number;affectedResultIds:string[]};
+export type Analysis = {erc:Finding[]; electrical:Electrical[];referenceCircuits:(Electrical&{id:string;source:string})[]; thermal:Thermal; results:Result[];blockers:string[];sampleCount:number;checkedSampleCount:number;independentlyVerifiedSampleCount:number;checkedCount:number;affectedResultIds:string[];oemQualification?:OemQualification};
 export type Decision = {action:string;note?:string;actorId?:string;role?:string;at?:string};
 export type WaypointRequest = PointMm & {expectedRevision:number;routeId:string;waypointIndex:number};
 export type AssistantChange = {source:string;actorId:string;at:string;revision:number;designRevision:number;cadRevision:number;baseRevision:number;routeId:string;waypointIndex:number;before:PointMm;after:PointMm};

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { BasisEditor } from './BasisEditor';
+import { OemBasisEditor } from './OemBasisEditor';
 import type { Design } from './contracts';
 
 type Props={design:Design;edit:(design:Design)=>void;importDesign:(input:Design)=>void};
@@ -10,7 +11,8 @@ export function Conditions({design,edit,importDesign}:Props){
     try{action(k=>String(data.get(k)??'').trim());setError('');}catch(reason){setError(String(reason));}
   }
   return <><BasisEditor basis={design.designBasis}
-    apply={designBasis=>edit({...design,designBasis})}/><section className="dw-editor"><h3>Điều kiện tính và bằng chứng</h3>
+    apply={designBasis=>edit({...design,designBasis})}/><OemBasisEditor basis={design.oemBasis}
+    apply={oemBasis=>edit({...design,oemBasis})}/><section className="dw-editor"><h3>Điều kiện tính và bằng chứng</h3>
   <form className="dw-fields" key={[design.name,design.caseId,design.timeZone,design.thermalSource,design.thermalDataKind].join('|')} onSubmit={e=>submit(e,get=>edit({...design,name:get('name'),caseId:get('case'),timeZone:get('zone'),thermalSource:get('source'),thermalBoundary:get('boundary'),scope:get('scope'),frameCoverage:get('coverage') as Design['frameCoverage'],thermalDataKind:get('dataKind') as Design['thermalDataKind']}))}>
     <label>Tên phương án<input name="name" defaultValue={design.name} required/></label><label>Mã ca tính<input name="case" defaultValue={design.caseId} required/></label>
     <label>Múi giờ<input name="zone" defaultValue={design.timeZone} required/></label><label>Nguồn trường nhiệt<input name="source" defaultValue={design.thermalSource}/></label>
@@ -45,13 +47,13 @@ export function Conditions({design,edit,importDesign}:Props){
   <label>Nhóm cell<input name="group"/></label><label>Thời điểm mẫu<input name="time" required placeholder="HH:MM"/></label><label>Nhiệt độ cell (°C)<input type="number" step="any" name="temperature" required/></label>
   <button className="button">Ghi mẫu nhiệt</button></form>
   {design.frames.length>0&&<details><summary>{design.frames.length} thời điểm · {design.cells.length} cell</summary><div className="dw-tablewrap"><table><thead><tr><th>Thời điểm</th>{design.cells.map(c=><th key={c.id}>{c.id} (°C)</th>)}</tr></thead><tbody>{design.frames.map(f=><tr key={f.time}><td>{f.time}</td>{design.cells.map(c=><td key={c.id}>{f.temperatures[c.id]??'—'}</td>)}</tr>)}</tbody></table></div></details>}
-  <h4>Danh mục bằng chứng</h4>
+  <h4>Danh mục tài liệu do dự án khai báo</h4>
   {design.evidence.map(item=><label className="dw-evidence" key={item.id}><input type="checkbox" checked={item.available} onChange={e=>edit({...design,evidence:design.evidence.map(row=>row.id===item.id?{...row,available:e.target.checked}:row)})}/>{item.label} <small>{item.source}</small></label>)}
   <form className="dw-fields" onSubmit={e=>submit(e,get=>{
     const evidence={id:get('id'),label:get('label'),source:get('source'),available:get('available')==='on'};
     edit({...design,evidence:[...design.evidence.filter(item=>item.id!==evidence.id),evidence]});
   })}><label>Mã bằng chứng<input name="id" required/></label><label>Tên bằng chứng<input name="label" required/></label><label>Nguồn bằng chứng<input name="source" required/></label>
-  <label className="dw-check"><input type="checkbox" name="available"/>Đã có bằng chứng</label><button className="button">Ghi bằng chứng</button></form>
+  <label className="dw-check"><input type="checkbox" name="available"/>Đã có tài liệu</label><button className="button">Ghi bằng chứng</button></form>
   <details><summary>Nhập mô hình thiết kế JSON</summary><form onSubmit={e=>submit(e,get=>{
     const parsed=JSON.parse(get('model'));const data=parsed.design??parsed;
     if(typeof data.name!=='string'||typeof data.caseId!=='string'||!['equipment','routes','cells','frames','profiles','evidence'].every(key=>Array.isArray(data[key])))throw Error('Thiếu trường trong mô hình thiết kế.');

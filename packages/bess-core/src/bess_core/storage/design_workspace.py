@@ -101,7 +101,8 @@ def geometry(design):
 def initial(name):
     design = WorkspaceDesign.model_validate({"name": name}).model_dump(by_alias=True)
     return {"revision": 0, "designRevision": 0, "cadRevision": 0, "design": design, "check": None,
-            "thermalBasisVersion": 2, "thermalBasis": None, "decisions": [], "assistantHistory": []}
+            "thermalBasisVersion": 2, "thermalBasis": None, "thermalSourceBoundary": None,
+            "decisions": [], "assistantHistory": []}
 
 
 def connected_polyline(route, ports):
@@ -147,20 +148,23 @@ def supplied_frames(design):
 
 
 def restore_basis(conn, workspace):
-    if workspace.get("thermalBasisVersion") == 2:
+    has_basis = workspace.get("thermalBasisVersion") == 2
+    if has_basis and "thermalSourceBoundary" in workspace:
         return
     design = workspace["design"]
     first = design
-    # Recover the input case from existing history once for workspaces saved by earlier versions.
+    # Recover the source measurement boundary from its introduction, even on an already checked design.
     for (payload,) in conn.execute("SELECT workspace_json FROM design_workspace_revision WHERE revision<=? ORDER BY revision DESC",
                                    (workspace["revision"],)):
         candidate = json.loads(payload)["design"]
         if supplied_frames(candidate) != supplied_frames(design):
             break
         first = candidate
-    workspace["thermalBasis"] = thermal_basis(first) if design["frames"] else None
-    workspace["thermalBasisVersion"] = 2
-    design.setdefault("requiredEvidenceIds", [item["id"] for item in first["evidence"]])
+    workspace["thermalSourceBoundary"] = WorkspaceDesign.model_validate(first).thermal_boundary if design["frames"] else None
+    if not has_basis:
+        workspace["thermalBasis"] = thermal_basis(first) if design["frames"] else None
+        workspace["thermalBasisVersion"] = 2
+        design.setdefault("requiredEvidenceIds", [item["id"] for item in first["evidence"]])
 
 
 def restore_assistant_history(conn, workspace):
@@ -181,6 +185,8 @@ def revised(old, design):
     updated = design.model_dump(by_alias=True)
     if "design_basis" not in design.model_fields_set and "designBasis" in old["design"]:
         updated["designBasis"] = old["design"]["designBasis"]
+    if updated.get("oemBasis") is None and "oemBasis" in old["design"]:
+        updated["oemBasis"] = old["design"]["oemBasis"]
     bind_reference_temperatures(updated, old["design"])
     if "required_evidence_ids" not in design.model_fields_set:
         updated["requiredEvidenceIds"] = old["design"].get("requiredEvidenceIds", [])
@@ -188,9 +194,12 @@ def revised(old, design):
     if updated == old["design"]:
         return old
     basis = old.get("thermalBasis")
+    source_boundary = old["thermalSourceBoundary"]
     if supplied_frames(updated) != supplied_frames(old["design"]):
         basis = thermal_basis(updated) if updated["frames"] else None
+        source_boundary = updated["thermalBoundary"] if updated["frames"] else None
     result = {**old, "designRevision": old["designRevision"] + 1, "design": updated, "decisions": [], "thermalBasis": basis,
+              "thermalSourceBoundary": source_boundary,
               "cadRevision": old["cadRevision"] + (geometry(updated) != geometry(old["design"]))}
     result.pop("assistantChange", None)
     return result
@@ -239,12 +248,15 @@ def snapshot(project_id, workspace, latest):
     analysis = evaluate(design)
     source_basis = workspace["thermalBasis"]
     current_basis = thermal_basis(workspace["design"]) if design.frames else None
-    stale_frames = bool(design.frames and source_basis != current_basis)
+    source_boundary = workspace["thermalSourceBoundary"]
+    changed_boundary = bool(design.frames and source_boundary != design.thermal_boundary)
+    stale_frames = bool(design.frames and (source_basis != current_basis or changed_boundary))
     thermal = analysis["thermal"]
     thermal.update(sourceCaseBasis=source_basis, designCaseBasis=current_basis,
                    sourceMatchesCase=bool(source_basis and not stale_frames))
     if stale_frames:
-        reason = "Cơ sở tính đã đổi. Cần nguồn hoặc khung nhiệt của ca tính hiện tại."
+        reason = ("Ranh giới đo nhiệt đã đổi. Cần nguồn hoặc khung nhiệt theo ranh giới hiện tại."
+                  if changed_boundary else "Cơ sở tính đã đổi. Cần nguồn hoặc khung nhiệt của ca tính hiện tại.")
         thermal["reasons"].append(reason)
         analysis["blockers"].append(reason)
     check = workspace["check"]
@@ -272,6 +284,9 @@ def snapshot(project_id, workspace, latest):
         else:
             dependency = row["source"]
         fingerprint = digest([row, dependency])
+        # A source checkbox records a declaration. Preserve fingerprints from previously saved reviews.
+        if domain == "evidence" and row["status"] == "pass":
+            row["status"] = "declared"
         prior = records.get(row["id"])
         unchanged = prior and prior["fingerprint"] == fingerprint
         if not unchanged:
