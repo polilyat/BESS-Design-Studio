@@ -14,6 +14,7 @@ from ..design_workspace_bends import BendRequirement, RULE as BEND_RULE
 from ..design_workspace_cad import evaluate_cad_model, world_instances
 from ..design_workspace_clearance import measure_clearance
 from ..design_workspace_dxf import export_workspace_dxf
+from ..design_workspace_layers import enforce_layer_locks, retain_layer_declarations
 from ..design_workspace_report import report
 from ..design_workspace_samples import an_phu
 from ..design_workspace_survey import SurveySheet, survey_preview
@@ -43,9 +44,9 @@ class Save(AtRevision):
     @field_validator("design", mode="plain", json_schema_input_type=WorkspaceDesign)
     @classmethod
     def validate_draft(cls, value):
-        # XY-only clients can omit a vertical leg whose existing length is needed for the reference offset.
+        # Legacy clients can omit stored elevations and layer declarations.
         # The merged design receives full validation in snapshot(), inside the same transaction as the write.
-        return WorkspaceDesign.model_validate(value, context={"pending_elevations": True})
+        return WorkspaceDesign.model_validate(value, context={"pending_merge": True})
 
     @model_validator(mode="after")
     def valid_time_axis(self):
@@ -272,7 +273,8 @@ def revised(old, design, replace_thermal_dataset=False):
     if "cad_model" not in design.model_fields_set and old["design"].get("cadModel") is not None:
         # Previous clients can still edit the rest of the design. Recheck anchors after any port edits.
         design = WorkspaceDesign.model_validate(design.model_dump(by_alias=True, exclude_unset=True)
-                                               | {"cadModel": old["design"]["cadModel"]}, context={"pending_elevations": True})
+                                               | {"cadModel": old["design"]["cadModel"]}, context={"pending_merge": True})
+    enforce_layer_locks(old["design"], design)
     updated = design.model_dump(by_alias=True)
     retain_dimension_intent(updated, old["design"])
     if "design_basis" not in design.model_fields_set and "designBasis" in old["design"]:
@@ -604,7 +606,7 @@ class DesignWorkspace:
             if isinstance(params, Import):
                 cad = saved["design"].get("cadModel") or {}
                 if (any(saved["design"][k] for k in ("routes", "cells", "frames", "equipment", "profiles", "evidence"))
-                        or cad.get("instances") or cad.get("definitions") or saved["design"].get("siteSurvey")):
+                        or cad.get("instances") or cad.get("definitions") or cad.get("layers") or saved["design"].get("siteSurvey")):
                     raise DesignError("workspace_not_empty", "Chỉ nhập bộ mẫu vào một thiết kế trống.")
                 if params.fixture in STUDIES:
                     design, study = demonstration(params.fixture)
@@ -614,6 +616,7 @@ class DesignWorkspace:
                 else:
                     updated = revised(saved, an_phu(params.fixture))
             elif isinstance(params, Save):
+                retain_layer_declarations(params.design.cad_model, saved["design"])
                 retain_route_declarations(params.design, saved["design"])
                 survey = saved["design"].get("siteSurvey")
                 if "site_survey" in params.design.model_fields_set:
@@ -622,7 +625,7 @@ class DesignWorkspace:
                         raise DesignError("survey_source_required", "Thay khai báo khảo sát qua bản nhập có nguồn.")
                 elif survey is not None:
                     params.design = WorkspaceDesign.model_validate(params.design.model_dump(by_alias=True, exclude_unset=True)
-                                                                  | {"siteSurvey": survey}, context={"pending_elevations": True})
+                                                                  | {"siteSurvey": survey}, context={"pending_merge": True})
                 updated = revised(saved, params.design, params.replace_thermal_dataset)
                 if method == "preview_design_workspace":
                     return snapshot(self.project_id, updated, updated is saved) | {"preview": True}

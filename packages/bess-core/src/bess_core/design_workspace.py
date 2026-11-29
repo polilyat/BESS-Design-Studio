@@ -237,8 +237,9 @@ class WorkspaceDesign(Model):
         unique(self.required_evidence_ids, "required evidence")
         ports = unique((p.id for eq in self.equipment for p in eq.ports), "port")
         positions = {p.id: p for eq in self.equipment for p in eq.ports}
+        pending_merge = bool((info.context or {}).get("pending_merge"))
         if self.cad_model is not None:
-            world_instances(self.cad_model, positions)
+            world_instances(self.cad_model, positions, pending_layers=pending_merge)
         for r in self.routes:
             if r.points[0].bend_radius_mm is not None or r.points[-1].bend_radius_mm is not None:
                 raise ValueError(f"{r.id} · chỉ khai báo bán kính tại đỉnh bên trong đường gấp khúc.")
@@ -246,7 +247,7 @@ class WorkspaceDesign(Model):
                     or not {r.expected_from_port_id, r.expected_to_port_id} <= ports
                     or not {r.from_port_id, r.to_port_id} <= (ports | {""})):
                 raise ValueError("Unknown or identical planned route endpoints")
-            if not (info.context or {}).get("pending_elevations"):
+            if not pending_merge:
                 length = route_values(r, positions)["lengthM"]
                 if length is not None and length < 0:
                     raise ValueError("Effective route length is negative")

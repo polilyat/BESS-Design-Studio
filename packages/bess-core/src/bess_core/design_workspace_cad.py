@@ -2,7 +2,7 @@
 from math import cos, radians, sin
 from typing import Annotated, Literal
 
-from pydantic import Field, FiniteFloat, StringConstraints, model_validator
+from pydantic import Field, FiniteFloat, StringConstraints, field_validator, model_validator
 
 from .models import DesignError, Model
 
@@ -42,11 +42,26 @@ class CadInstance(Model):
     yaw_deg: Annotated[FiniteFloat, Field(ge=-360, le=360)] = 0
     parent_id: CadId | None = None
     anchor_port_id: CadId | None = None
+    layer_id: CadId | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
+class CadLayer(Model):
+    id: CadId
+    label: CadId
+    locked: bool = False
+
+    @field_validator("id", "label")
+    @classmethod
+    def printable_name(cls, value):
+        if not value.isprintable():
+            raise ValueError("ID và tên lớp CAD cần dùng ký tự hiển thị.")
+        return value
 
 
 class WorkspaceCad(Model):
     definitions: list[CadDefinition] = Field(default_factory=list, max_length=256)
     instances: list[CadInstance] = Field(default_factory=list, max_length=512)
+    layers: list[CadLayer] = Field(default_factory=list, max_length=256, exclude_if=lambda value: not value)
 
 
 def keyed(rows):
@@ -67,10 +82,11 @@ def transform(local, origin, angle):
     return [origin[0] + x * c - y * s, origin[1] + x * s + y * c, origin[2] + z]
 
 
-def world_instances(model, ports):
+def world_instances(model, ports, *, pending_layers=False):
     if model is None:
         return []
     definitions, instances = keyed(model.definitions), keyed(model.instances)
+    layers = keyed(model.layers)
     world, visiting = {}, set()
 
     def resolve(instance):
@@ -78,6 +94,8 @@ def world_instances(model, ports):
             return world[instance.id]
         if instance.id in visiting:
             raise CadConstraintError(instance.id, "Phát hiện vòng lặp trong assembly.")
+        if instance.layer_id and instance.layer_id not in layers and not pending_layers:
+            raise CadConstraintError(instance.id, f"Không có lớp CAD {instance.layer_id}.")
         visiting.add(instance.id)
         definition = definitions.get(instance.definition_id)
         if definition is None:
@@ -112,6 +130,8 @@ def world_instances(model, ports):
         world[instance.id] = {"id": instance.id, "definitionId": definition.id, "label": definition.label,
                               "kind": definition.kind, "parentId": instance.parent_id, "anchorPortId": instance.anchor_port_id,
                               "worldOriginMm": origin, "worldYawDeg": angle, "outlineMm": corners, "sizeMm": size}
+        if instance.layer_id in layers:
+            world[instance.id].update(layerId=instance.layer_id, layerLocked=layers[instance.layer_id].locked)
         visiting.remove(instance.id)
         return world[instance.id]
 

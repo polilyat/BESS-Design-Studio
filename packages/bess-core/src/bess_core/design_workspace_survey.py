@@ -10,6 +10,7 @@ from pydantic import Field, StringConstraints, ValidationError
 
 from .design_workspace import Key, SiteSurvey, WorkspaceDesign
 from .design_workspace_cad import CadConstraintError
+from .design_workspace_layers import CadLayerLocked, enforce_layer_locks
 from .models import Model
 
 
@@ -178,6 +179,15 @@ def survey_preview(project_id, saved, sheet, size_bytes, file_hash):
         return report, None
     try:
         candidate = WorkspaceDesign.model_validate(design)
+        enforce_layer_locks(saved["design"], candidate)
+    except CadLayerLocked as failure:
+        source = next((row for row in rows if row["portId"] == failure.details.get("anchorPortId") and row["previous"]), None)
+        if source:
+            axis = "x" if source["xMm"] != source["previous"]["xMm"] else "y"
+            issue(source["row"], mapping[axis], str(failure))
+        else:
+            issue(1, "$file", str(failure))
+        return report, None
     except CadConstraintError as failure:
         issue(1, "$file", str(failure))
         return report, None
