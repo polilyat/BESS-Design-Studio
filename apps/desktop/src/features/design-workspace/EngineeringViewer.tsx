@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Analysis, Design, PointMm, Route } from './contracts';
 import './viewer.css';
 
@@ -20,26 +20,27 @@ type ViewerProps = {
   onMoveRoutePoint: (routeId: string, index: number, point: PointMm) => void;
 };
 
-const width = 720;
+const width = 748;
 const planHeight = 355;
-const padding = 52;
+const zoomSteps = [1, 1.5, 2, 3];
 const screenNumber = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
 const point = (xMm: number, yMm: number): PointMm => ({ xMm, yMm });
 const finitePoint = (p: PointMm) => Number.isFinite(p.xMm) && Number.isFinite(p.yMm);
 const coordinateList = (points: PointMm[]) => points.map(({ xMm, yMm }) => xMm + ',' + yMm).join(' ');
 
-function fitPlan(points: PointMm[]) {
+function fitPlan(points: PointMm[], viewWidth: number, viewHeight: number) {
   const bounds = points.filter(finitePoint).reduce((b, p) => [
     Math.min(b[0], p.xMm), Math.min(b[1], p.yMm), Math.max(b[2], p.xMm), Math.max(b[3], p.yMm),
   ], [Infinity, Infinity, -Infinity, -Infinity]);
   const [minX, minY, maxX, maxY] = Number.isFinite(bounds[0]) ? bounds : [0, 0, 0, 0];
-  const scale = Math.min((width - 2 * padding) / Math.max(maxX - minX, 250),
-    (planHeight - 2 * padding) / Math.max(maxY - minY, 250));
+  const padding = Math.min(32, viewWidth / 6, viewHeight / 6);
+  const scale = Math.min((viewWidth - 2 * padding) / Math.max(maxX - minX, 250),
+    (viewHeight - 2 * padding) / Math.max(maxY - minY, 250));
   const centerX = (maxX + minX) / 2;
   const centerY = (maxY + minY) / 2;
   return {
-    project: (p: PointMm) => point(width / 2 + (p.xMm - centerX) * scale, planHeight / 2 - (p.yMm - centerY) * scale),
-    unproject: (p: PointMm) => point(centerX + (p.xMm - width / 2) / scale, centerY - (p.yMm - planHeight / 2) / scale),
+    project: (p: PointMm) => point(viewWidth / 2 + (p.xMm - centerX) * scale, viewHeight / 2 - (p.yMm - centerY) * scale),
+    unproject: (p: PointMm) => point(centerX + (p.xMm - viewWidth / 2) / scale, centerY - (p.yMm - viewHeight / 2) / scale),
     scale,
   };
 }
@@ -77,18 +78,51 @@ type PointDrag = {
   next: PointMm;
 };
 
+type ViewPan = { pointerId: number; clientX: number; clientY: number; left: number; top: number };
+
 function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: ViewerProps) {
   const plan = mode === 'plan';
+  const hasDrawing = design.equipment.length > 0 || design.routes.length > 0;
+  const stage = useRef<HTMLDivElement>(null);
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<PointDrag | null>(null);
+  const pan = useRef<ViewPan | null>(null);
   const [draft, setMoving] = useState<PointDrag | null>(null);
+  const [viewport, setViewport] = useState({ width, height: planHeight });
+  const [zoomIndex, setZoomIndex] = useState(0);
+  const [panning, setPanning] = useState(false);
   const moving = draft?.design === design ? draft : null;
   const gridId = useId();
+  const sceneWidth = plan ? viewport.width : width;
+  const zoom = zoomSteps[zoomIndex];
+
+  useLayoutEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const measure = () => {
+      const next = { width: element.clientWidth, height: element.clientHeight };
+      if (next.width > 0 && next.height > 0) {
+        setViewport((old) => old.width === next.width && old.height === next.height ? old : next);
+      }
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasDrawing]);
+
+  useLayoutEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2;
+    element.scrollTop = (element.scrollHeight - element.clientHeight) / 2;
+  }, [hasDrawing, zoom, viewport]);
+
   const layout = useMemo(() => {
     const coordinates = fitPlan([
       ...design.equipment.flatMap(({ ports }) => ports),
       ...design.routes.flatMap(({ points }) => points),
-    ]);
+    ], sceneWidth, viewport.height);
     const sources = new Set(design.routes.flatMap(({ fromPortId, expectedFromPortId }) => [fromPortId, expectedFromPortId]));
     const portLocations = new Map<string, { p: PointMm; side: number }>();
     let rowTop = 35;
@@ -118,7 +152,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
       return { item, box, plottedPorts };
     });
     return { coordinates, portLocations, equipment, layoutHeight: rowTop + rowHeight + 36 };
-  }, [design, plan]);
+  }, [design, plan, sceneWidth, viewport.height]);
 
   const selectedRoute = selection?.kind === 'route' ? selection.id : selection?.routeId;
   const connection = (portId: string) => {
@@ -135,7 +169,29 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
     }
   }
   const fallbackTop = Math.max(110, layout.layoutHeight);
-  const height = plan ? planHeight : Math.max(230, fallbackTop + openRows.size * 45);
+  const sceneHeight = plan ? viewport.height : Math.max(230, fallbackTop + openRows.size * 45);
+  const labelScale = zoom * Math.min(viewport.width / sceneWidth, viewport.height / sceneHeight);
+
+  function startPan(event: PointerEvent<SVGSVGElement>) {
+    const element = stage.current;
+    if (!element || zoom === 1 || event.button !== 0 || drag.current || pan.current ||
+        !(event.target === event.currentTarget || (event.target as Element).hasAttribute('data-canvas-background'))) return;
+    event.preventDefault();
+    event.currentTarget.focus({ preventScroll: true });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pan.current = { pointerId: event.pointerId, clientX: event.clientX, clientY: event.clientY,
+      left: element.scrollLeft, top: element.scrollTop };
+    setPanning(true);
+  }
+
+  function endPan(restore: boolean, pointerId?: number) {
+    const current = pan.current;
+    if (!current || (pointerId !== undefined && pointerId !== current.pointerId)) return;
+    pan.current = null;
+    setPanning(false);
+    if (restore) stage.current?.scrollTo(current.left, current.top);
+    if (svg.current?.hasPointerCapture(current.pointerId)) svg.current.releasePointerCapture(current.pointerId);
+  }
 
   function pointerPoint(event: PointerEvent<SVGElement>) {
     const matrix = svg.current?.getScreenCTM();
@@ -150,7 +206,7 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
     const grab = pointerPoint(event);
     if (!grab) return;
     event.preventDefault();
-    event.currentTarget.focus();
+    event.currentTarget.focus({ preventScroll: true });
     svg.current.setPointerCapture(event.pointerId);
     const next = { design, routeId, index, pointerId: event.pointerId, origin: p, grab, next: p };
     drag.current = next;
@@ -158,6 +214,12 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
   }
 
   function moveDrag(event: PointerEvent<SVGSVGElement>) {
+    const activePan = pan.current;
+    if (activePan?.pointerId === event.pointerId) {
+      stage.current?.scrollTo(activePan.left - (event.clientX - activePan.clientX),
+        activePan.top - (event.clientY - activePan.clientY));
+      return;
+    }
     const current = drag.current;
     if (!current || current.pointerId !== event.pointerId) return;
     if (current.design !== design) {
@@ -192,38 +254,68 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
     onMoveRoutePoint(routeId, index, point(p.xMm + direction[0] * step, p.yMm + direction[1] * step));
   }
 
-  if (!design.equipment.length && !design.routes.length) {
+  if (!hasDrawing) {
     return <p className="engineering-viewer-empty">Chưa có thiết bị hoặc tuyến cáp trong thiết kế.</p>;
   }
 
   const selectedWire = design.routes.find(({ id }) => id === selectedRoute);
   const frameCaption = moving ? `Điểm ${moving.index + 1} · X ${screenNumber.format(moving.next.xMm)} mm · Y ${screenNumber.format(moving.next.yMm)} mm`
-    : plan && selectedWire?.points.length ? 'Kéo điểm tuyến hoặc dùng phím mũi tên. Shift tăng bước lên 10 mm. Escape hủy kéo.'
-      : plan ? 'Chọn một tuyến để sửa điểm neo.' : 'Chọn đường nối, thiết bị hoặc cổng trên sơ đồ.';
+    : zoom > 1 ? 'Kéo vùng trống hoặc dùng phím mũi tên trên bản vẽ để dịch khung.'
+      : plan && selectedWire?.points.length ? 'Phím mũi tên dịch điểm 1 mm. Giữ Shift để dịch 10 mm. Escape hủy kéo.'
+        : plan ? 'Chọn một tuyến để hiện các điểm neo.' : 'Chọn đường nối, thiết bị hoặc cổng trên sơ đồ.';
 
-  return <section className="engineering-viewer" aria-label={plan ? 'Mặt bằng CAD' : 'Sơ đồ một sợi'}>
+  return <section className="engineering-viewer engineering-viewer-network" aria-label={plan ? 'Mặt bằng CAD' : 'Sơ đồ một sợi'}>
     <header className="engineering-viewer-caption">
       <strong>{plan ? 'Mặt bằng XY' : 'Sơ đồ một sợi'}</strong>
       {plan ? <span>+X phải · +Y lên · mm</span> : <span>Đường đứt nét · đầu nối cần kiểm tra</span>}
+      {plan && selectedWire?.points.length ? <span className="engineering-viewer-drag-hint">Kéo điểm neo tròn</span> : null}
+      <div className="engineering-viewer-zoom" role="group" aria-label="Tỷ lệ hiển thị">
+        <button type="button" disabled={zoomIndex === 0} aria-label="Thu nhỏ bản vẽ" title="Thu nhỏ bản vẽ"
+          onClick={() => setZoomIndex((current) => Math.max(0, current - 1))}>−</button>
+        <button type="button" aria-label="Vừa khung bản vẽ" onClick={() => setZoomIndex(0)}>Vừa khung</button>
+        <button type="button" disabled={zoomIndex === zoomSteps.length - 1} aria-label="Phóng to bản vẽ" title="Phóng to bản vẽ"
+          onClick={() => setZoomIndex((current) => Math.min(zoomSteps.length - 1, current + 1))}>+</button>
+      </div>
     </header>
-    <div className="engineering-viewer-stage" data-plan={plan}>
-    <svg className="engineering-viewer-canvas" viewBox={`0 0 ${width} ${height}`} ref={svg}
+    <div className="engineering-viewer-stage" ref={stage} data-zoomed={zoom > 1} data-panning={panning}>
+    <svg className="engineering-viewer-canvas" viewBox={`0 0 ${sceneWidth} ${sceneHeight}`} ref={svg}
+      preserveAspectRatio="xMidYMid meet" tabIndex={zoom > 1 ? 0 : undefined}
+      style={{ width: `${zoom * 100}%`, height: `${zoom * 100}%`,
+        '--viewer-label-size': Math.min(20, 11 / labelScale) + 'px' } as CSSProperties}
       aria-label={plan ? 'Mặt bằng tuyến cáp theo tọa độ thiết kế' : 'Kết nối thiết bị và terminal'}
+      onPointerDown={startPan}
       onPointerMove={moveDrag}
-      onPointerUp={(event) => endDrag(true, event.pointerId)}
-      onPointerCancel={(event) => endDrag(false, event.pointerId)}
-      onLostPointerCapture={(event) => endDrag(false, event.pointerId)}
+      onPointerUp={(event) => {
+        endPan(false, event.pointerId);
+        endDrag(true, event.pointerId);
+      }}
+      onPointerCancel={(event) => {
+        endPan(true, event.pointerId);
+        endDrag(false, event.pointerId);
+      }}
+      onLostPointerCapture={(event) => {
+        endPan(false, event.pointerId);
+        endDrag(false, event.pointerId);
+      }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && drag.current) {
+        if (event.key === 'Escape' && (drag.current || pan.current)) {
           event.preventDefault();
           event.stopPropagation();
           endDrag(false);
+          endPan(true);
+        } else if (event.target === event.currentTarget && zoom > 1) {
+          const dx = event.key === 'ArrowLeft' ? -30 : event.key === 'ArrowRight' ? 30 : 0;
+          const dy = event.key === 'ArrowUp' ? -30 : event.key === 'ArrowDown' ? 30 : 0;
+          if (dx || dy) {
+            event.preventDefault();
+            stage.current?.scrollBy(dx, dy);
+          }
         }
       }}>
       <defs><pattern id={gridId} width="20" height="20" patternUnits="userSpaceOnUse">
         <circle cx="1" cy="1" r="1" className="engineering-viewer-dot" />
       </pattern></defs>
-      <rect width={width} height={height} fill={`url(#${gridId})`} />
+      <rect width={sceneWidth} height={sceneHeight} fill={`url(#${gridId})`} data-canvas-background="" />
       {design.routes.map((route) => {
         const selected = route.id === selectedRoute;
         const ends = portsForRoute(route).map(({ actual, expected, end }) => {
@@ -306,7 +398,8 @@ function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: Vi
           <title>{`Điểm ${index + 1} · ${active.xMm}, ${active.yMm} mm`}</title>
         </circle>;
       })}
-      {plan && <g className="engineering-viewer-scale" aria-hidden="true">
+      {plan && sceneWidth >= 120 && sceneHeight >= 80 && <g className="engineering-viewer-scale" aria-hidden="true"
+        transform={`translate(0 ${sceneHeight - planHeight})`}>
         <path d="M22 320v12h70v-7" />
         <text x="22" y="346">{screenNumber.format(70 / layout.coordinates.scale)} mm</text>
       </g>}

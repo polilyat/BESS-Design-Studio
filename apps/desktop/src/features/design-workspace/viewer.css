@@ -3,6 +3,14 @@
   color: var(--ink);
 }
 
+.engineering-viewer-network,
+.dw-figure > .engineering-viewer-network {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .engineering-viewer-caption {
   display: flex;
   align-items: baseline;
@@ -28,25 +36,64 @@
   overflow-wrap: anywhere;
 }
 
+.engineering-viewer-network .engineering-viewer-caption,
+.engineering-viewer-network .engineering-viewer-context {
+  flex: none;
+  padding-block: 5px;
+}
+
+.engineering-viewer-caption .engineering-viewer-drag-hint {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.engineering-viewer-zoom {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.engineering-viewer-zoom button {
+  min-width: 26px;
+  min-height: 26px;
+  padding-inline: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.engineering-viewer-zoom button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
 .engineering-viewer-stage {
-  max-height: 460px;
-  overflow: auto;
+  position: relative;
+  flex: 1 1 clamp(130px, 36vh, 380px);
+  min-height: 0;
+  overflow: hidden;
   background: var(--inset);
   border: 1px solid var(--hairline);
   border-top: 0;
 }
 
-.engineering-viewer-stage[data-plan="false"] .engineering-viewer-canvas { min-width: 530px; }
+.engineering-viewer-stage[data-zoomed="true"] { cursor: grab; }
+.engineering-viewer-stage[data-panning="true"] { cursor: grabbing; }
 
 .engineering-viewer-canvas {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
   display: block;
   width: 100%;
+  height: 100%;
   user-select: none;
 }
 
 .engineering-viewer-canvas text {
   fill: var(--ink);
-  font: 11px var(--font-mono);
+  font: var(--viewer-label-size, 11px) var(--font-mono);
   pointer-events: none;
   paint-order: stroke;
   stroke: var(--inset);
@@ -67,6 +114,7 @@
   fill: none;
   stroke-linejoin: round;
   stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
 }
 
 .engineering-viewer-wire-stroke {
