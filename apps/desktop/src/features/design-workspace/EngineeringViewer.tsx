@@ -1,0 +1,381 @@
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import type { Analysis, Design, PointMm, Route } from './contracts';
+import './viewer.css';
+
+export type ViewerSelection = {
+  kind: 'route' | 'port' | 'equipment' | 'cell';
+  id: string;
+  routeId?: string;
+  time?: string;
+  end?: 'from' | 'to';
+  metric?: 'tmax' | 'delta';
+};
+
+type ViewerProps = {
+  mode: 'sld' | 'plan' | 'thermal';
+  design: Design;
+  analysis: Analysis | null;
+  selection: ViewerSelection | null;
+  onSelect: (selection: ViewerSelection) => void;
+  onMoveRoutePoint: (routeId: string, index: number, point: PointMm) => void;
+};
+
+const width = 720;
+const planHeight = 355;
+const padding = 52;
+const screenNumber = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 });
+const point = (xMm: number, yMm: number): PointMm => ({ xMm, yMm });
+const finitePoint = (p: PointMm) => Number.isFinite(p.xMm) && Number.isFinite(p.yMm);
+const coordinateList = (points: PointMm[]) => points.map(({ xMm, yMm }) => xMm + ',' + yMm).join(' ');
+
+function fitPlan(points: PointMm[]) {
+  const bounds = points.filter(finitePoint).reduce((b, p) => [
+    Math.min(b[0], p.xMm), Math.min(b[1], p.yMm), Math.max(b[2], p.xMm), Math.max(b[3], p.yMm),
+  ], [Infinity, Infinity, -Infinity, -Infinity]);
+  const [minX, minY, maxX, maxY] = Number.isFinite(bounds[0]) ? bounds : [0, 0, 0, 0];
+  const scale = Math.min((width - 2 * padding) / Math.max(maxX - minX, 250),
+    (planHeight - 2 * padding) / Math.max(maxY - minY, 250));
+  const centerX = (maxX + minX) / 2;
+  const centerY = (maxY + minY) / 2;
+  return {
+    project: (p: PointMm) => point(width / 2 + (p.xMm - centerX) * scale, planHeight / 2 - (p.yMm - centerY) * scale),
+    unproject: (p: PointMm) => point(centerX + (p.xMm - width / 2) / scale, centerY - (p.yMm - planHeight / 2) / scale),
+    scale,
+  };
+}
+
+function selectable(label: string, selected: boolean, select: () => void) {
+  return {
+    role: 'button',
+    tabIndex: 0,
+    'aria-label': label,
+    'aria-pressed': selected,
+    onClick: select,
+    onKeyDown: (event: KeyboardEvent<SVGGElement>) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        select();
+      }
+    },
+  } as const;
+}
+
+function portsForRoute(route: Route) {
+  return [
+    { end: 'from' as const, actual: route.fromPortId, expected: route.expectedFromPortId },
+    { end: 'to' as const, actual: route.toPortId, expected: route.expectedToPortId },
+  ];
+}
+
+type PointDrag = {
+  design: Design;
+  routeId: string;
+  index: number;
+  pointerId: number;
+  origin: PointMm;
+  grab: PointMm;
+  next: PointMm;
+};
+
+function NetworkView({ mode, design, selection, onSelect, onMoveRoutePoint }: ViewerProps) {
+  const plan = mode === 'plan';
+  const svg = useRef<SVGSVGElement>(null);
+  const drag = useRef<PointDrag | null>(null);
+  const [draft, setMoving] = useState<PointDrag | null>(null);
+  const moving = draft?.design === design ? draft : null;
+  const gridId = useId();
+  const layout = useMemo(() => {
+    const coordinates = fitPlan([
+      ...design.equipment.flatMap(({ ports }) => ports),
+      ...design.routes.flatMap(({ points }) => points),
+    ]);
+    const sources = new Set(design.routes.flatMap(({ fromPortId, expectedFromPortId }) => [fromPortId, expectedFromPortId]));
+    const portLocations = new Map<string, { p: PointMm; side: number }>();
+    let rowTop = 35;
+    let rowHeight = 0;
+    const equipment = design.equipment.map((item, index) => {
+      const left = item.ports.filter((port) => !sources.has(port.id));
+      const right = item.ports.filter((port) => sources.has(port.id));
+      const boxHeight = Math.max(55, Math.max(left.length, right.length) * 20 + 15);
+      if (index && index % 3 === 0) {
+        rowTop += rowHeight + 80;
+        rowHeight = 0;
+      }
+      rowHeight = Math.max(rowHeight, boxHeight);
+      const box = { x: 65 + (index % 3) * 223, y: rowTop, width: 144, height: boxHeight };
+      for (const [side, ports] of [[-1, left], [1, right]] as const) {
+        ports.forEach((port, i) => {
+          if (plan && !finitePoint(port)) return;
+          const p = plan ? coordinates.project(port) : point(box.x + (side === 1 ? box.width : 0),
+            box.y + (i + 1) * box.height / (ports.length + 1));
+          portLocations.set(port.id, { p, side });
+        });
+      }
+      const plottedPorts = item.ports.flatMap(({ id }) => {
+        const p = portLocations.get(id)?.p;
+        return p ? [p] : [];
+      });
+      return { item, box, plottedPorts };
+    });
+    return { coordinates, portLocations, equipment, layoutHeight: rowTop + rowHeight + 36 };
+  }, [design, plan]);
+
+  const selectedRoute = selection?.kind === 'route' ? selection.id : selection?.routeId;
+  const connection = (portId: string) => {
+    const candidates = design.routes.flatMap((route) => portsForRoute(route).flatMap(({ actual, expected, end }) =>
+      actual === portId || expected === portId ? [{ routeId: route.id, end }] : []));
+    return candidates.find(({ routeId }) => routeId === selectedRoute) ?? (candidates.length === 1 ? candidates[0] : undefined);
+  };
+  const choosePort = (portId: string) => onSelect({ kind: 'port', id: portId, ...connection(portId) });
+  const openRows = new Map<string, number>();
+  if (!plan) {
+    for (const route of design.routes) {
+      if (portsForRoute(route).some(({ actual, expected }) => !layout.portLocations.has(actual) &&
+        !layout.portLocations.has(expected))) openRows.set(route.id, openRows.size);
+    }
+  }
+  const fallbackTop = Math.max(110, layout.layoutHeight);
+  const height = plan ? planHeight : Math.max(230, fallbackTop + openRows.size * 45);
+
+  function pointerPoint(event: PointerEvent<SVGElement>) {
+    const matrix = svg.current?.getScreenCTM();
+    if (!matrix) return null;
+    const local = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    if (!Number.isFinite(local.x) || !Number.isFinite(local.y)) return null;
+    return layout.coordinates.unproject(point(local.x, local.y));
+  }
+
+  function startDrag(event: PointerEvent<SVGCircleElement>, routeId: string, index: number, p: PointMm) {
+    if (!plan || event.button !== 0 || drag.current || !svg.current) return;
+    const grab = pointerPoint(event);
+    if (!grab) return;
+    event.preventDefault();
+    event.currentTarget.focus();
+    svg.current.setPointerCapture(event.pointerId);
+    const next = { design, routeId, index, pointerId: event.pointerId, origin: p, grab, next: p };
+    drag.current = next;
+    setMoving(next);
+  }
+
+  function moveDrag(event: PointerEvent<SVGSVGElement>) {
+    const current = drag.current;
+    if (!current || current.pointerId !== event.pointerId) return;
+    if (current.design !== design) {
+      endDrag(false, event.pointerId);
+      return;
+    }
+    const cursor = pointerPoint(event);
+    if (!cursor) return;
+    const next = point(Math.round(current.origin.xMm + cursor.xMm - current.grab.xMm),
+      Math.round(current.origin.yMm + cursor.yMm - current.grab.yMm));
+    drag.current = { ...current, next };
+    setMoving(drag.current);
+  }
+
+  function endDrag(commit: boolean, pointerId?: number) {
+    const current = drag.current;
+    if (!current || (pointerId !== undefined && pointerId !== current.pointerId)) return;
+    drag.current = null;
+    setMoving(null);
+    if (svg.current?.hasPointerCapture(current.pointerId)) svg.current.releasePointerCapture(current.pointerId);
+    if (commit && current.design === design &&
+        (current.next.xMm !== current.origin.xMm || current.next.yMm !== current.origin.yMm)) {
+      onMoveRoutePoint(current.routeId, current.index, current.next);
+    }
+  }
+
+  function moveWithKey(event: KeyboardEvent<SVGCircleElement>, routeId: string, index: number, p: PointMm) {
+    const direction = ({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] } as Record<string, number[]>)[event.key];
+    if (!direction || drag.current) return;
+    event.preventDefault();
+    const step = event.shiftKey ? 10 : 1;
+    onMoveRoutePoint(routeId, index, point(p.xMm + direction[0] * step, p.yMm + direction[1] * step));
+  }
+
+  if (!design.equipment.length && !design.routes.length) {
+    return <p className="engineering-viewer-empty">Chưa có thiết bị hoặc tuyến cáp trong thiết kế.</p>;
+  }
+
+  const selectedWire = design.routes.find(({ id }) => id === selectedRoute);
+  const frameCaption = moving ? `Điểm ${moving.index + 1} · X ${screenNumber.format(moving.next.xMm)} mm · Y ${screenNumber.format(moving.next.yMm)} mm`
+    : plan && selectedWire?.points.length ? 'Kéo điểm tuyến hoặc dùng phím mũi tên. Shift tăng bước lên 10 mm. Escape hủy kéo.'
+      : plan ? 'Chọn một tuyến để sửa điểm neo.' : 'Chọn đường nối, thiết bị hoặc cổng trên sơ đồ.';
+
+  return <section className="engineering-viewer" aria-label={plan ? 'Mặt bằng CAD' : 'Sơ đồ một sợi'}>
+    <header className="engineering-viewer-caption">
+      <strong>{plan ? 'Mặt bằng XY' : 'Sơ đồ một sợi'}</strong>
+      {plan ? <span>+X phải · +Y lên · mm</span> : <span>Đường đứt nét · đầu nối cần kiểm tra</span>}
+    </header>
+    <div className="engineering-viewer-stage" data-plan={plan}>
+    <svg className="engineering-viewer-canvas" viewBox={`0 0 ${width} ${height}`} ref={svg}
+      aria-label={plan ? 'Mặt bằng tuyến cáp theo tọa độ thiết kế' : 'Kết nối thiết bị và terminal'}
+      onPointerMove={moveDrag}
+      onPointerUp={(event) => endDrag(true, event.pointerId)}
+      onPointerCancel={(event) => endDrag(false, event.pointerId)}
+      onLostPointerCapture={(event) => endDrag(false, event.pointerId)}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && drag.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          endDrag(false);
+        }
+      }}>
+      <defs><pattern id={gridId} width="20" height="20" patternUnits="userSpaceOnUse">
+        <circle cx="1" cy="1" r="1" className="engineering-viewer-dot" />
+      </pattern></defs>
+      <rect width={width} height={height} fill={`url(#${gridId})`} />
+      {design.routes.map((route) => {
+        const selected = route.id === selectedRoute;
+        const ends = portsForRoute(route).map(({ actual, expected, end }) => {
+          const actualLocation = layout.portLocations.get(actual);
+          const expectedLocation = layout.portLocations.get(expected);
+          const fallback = route.points[end === 'from' ? 0 : route.points.length - 1];
+          const missing = !actualLocation;
+          const p = actualLocation?.p ??
+            (plan && fallback && finitePoint(fallback) ? layout.coordinates.project(fallback) :
+              expectedLocation ? point(expectedLocation.p.xMm + 24 * expectedLocation.side, expectedLocation.p.yMm) :
+                plan ? undefined : point(end === 'from' ? 62 : width - 62, fallbackTop + (openRows.get(route.id) ?? 0) * 45));
+          return { p, missing, id: expected || actual, end };
+        });
+        const from = ends[0].p;
+        const to = ends[1].p;
+        const midX = from && to ? (from.xMm + to.xMm) / 2 : 0;
+        const orthogonal = from && to ? [from, point(midX, from.yMm), point(midX, to.yMm), to] : [];
+        const anchors = plan ? route.points.flatMap((p, i) => {
+          const active = moving?.routeId === route.id && moving.index === i ? moving.next : p;
+          return finitePoint(active) ? [layout.coordinates.project(active)] : [];
+        }) : [];
+        const wirePoints = plan ? [
+          ...(!ends[0].missing && from ? [from] : []),
+          ...anchors,
+          ...(!ends[1].missing && to ? [to] : []),
+        ] : orthogonal;
+        const labeled = selected || !plan;
+        const labelPoint = wirePoints[Math.floor((wirePoints.length - 1) / 2)];
+        const warning = ends.some(({ missing }) => missing)
+          || route.fromPortId !== route.expectedFromPortId || route.toPortId !== route.expectedToPortId;
+        return <g key={route.id}>
+          {wirePoints.length > 1 && <g className="engineering-viewer-wire" data-alert={warning}
+            {...selectable('Tuyến ' + route.id, selected, () => onSelect({ kind: 'route', id: route.id }))}>
+            <title>{route.id}</title>
+            <polyline points={coordinateList(wirePoints)} className="engineering-viewer-wire-hit" />
+            <polyline points={coordinateList(wirePoints)} className="engineering-viewer-wire-stroke" />
+            {labeled && labelPoint && <text x={labelPoint.xMm} y={labelPoint.yMm - 9} textAnchor="middle">{route.id}</text>}
+          </g>}
+          {ends.map(({ p, missing, id, end }) => missing && p && <g key={end} className="engineering-viewer-unconnected"
+            {...selectable(`Đầu ${end === 'from' ? 'đi' : 'đến'} hở · ${route.id}`,
+              selection?.routeId === route.id && selection.end === end,
+              () => onSelect(id ? { kind: 'port', id, routeId: route.id, end } : { kind: 'route', id: route.id }))}>
+            <title>{id || route.id}</title>
+            <circle cx={p.xMm} cy={p.yMm} r="9" />
+            <path d={`M${p.xMm - 3} ${p.yMm - 3}l6 6m0 -6l-6 6`} />
+          </g>)}
+        </g>;
+      })}
+      {layout.equipment.map(({ item, box, plottedPorts }) => {
+        const first = plottedPorts[0];
+        const anchor = first && point(Math.min(...plottedPorts.map((p) => p.xMm)), Math.min(...plottedPorts.map((p) => p.yMm)));
+        if (plan && !anchor) return null;
+        const selected = selection?.kind === 'equipment' && selection.id === item.id;
+        return <g key={item.id} className="engineering-viewer-equipment"
+          {...selectable('Thiết bị ' + item.id, selected, () => onSelect({ kind: 'equipment', id: item.id }))}>
+          <title>{item.id}</title>
+          {plan && anchor ? <text x={anchor.xMm} y={anchor.yMm - 19}>{item.id}</text> :
+            <><rect {...box} rx="5" /><text x={box.x + box.width / 2} y={box.y + box.height / 2 + 4} textAnchor="middle">{item.id}</text></>}
+        </g>;
+      })}
+      {Array.from(layout.portLocations, ([id, { p, side }]) => <g key={id} className="engineering-viewer-port"
+        {...selectable('Cổng ' + id, selection?.kind === 'port' && selection.id === id, () => choosePort(id))}>
+        <title>{id}</title>
+        <circle cx={p.xMm} cy={p.yMm} r="10" className="engineering-viewer-port-hit" />
+        <circle cx={p.xMm} cy={p.yMm} r="5" />
+        {(!plan || selection?.kind === 'port' && selection.id === id) &&
+          <text x={p.xMm + (plan ? 10 : 12 * side)} y={p.yMm + 4} textAnchor={plan || side === 1 ? 'start' : 'end'}>{id}</text>}
+      </g>)}
+      {plan && selectedWire?.points.map((p, index) => {
+        const isMoving = moving?.routeId === selectedWire.id && moving.index === index;
+        if (!finitePoint(p)) return null;
+        const active = isMoving ? moving.next : p;
+        const screen = layout.coordinates.project(active);
+        return <circle className="engineering-viewer-anchor" key={index} data-moving={isMoving}
+          tabIndex={0} role="button" aria-label={`Điểm neo ${index + 1} · X ${active.xMm} mm · Y ${active.yMm} mm`}
+          aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+          cx={screen.xMm} cy={screen.yMm} r="7"
+          onPointerDown={(event) => startDrag(event, selectedWire.id, index, p)}
+          onKeyDown={(event) => moveWithKey(event, selectedWire.id, index, p)}>
+          <title>{`Điểm ${index + 1} · ${active.xMm}, ${active.yMm} mm`}</title>
+        </circle>;
+      })}
+      {plan && <g className="engineering-viewer-scale" aria-hidden="true">
+        <path d="M22 320v12h70v-7" />
+        <text x="22" y="346">{screenNumber.format(70 / layout.coordinates.scale)} mm</text>
+      </g>}
+    </svg>
+    </div>
+    <p className="engineering-viewer-context">{frameCaption}</p>
+  </section>;
+}
+
+function ThermalView({ design, analysis, selection, onSelect }: ViewerProps) {
+  const cells = design.cells.map(({ id }) => id);
+  const frames = design.frames.map(({ time, temperatures }) => ({
+    time,
+    cells: cells.flatMap((id) => Number.isFinite(temperatures[id]) ? [{ id, temperature: temperatures[id] }] : []),
+  })).filter((frame) => frame.cells.length);
+  const selectedCell = selection?.kind === 'cell' ? selection : null;
+  const frame = selectedCell?.time ? frames.find(({ time }) => time === selectedCell.time) : frames[0];
+  const tmax = analysis?.thermal.tmax;
+  const delta = analysis?.thermal.delta;
+  const hasCells = (time: string, ids: string[]) => frames.some((item) =>
+    item.time === time && ids.every((id) => item.cells.some((cell) => cell.id === id)));
+  const showMax = Boolean(tmax && hasCells(tmax.time, [tmax.cellId]));
+  const showDelta = Boolean(delta && delta.hotCellId !== delta.coldCellId && hasCells(delta.time, [delta.hotCellId, delta.coldCellId]));
+  const highlightMax = selectedCell?.metric === 'tmax' && showMax && tmax?.time === frame?.time;
+  const highlightDelta = selectedCell?.metric === 'delta' && showDelta && delta?.time === frame?.time;
+
+  return <section className="engineering-viewer engineering-viewer-thermal" aria-label="Viewer nhiệt">
+    <header className="engineering-viewer-caption">
+      <strong>Nhiệt theo cell</strong>
+      {frame && <span>{frame.time}{design.timeZone ? ' · ' + design.timeZone : ''}</span>}
+    </header>
+    <div className="engineering-viewer-controls" aria-label="Kết quả nhiệt">
+      <button type="button" disabled={!showMax} aria-pressed={Boolean(highlightMax)} onClick={() => {
+        if (tmax && showMax) onSelect({ kind: 'cell', id: tmax.cellId, time: tmax.time, metric: 'tmax' });
+      }}>Tmax{showMax && tmax ? ' · ' + screenNumber.format(tmax.value) + ' °C' : ''}</button>
+      <button type="button" disabled={!showDelta} aria-pressed={Boolean(highlightDelta)} onClick={() => {
+        if (delta && showDelta) onSelect({ kind: 'cell', id: delta.hotCellId, time: delta.time, metric: 'delta' });
+      }}>ΔT{showDelta && delta ? ' · ' + screenNumber.format(delta.value) + ' K' : ''}</button>
+    </div>
+    {frames.length > 0 && <label className="engineering-viewer-timeline">
+      Khung thời gian
+      <select value={frame?.time ?? ''} onChange={(event) => {
+        const next = frames.find(({ time }) => time === event.currentTarget.value);
+        if (next) onSelect({ kind: 'cell', id: next.cells.find(({ id }) => id === selectedCell?.id)?.id ?? next.cells[0].id, time: next.time });
+      }}>
+        {!frame && <option value="">Khung được chọn không có dữ liệu</option>}
+        {frames.map(({ time }) => <option key={time} value={time}>{time}</option>)}
+      </select>
+    </label>}
+    {frame ? <div className="engineering-viewer-cells" aria-label={`Cell có dữ liệu tại ${frame.time}`}>
+      {frame.cells.map(({ id, temperature }) => {
+        const tag = highlightMax && id === tmax?.cellId || highlightDelta && id === delta?.hotCellId ? 'Nóng nhất'
+          : highlightDelta && id === delta?.coldCellId ? 'Lạnh nhất' : '';
+        return <button type="button" key={id} data-extreme={tag || undefined}
+          aria-pressed={selectedCell?.id === id || Boolean(tag)}
+          onClick={() => onSelect({ kind: 'cell', id, time: frame.time })}>
+          <span>{id}</span><strong>{screenNumber.format(temperature)} °C</strong>
+          {tag && <small>{tag}</small>}
+        </button>;
+      })}
+    </div> : <p className="engineering-viewer-empty">Chưa có số nhiệt theo cell{selectedCell?.time ? ' tại ' + selectedCell.time : ''}.</p>}
+    {frame && selectedCell && !frame.cells.some(({ id }) => id === selectedCell.id) &&
+      <p className="engineering-viewer-context">Cell {selectedCell.id} thiếu dữ liệu tại {frame.time}.</p>}
+    {highlightDelta && delta && <p className="engineering-viewer-context" aria-live="polite">
+      {delta.hotCellId} ↔ {delta.coldCellId} · {delta.time} · {screenNumber.format(delta.value)} K
+    </p>}
+  </section>;
+}
+
+export function EngineeringViewer(props: ViewerProps) {
+  return props.mode === 'thermal' ? <ThermalView {...props} /> : <NetworkView key={props.mode} {...props} />;
+}
