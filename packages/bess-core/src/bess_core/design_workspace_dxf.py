@@ -71,6 +71,19 @@ def export_workspace_dxf(snapshot):
         layer_names[key] = name
     layers = {**layers, **dict.fromkeys(mechanical, 3)}
     route_results = {row["routeId"]: row for row in snapshot["analysis"]["electrical"]}
+    ports = {p["id"]: (p["xMm"], p["yMm"]) for eq in design["equipment"] for p in eq["ports"]}
+    elevations = {p["id"]: p.get("zMm") for eq in design["equipment"] for p in eq["ports"]}
+    has_z = bool(instances or any(z is not None for z in elevations.values())
+                 or any(row.get("geometryMode") for row in route_results.values()))
+    point_layers = ("EQUIPMENT_PORT", "ROUTE_ANCHOR", "INTENDED_PORT", "ERC_ISSUE")
+    if has_z:
+        layers.update({name + "_XY_ONLY": 2 for name in point_layers})
+
+    def located_point(layer, xy, data, elevation):
+        if has_z and elevation is None:
+            point(layer + "_XY_ONLY", xy, {**data, "zMm": None, "projectionOf": layer})
+        else:
+            point(layer, xy, data, elevation if elevation is not None else 0)
     if any(row.get("geometryMode") == "incomplete-xyz" for row in route_results.values()):
         layers = {**layers, "ROUTE_PROJECTION": 2}
     add((0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1015"), (9, "$INSUNITS"), (70, 4),
@@ -86,8 +99,6 @@ def export_workspace_dxf(snapshot):
             attach(layer)
     add((0, "ENDTAB"), (0, "ENDSEC"), (0, "SECTION"), (2, "ENTITIES"))
 
-    ports = {p["id"]: (p["xMm"], p["yMm"]) for eq in design["equipment"] for p in eq["ports"]}
-    elevations = {p["id"]: p.get("zMm") for eq in design["equipment"] for p in eq["ports"]}
     coords = list(ports.values()) + [(p["xMm"], p["yMm"]) for r in design["routes"] for p in r["points"]]
     for instance in instances:
         coords.extend(p[:2] for p in instance["outlineMm"] or [instance["worldOriginMm"]])
@@ -95,10 +106,8 @@ def export_workspace_dxf(snapshot):
     size = max(1, max(max(xs) - min(xs), max(ys) - min(ys)) / 125)
     meta = {k: snapshot[k] for k in ("projectId", "revision", "designRevision", "cadRevision", "state")}
     meta.update(caseId=design["caseId"], name=design["name"], units="mm", plane="XY", coordinateScope="project-local")
-    has_z = bool(instances or any(z is not None for z in elevations.values())
-                 or any(row.get("geometryMode") for row in route_results.values()))
     if has_z:
-        meta.update(plane="XYZ", projectionLayer="ROUTE_PROJECTION")
+        meta.update(plane="XYZ", projectionLayer="ROUTE_PROJECTION", unknownElevationLayers=[name + "_XY_ONLY" for name in point_layers])
     survey_ports = {}
     survey_elevations = {}
     if (site := design.get("siteSurvey")) and site.get("coordinateBasis"):
@@ -146,8 +155,9 @@ def export_workspace_dxf(snapshot):
                 info["lastSurveyElevationObservation"] = height
             if has_z:
                 info["zMm"] = p.get("zMm")
-            point("EQUIPMENT_PORT", xy, info, p.get("zMm") or 0)
-            text("LABEL", (xy[0] + size / 2, xy[1] + size / 2), size, f'{eq["id"]} / {p["id"]}')
+            located_point("EQUIPMENT_PORT", xy, info, p.get("zMm"))
+            note = " | XY ONLY - Z UNKNOWN" if has_z and p.get("zMm") is None else ""
+            text("LABEL", (xy[0] + size / 2, xy[1] + size / 2), size, f'{eq["id"]} / {p["id"]}' + note)
     for r in design["routes"]:
         anchors = [(p["xMm"], p["yMm"]) for p in r["points"]]
         result = route_results.get(r["id"], {})
@@ -197,17 +207,18 @@ def export_workspace_dxf(snapshot):
             z = r["points"][index].get("zMm")
             if has_z:
                 info["zMm"] = z
-            point("ROUTE_ANCHOR", xy, info, z or 0)
+            located_point("ROUTE_ANCHOR", xy, info, z)
         caption = r["id"] + (" | XY PROJECTION - INCOMPLETE Z" if mode == "incomplete-xyz" else "")
         text("LABEL", (anchors[0][0], anchors[0][1] - size * 1.5), size, caption)
         for end, key, expected_key, anchor in (("from", "fromPortId", "expectedFromPortId", anchors[0]),
                                                ("to", "toPortId", "expectedToPortId", anchors[-1])):
             actual, expected = r[key], r[expected_key]
             info = {"routeId": r["id"], "end": end, "expectedPortId": expected, "actualPortId": actual}
-            point("INTENDED_PORT", ports[expected], info, elevations[expected] or 0)
+            located_point("INTENDED_PORT", ports[expected], info, elevations[expected])
             if actual != expected:
                 issue = ports[actual] if actual else anchor
-                point("ERC_ISSUE", issue, info)
+                z = elevations[actual] if actual else r["points"][0 if end == "from" else -1].get("zMm")
+                located_point("ERC_ISSUE", issue, info, z)
                 text("ERC_ISSUE", (issue[0], issue[1] + size), size,
                      f'{r["id"]} {end}: {actual or "OPEN"} -> {expected}')
     add((0, "ENDSEC"), (0, "EOF"))

@@ -62,7 +62,8 @@ def test_surveyed_prism_drawing_bom_clearance_and_source_match_saved_revision(tm
     saved = call("save_design_workspace", {"expectedRevision":1, "design":design})
     rev = saved["revision"]
     rows = export(call, rev, tmp_path/"cad.dxf")
-    port = one(rows, "EQUIPMENT_PORT")
+    port = one(rows, "EQUIPMENT_PORT_XY_ONLY")
+    assert port["data"]["zMm"] is None and port["data"]["projectionOf"] == "EQUIPMENT_PORT"
     history = port["data"]["lastSurveyObservation"]
     assert port["xy"] == [(350,400)] and history["xMm"] == 300 and history["unit"] == "cm"
     assert history["sha256"] == imported["surveyImports"][0]["sha256"]
@@ -121,6 +122,19 @@ def test_generic_plan_export_matches_actual_endpoints_and_revision(tmp_path):
     assert all(meta[k] == saved[k] for k in ("projectId","revision","designRevision","cadRevision"))
     assert meta["units"]=="mm" and meta["plane"]=="XY" and meta["projectId"]=="nhà-máy"
     assert "AP-CBL-017" not in (tmp_path / "other.dxf").read_text("ascii")
+
+
+def test_dxf_reader_can_distinguish_measured_zero_from_unknown_without_xdata(tmp_path):
+    call = DesignWorkspace(tmp_path/"survey.sqlite", "elevations").dispatch
+    survey = {"expectedRevision":0,"filename":"elevations.csv","sourceVersion":"1",
+              "csvText":"e,p,x,y,z,u\nA,measured,1,2,0,m\nA,unknown,3,4,,m",
+              "mapping":{"equipmentId":"e","portId":"p","x":"x","y":"y","z":"z","unit":"u"}}
+    rev = call("commit_design_survey",survey)["revision"]
+    data = export(call,rev,tmp_path/"points.dxf")
+    measured,unknown = one(data,"EQUIPMENT_PORT"),one(data,"EQUIPMENT_PORT_XY_ONLY")
+    assert measured["xy"]==[(1000,2000)] and float(measured[30][0])==0
+    assert unknown["xy"]==[(3000,4000)] and unknown["data"]["zMm"] is None
+    assert any("XY ONLY - Z UNKNOWN" in row.get(1,[""])[0] for row in data)
 
 
 def test_installed_draw_importer_reads_route_vertices(tmp_path):
