@@ -1,44 +1,12 @@
 import { useRef, useState, type FormEvent } from 'react';
-import type { DesignBasis, StandardReference } from './contracts';
+import type { DesignBasis } from './contracts';
+import { basisFields, emptyReference, readBasisForm, referenceFields } from './basisForm';
 
 const sourceKinds = {
   unknown: 'Chưa xác định nguồn',
   synthetic: 'Hồ sơ mẫu / giả định',
   declared: 'Hồ sơ do dự án khai báo',
 } satisfies Record<DesignBasis['sourceKind'], string>;
-
-const basisFields = [
-  ['site', 'Địa điểm công trình', 1200],
-  ['systemKind', 'Loại hệ thống', 120],
-  ['operatingMode', 'Chế độ vận hành', 1200],
-  ['measurementPoint', 'Điểm đấu nối / đo đếm', 1200],
-  ['ownerRequirement', 'Yêu cầu chủ đầu tư', 1200],
-  ['ownerRequirementSource', 'Nguồn yêu cầu chủ đầu tư', 1200],
-  ['deviceConfiguration', 'Thiết bị và cấu hình', 1200],
-  ['deviceSource', 'Nguồn thiết bị / cấu hình', 1200],
-  ['operatingBoundaries', 'Giới hạn vận hành, đơn vị và điều kiện', 1200],
-] as const;
-
-const referenceFields = [
-  ['standardId', 'Mã tiêu chuẩn', 120],
-  ['edition', 'Ấn bản', 120],
-  ['clause', 'Điều khoản', 120],
-  ['source', 'Nguồn và vị trí tra cứu', 1200],
-  ['applicabilityNote', 'Lý do và phạm vi áp dụng', 1200],
-  ['accountableApprover', 'Người có trách nhiệm duyệt', 120],
-  ['declaration', 'Tham chiếu văn bản xác nhận', 1200],
-] as const;
-
-const emptyBasis: DesignBasis = {
-  sourceKind: 'unknown', site: '', systemKind: '', operatingMode: '', measurementPoint: '',
-  ownerRequirement: '', ownerRequirementSource: '', deviceConfiguration: '', deviceSource: '',
-  operatingBoundaries: '', standards: [],
-};
-
-const emptyReference: StandardReference = {
-  standardId: '', edition: '', clause: '', source: '', applicability: 'pending',
-  applicabilityNote: '', accountableApprover: '', declaration: '',
-};
 
 export function BasisEditor({ basis, apply }: { basis?: DesignBasis | null; apply: (basis: DesignBasis) => void }) {
   return (
@@ -57,27 +25,13 @@ function BasisForm({ basis, apply }: { basis?: DesignBasis | null; apply: (basis
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const value: DesignBasis = { ...emptyBasis, sourceKind: form.get('sourceKind') as DesignBasis['sourceKind'] };
-    for (const [key] of basisFields) value[key] = String(form.get(key) ?? '').trim();
-    const used = new Set<string>();
-    for (const { key } of rows) {
-      const row = { ...emptyReference, applicability: form.get(key + '-applicability') as StandardReference['applicability'] };
-      for (const [field] of referenceFields) row[field] = String(form.get(key + '-' + field) ?? '').trim();
-      if (!row.standardId) {
-        setError('Nhập mã cho từng tiêu chuẩn trong danh mục.');
-        return;
-      }
-      const reference = JSON.stringify([row.standardId, row.edition, row.clause].map(part => part.toLowerCase()));
-      if (used.has(reference)) {
-        setError('Mỗi mã tiêu chuẩn, ấn bản và điều khoản chỉ được ghi một lần.');
-        return;
-      }
-      used.add(reference);
-      value.standards.push(row);
+    const result = readBasisForm(new FormData(event.currentTarget), rows.map(({ key }) => key));
+    if ('error' in result) {
+      setError(result.error);
+      return;
     }
     setError('');
-    apply(value);
+    apply(result.value);
   }
 
   return (
