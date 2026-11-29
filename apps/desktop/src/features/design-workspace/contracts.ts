@@ -26,6 +26,7 @@ export type Analysis = {erc:Finding[]; electrical:Electrical[];referenceCircuits
 export type Decision = {action:string;note?:string;actorId?:string;role?:string;at?:string};
 export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string};
 export type Project = {id:string;title:string;role?:string};
+export type ExportFormat = 'json'|'html'|'dxf';
 export type WorkspaceCalls = {
   get_design_workspace: {params:Record<string,never>;result:Snapshot};
   preview_design_workspace: {params:{expectedRevision:number;design:Design};result:Snapshot};
@@ -33,6 +34,6 @@ export type WorkspaceCalls = {
   check_design_workspace: {params:{expectedRevision:number};result:Snapshot};
   decide_design_workspace: {params:{expectedRevision:number;action:string;note:string};result:Snapshot};
   import_design_fixture: {params:{expectedRevision:number;fixture:string};result:Snapshot};
-  export_design_workspace: {params:{expectedRevision:number;format:'html'|'json'};result:{filename:string;content:string}};
+  export_design_workspace: {params:{expectedRevision:number;format:ExportFormat};result:{filename:string;content:string}};
 };
 export type WorkspaceCall = <K extends keyof WorkspaceCalls>(method:K,params:WorkspaceCalls[K]['params'])=>Promise<WorkspaceCalls[K]['result']>;

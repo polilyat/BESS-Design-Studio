@@ -5,7 +5,7 @@ import { Conditions } from './Conditions';
 import { EquipmentEditor, PointsEditor, RouteEditor } from './ModelEditor';
 import { Results, Review, display, verdict } from './Results';
 import { problem, workspaceCall } from './transport';
-import type { Design, PointMm, Project, Snapshot } from './contracts';
+import type { Design, ExportFormat, PointMm, Project, Snapshot } from './contracts';
 import './workspace.css';
 
 const tabs=[['equipment','Thiết bị',Layers3],['cables','Bảng cáp',Cable],['conditions','Điều kiện',SlidersHorizontal],['checks','Kiểm tra',CircuitBoard],['review','Phê duyệt',ClipboardCheck]] as const;
@@ -22,6 +22,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const [busy,setBusy]=useState(false),pending=useRef(false);
   const [error,setError]=useState(''),[notice,setNotice]=useState('');
   const [fixture,setFixture]=useState('');
+  const [report,setReport]=useState('');
   const [reload,setReload]=useState(0);
   const alive=useRef(false);
   const cableTable=useRef<HTMLTableElement>(null);
@@ -30,6 +31,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
   const editAllowed=project.role!=='viewer';
   const analysis=preview?.analysis??(!dirty?snapshot?.analysis:undefined);
   const route=design?.routes.find(r=>r.id===(selection?.routeId??(selection?.kind==='route'?selection.id:undefined)))??design?.routes[0];
+  useEffect(()=>{setReport('');},[snapshot?.revision]);
   useEffect(()=>{
     let active=true;alive.current=true;setBusy(true);setError('');
     call('get_design_workspace',{}).then(result=>{
@@ -78,10 +80,18 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
     if(!snapshot)return;
     void run(async()=>{const next=await call('check_design_workspace',{expectedRevision:snapshot.revision});accept(next,'Đã kiểm tra phiên bản hiện tại.');setTab('checks');});
   }
-  async function download(format:'html'|'json'){
+  function readReport(){
+    if(!snapshot||dirty)return;
+    void run(async()=>{
+      const file=await call('export_design_workspace',{expectedRevision:snapshot.revision,format:'html'});
+      if(alive.current)setReport(file.content);
+    });
+  }
+  async function download(format:ExportFormat){
     if(!snapshot)return;await run(async()=>{
       const file=await call('export_design_workspace',{expectedRevision:snapshot.revision,format});
-      const url=URL.createObjectURL(new Blob([file.content],{type:format==='html'?'text/html;charset=utf-8':'application/json;charset=utf-8'}));
+      const media={html:'text/html',json:'application/json',dxf:'image/vnd.dxf'}[format];
+      const url=URL.createObjectURL(new Blob([file.content],{type:media+';charset=utf-8'}));
       const link=document.createElement('a');link.href=url;link.download=file.filename;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
       setNotice('Đã xuất '+file.filename);
     });
@@ -103,7 +113,11 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
     </div>
     {error&&<p className="dw-warning" role="alert">{error}</p>}
     <div className="dw-content"><div className="dw-main-column">
+      {report&&<section className="dw-report"><header><strong>Hồ sơ đề xuất · phiên bản {snapshot.revision}</strong><button className="button" onClick={()=>setReport('')}>Quay lại thẩm tra</button></header>
+        <iframe sandbox="" title="Báo cáo đề xuất kỹ thuật" srcDoc={report}/></section>}
+      <div className="dw-work-area" hidden={!!report}>
       <section className="dw-figure"><header><nav aria-label="Chế độ bản vẽ">{([['sld','Sơ đồ SLD'],['plan','Mặt bằng CAD'],['thermal','Trường nhiệt']] as const).map(([id,title])=><button key={id} aria-pressed={mode===id} onClick={()=>setMode(id)}>{title}</button>)}</nav>
+      {mode==='plan'&&<button className="button dw-cad-export" disabled={busy||dirty||!design.routes.length} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất tuyến và cổng theo tọa độ mm của bản đã lưu'} onClick={()=>void download('dxf')}>Xuất DXF</button>}
       <span className="mono">{design.caseId}</span></header>
       <EngineeringViewer design={design} analysis={analysis??null} selection={selection} mode={mode} onSelect={choose} onMoveRoutePoint={move}/>
       </section>
@@ -136,9 +150,9 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false}:{
         {tab==='checks'&&(analysis?<><div className="dw-checkcounts">{design.thermalDataKind==='synthetic'?'Dữ liệu mẫu':'Dữ liệu cung cấp'} · {analysis.sampleCount} giá trị nhiệt · {analysis.checkedSampleCount??0} đã kiểm bằng quy tắc · {analysis.independentlyVerifiedSampleCount??0} đã xác minh độc lập · {analysis.checkedCount} kết quả đã kiểm</div><Results analysis={analysis} focus={focus}/>
           {snapshot.check&&<details className="dw-editor"><summary>Các kết quả tính lại ({snapshot.check.recheckedResultIds.length}) · hồ sơ {snapshot.check.revision}</summary><p>{snapshot.check.at}</p><ul>{snapshot.check.recheckedResultIds.map(id=><li key={id}>{id}</li>)}</ul></details>}</>:<p className="dw-hint">Xem chênh lệch để tính lại bản nháp.</p>)}
         {tab==='review'&&<>{personal&&<p className="dw-hint">Máy trạm cục bộ mô phỏng hai vai trò ký duyệt.</p>}
-          <Review key={snapshot.decisions.length} snapshot={snapshot} actorId={actorId} role={project.role??'viewer'} locked={busy||dirty} decide={(action,note)=>void run(async()=>accept(await call('decide_design_workspace',{expectedRevision:snapshot.revision,action,note}),'Đã ghi quyết định.'))} download={download}/>
+          <Review key={snapshot.decisions.length} snapshot={snapshot} actorId={actorId} role={project.role??'viewer'} locked={busy||dirty} decide={(action,note)=>void run(async()=>accept(await call('decide_design_workspace',{expectedRevision:snapshot.revision,action,note}),'Đã ghi quyết định.'))} download={download} readReport={readReport}/>
           {snapshot.state==='step7'&&editAllowed&&<button className="button dw-resume" onClick={()=>setTab('conditions')}>Bổ sung điều kiện và bằng chứng ở bước 7</button>}</>}
-      </div></div>
+      </div></div></div>
       <aside className="dw-chat" aria-label="Trao đổi cạnh bản vẽ">{selection&&<div className="dw-chat-context">Đang chọn <strong>{selection.id}</strong>{selection.time&&<span> · {selection.time}</span>}</div>}{chat}</aside>
     </div>
   </main>;

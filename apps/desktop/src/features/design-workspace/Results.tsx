@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Crosshair, FileDown } from 'lucide-react';
-import type { Analysis, Result, Snapshot } from './contracts';
+import type { Analysis, ExportFormat, Result, Snapshot } from './contracts';
 import type { ViewerSelection } from './EngineeringViewer';
 
 type Focus=(selection:ViewerSelection)=>void;
@@ -25,13 +25,14 @@ export function Results({analysis,focus}:{analysis:Analysis;focus:Focus}){
   </section>;
 }
 
-export function Review({snapshot,role,locked,decide,download,actorId}:{actorId?:string;snapshot:Snapshot;role:string;locked:boolean;decide:(action:string,note:string)=>void;download:(format:'html'|'json')=>void}){
+export function Review({snapshot,role,locked,decide,download,readReport,actorId}:{actorId?:string;snapshot:Snapshot;role:string;locked:boolean;decide:(action:string,note:string)=>void;download:(format:ExportFormat)=>void;readReport:()=>void}){
   const [note,setNote]=useState('');
   const {state,checked,technicalReady,decisions}=snapshot;
   const canReview=role==='reviewer'||role==='owner', canDecide=role==='owner'&&(!actorId||decisions.at(-1)?.actorId!==actorId);
   return <section className="dw-editor"><h3>Phê duyệt và hồ sơ</h3>
     <p><strong>{verdict(state)}</strong> · {checked?'Kết quả còn hiệu lực':snapshot.check?'Kết quả phiên bản trước':'Chưa có kết quả đã kiểm'}</p>
     {snapshot.analysis.blockers.length>0&&<ul className="dw-blockers">{snapshot.analysis.blockers.map((s,i)=><li key={i}>{display(s)}</li>)}</ul>}
+    <button className="button dw-read-report" disabled={locked} onClick={readReport}>Đọc báo cáo đề xuất</button>
     <label>Ý kiến quyết định<textarea value={note} onChange={e=>setNote(e.target.value)} rows={2} maxLength={2000} placeholder="Ghi căn cứ duyệt hoặc nội dung cần bổ sung"/></label>
     <div className="dw-subgrid"><div><h4>Kỹ sư trưởng</h4>
     <button className="button" disabled={locked||!canReview||!checked||!technicalReady||!note.trim()||decisions.length>0} onClick={()=>decide('approve',note)}>Duyệt kỹ thuật</button>
@@ -40,6 +41,7 @@ export function Review({snapshot,role,locked,decide,download,actorId}:{actorId?:
     <button className="button" disabled={locked||!canDecide||state!=='approved'||!note.trim()} onClick={()=>decide('decline',note)}>Từ chối</button></div></div>
     {decisions.length>0&&<details open><summary>Lịch sử quyết định</summary>{decisions.map((r,i)=><p key={i}><strong>{{approve:'Duyệt kỹ thuật',return:'Trả về bước 7',accept:'Chấp thuận',decline:'Từ chối'}[r.action]??r.action}</strong> · {r.actorId} · {r.at} · {r.note}</p>)}</details>}
     <div className="dw-download"><button className="button" disabled={locked} onClick={()=>download('html')}><FileDown size={14}/>Xuất báo cáo HTML</button>
-    <button className="button" disabled={locked} onClick={()=>download('json')}><FileDown size={14}/>Xuất hồ sơ JSON</button></div>
+    <button className="button" disabled={locked} onClick={()=>download('json')}><FileDown size={14}/>Xuất hồ sơ JSON</button>
+    <button className="button" disabled={locked||!snapshot.design.routes.length} onClick={()=>download('dxf')}><FileDown size={14}/>Xuất bản vẽ DXF</button></div>
   </section>;
 }

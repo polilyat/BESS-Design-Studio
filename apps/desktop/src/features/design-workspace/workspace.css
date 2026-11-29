@@ -53,3 +53,9 @@
 .dw-chat-context strong{color:var(--ink)}.dw-chat>.dw-chatbox,.dw-chat>.chat-dock{flex:1;min-height:0}
 .dw-thermal .button b{margin-left:6px}.dw-thermal [data-status=pass] b{color:var(--success)}.dw-thermal [data-status=fail] b,.dw-thermal [data-status=stale] b{color:var(--danger)}
 .dw-workspace .dw-resume{margin:0 15px 12px}
+.dw-report{display:flex;flex:1;min-height:0;flex-direction:column}
+.dw-report header{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.dw-report iframe{display:block;flex:1;width:100%;border:0;background:white}
+.dw-read-report{margin:5px 0 10px}
+.dw-work-area{display:flex;flex:1;min-height:0;flex-direction:column;overflow:hidden}
+.dw-work-area[hidden]{display:none}
