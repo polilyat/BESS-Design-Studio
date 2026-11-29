@@ -2,6 +2,13 @@
 
 Kỹ sư bắt đầu từ một dự án trống, khai báo thiết bị, đặt cổng, dựng tuyến rồi kiểm thiết kế. Người mở lại dự án phải đọc được cùng mô hình, kết quả, bằng chứng và phiên bản. Các ca An Phú dùng để kiểm hồi quy. Mọi ID, tọa độ, dữ liệu nhiệt và giới hạn trong màn làm việc lấy từ dự án đang mở.
 
+
+## Bản ứng viên 0.9.8 trên Windows
+
+Trong thanh cạnh bản vẽ, chọn **Trợ lý → Dời điểm neo**, chọn một điểm giữa tuyến rồi nhập tọa độ đích theo mm. Bản xem trước vẽ tuyến đề xuất và liệt kê thay đổi chiều dài, sụt áp, tổn hao. **Áp dụng đề xuất** tạo phiên bản thiết kế/CAD mới. Nếu bản nền đã đổi, ứng dụng mở bản mới và hiển thị tọa độ hiện hành để kỹ sư xem lại. **Chat dự án** nằm cùng thanh bên. Trong **Điều kiện → Cơ sở thiết kế**, kỹ sư ghi nguồn, điều kiện vận hành, phạm vi và mục tiêu chuẩn áp dụng. Báo cáo đọc cùng lịch sử dự án với API.
+
+Ứng viên được build từ `6fa4b1a`. Đã đối chiếu từ lỗi SLD đến Bảng cáp, dời điểm, hỏi tọa độ thiếu, hủy và xác nhận; thử kết quả nhiệt cũ, trả bước 7, bổ sung nguồn mới, duyệt rồi xuất. Mẫu N48 và R3 có ngưỡng, cell, tuyến và thời điểm riêng. Hồ sơ nghiệm thu ghi rõ các phép thử đang chờ trước khi có thể bàn giao cho khách. [Biên bản và tệp thực xuất](file:///D:/Codex-Resources/20-Research/PV-BESS/BESS-Design-Studio-Desktop/QA-0.9.8/NGHIEM-THU.md) · [Mã băm bản Windows](file:///D:/Codex-Resources/40-Code/Environments/BESS-Design-Studio-Local/releases/0.9.8/SHA256.json)
+
 ## Hành trình và trách nhiệm
 
 | Thao tác | Phản hồi cần thấy | Dữ liệu chịu trách nhiệm |
