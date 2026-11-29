@@ -104,6 +104,7 @@ export function SourcesViewer({snapshot,call,assetIds,canEdit,focusVersion}:{
       <details><summary>Phiên bản và mã băm</summary><dl className="ev-details">
         <dt>Định danh</dt><dd>{visibleOpen.versionId}</dd><dt>Thiết kế lúc khai báo</dt><dd>{visibleOpen.designRevision} · CAD {visibleOpen.cadRevision}</dd>
         {visibleOpen.sourceSha256&&<><dt>SHA-256 nguồn</dt><dd className="ev-hash">{visibleOpen.sourceSha256}</dd></>}
+        {visibleOpen.studyArtifactSha256&&<><dt>SHA-256 bộ kết quả</dt><dd className="ev-hash">{visibleOpen.studyArtifactSha256}</dd></>}
         <dt>SHA-256 bản ghi</dt><dd className="ev-hash">{visibleOpen.artifactSha256}</dd>
       </dl></details>
       <div className="ev-actions"><button className="button" disabled={busy||!visibleOpen.canExport}

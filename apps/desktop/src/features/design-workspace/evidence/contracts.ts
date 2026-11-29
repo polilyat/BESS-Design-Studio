@@ -23,7 +23,7 @@ export type SourceInput = {
 };
 export type SourceSummary = Omit<SourceInput,'excerpt'> & {
   versionId:string;canExport:boolean;validity:'active'|'replaced'|'withdrawn';artifactSha256:string;
-  receivedAt:string;receivedBy:string;designRevision:number;cadRevision:number;sourceSha256?:string;
+  receivedAt:string;receivedBy:string;designRevision:number;cadRevision:number;sourceSha256?:string;studyArtifactSha256?:string;
 };
 export type OpenedSource = SourceSummary & {
   projectId:string;revision:number;excerpt:string|null;

@@ -60,7 +60,8 @@ def study_documents(study):
                 "assetIds": ids, "status": "active", "access": "project", "exportAllowed": True,
                 "replacesVersionId": None, "effectiveDate": data["timeOrigin"][:10],
                 "receivedAt": data["timeOrigin"], "receivedBy": "Studio",
-                "sourceSha256": study["artifactSha256"], "designRevision": study["boundDesignRev"],
+                "sourceSha256": study["sourceSha256"], "studyArtifactSha256": study["artifactSha256"],
+                "designRevision": study["boundDesignRev"],
                 "cadRevision": study["boundCadRev"]}
         rows.append((doc + ":" + study["fixtureId"], {**item, "artifactSha256": sha(item)}, None))
     return rows

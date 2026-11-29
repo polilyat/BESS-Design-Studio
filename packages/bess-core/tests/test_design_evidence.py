@@ -86,6 +86,9 @@ def test_source_locator_edition_permissions_and_withdrawal(tmp_path):
                for r in call(db, "find_design_sources", {"assetIds": [cells[1]]})["items"])
     assert call(db, "open_design_source", {"versionId": "QA-OEM:a", "export": True})["excerpt"] == args["excerpt"]
     assert call(other, "find_design_sources")["items"] == []
+    registered = call(db, "open_design_source", {"versionId": "studio-fixture-thermal:results-ab"})
+    assert registered["sourceSha256"] == head["resultStudy"]["sourceSha256"]
+    assert registered["studyArtifactSha256"] == head["resultStudy"]["artifactSha256"]
 
     latest = doc(cells[0], edition="b", replaces="QA-OEM:a", access="engineering", export=False)
     new = call(db, "save_design_source", latest)
