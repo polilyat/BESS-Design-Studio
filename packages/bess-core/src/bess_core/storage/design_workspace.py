@@ -19,7 +19,7 @@ from ..design_workspace_dxf import export_workspace_dxf
 from ..design_workspace_layers import enforce_layer_locks, retain_layer_declarations
 from ..design_workspace_report import report
 from ..design_workspace_samples import an_phu
-from ..design_workspace_survey import SurveySheet, survey_preview
+from ..design_workspace_survey import MAX_BYTES, SurveySheet, survey_preview
 from ..design_result_study import STUDIES, demonstration
 from ..models import DesignError, Model
 from .c1_review import AtRevision, encoded, now, require_revision
@@ -745,10 +745,15 @@ class DesignWorkspace:
         preview_only = method == "preview_design_survey"
         imports = saved.get("surveyImports", [])
         # Use the immutable contents and field mapping, never an ID supplied by the renderer.
-        identity = params.model_dump(by_alias=True, exclude_unset=True, exclude={"expected_revision", "csv_text", "draft_version"})
+        identity = params.model_dump(by_alias=True, exclude_unset=True, exclude={"expected_revision", "csv_text", "draft_version", "original_csv_text"})
         try:
             raw = params.csv_text.encode("utf-8")
             file_hash = sha256(raw).hexdigest()
+            if params.original_csv_text is not None:
+                original = params.original_csv_text.encode("utf-8")
+                if len(original) > MAX_BYTES:
+                    raise DesignError("invalid_survey", "Tệp CSV gốc vượt quá 1 MiB.")
+                identity["originalSha256"] = sha256(original).hexdigest()
             import_key = digest([file_hash, identity])
         except UnicodeEncodeError as failure:
             raise DesignError("invalid_survey", "Cần tệp và khai báo UTF-8 hợp lệ.") from failure
@@ -759,6 +764,8 @@ class DesignWorkspace:
                 return snapshot(self.project_id, saved, True)
         require_revision(params, revision)
         preview, design = survey_preview(self.project_id, saved, params, len(raw), file_hash)
+        if "originalSha256" in identity:
+            preview["originalSha256"] = identity["originalSha256"]
         if preview_only:
             return preview
         if not preview["valid"]:
@@ -769,6 +776,8 @@ class DesignWorkspace:
                 return snapshot(self.project_id, saved, True)
             updated = {**saved, "designRevision": saved["designRevision"] + 1, "decisions": []}
         receipt = {key: preview[key] for key in ("filename", "sha256", "sourceVersion", "rows")}
+        if "originalSha256" in identity:
+            receipt["originalSha256"] = identity["originalSha256"]
         receipt.update(mapping=params.mapping.model_dump(by_alias=True), units=sorted({r["unit"] for r in preview["rows"]}),
                        canonicalUnit="mm", siteDeclarations=identity.get("siteSurvey") or {},
                        importKey=import_key, actorId=actor, at=now(), baseRevision=revision, revision=revision + 1,

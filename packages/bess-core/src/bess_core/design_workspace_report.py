@@ -67,9 +67,9 @@ def survey_section(snapshot):
               ("Ranh giới đo", "measurementBoundary"))
     settings = table(("Điều kiện hiện trường", "Giá trị khai báo"),
                      [(label, site[key]) for label, key in fields if site.get(key) is not None and site[key] != ""])
-    files = table(("Tệp khảo sát", "Phiên bản nguồn", "Revision nhập", "Số dòng", "Đơn vị gốc", "SHA-256"),
+    files = table(("Tệp khảo sát", "Phiên bản nguồn", "Revision nhập", "Số dòng", "Đơn vị gốc", "SHA-256 tệp gốc", "SHA-256 bảng đã nhập"),
                   [(entry["filename"], entry["sourceVersion"], entry["revision"], len(entry["rows"]),
-                    ", ".join(entry["units"]), entry["sha256"]) for entry in imports])
+                    ", ".join(entry["units"]), entry.get("originalSha256", entry["sha256"]), entry["sha256"]) for entry in imports])
     return "<h2>Khảo sát hiện trường</h2>" + settings + files
 
 

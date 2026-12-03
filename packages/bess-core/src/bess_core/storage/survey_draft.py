@@ -44,7 +44,7 @@ def sheet_json(params):
     if not content.get("siteSurvey"):
         content.pop("siteSurvey", None)
     try:
-        if len(content["csvText"].encode("utf-8")) > MAX_BYTES:
+        if any(len((content.get(field) or "").encode("utf-8")) > MAX_BYTES for field in ("csvText", "originalCsvText")):
             raise DesignError("invalid_survey", "Tệp CSV vượt quá 1 MiB.")
         data = encoded(content)
         data.encode("utf-8")

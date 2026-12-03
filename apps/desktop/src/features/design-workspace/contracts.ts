@@ -15,14 +15,14 @@ export type SurveySite = {
   powerKw?: number | null; energyKwh?: number | null; loadKw?: number | null; ambientC?: number | null;
 };
 export type SurveyInput = {
-  expectedRevision: number; filename: string; csvText: string; sourceVersion: string;
+  expectedRevision: number; filename: string; csvText: string; originalCsvText?: string; sourceVersion: string;
   mapping: SurveyMapping; siteSurvey?: SurveySite; draftVersion?: number;
 };
 export type SurveyDraftContent = Omit<SurveyInput,'expectedRevision'|'draftVersion'>;
 export type SurveyDraftState = {projectId:string; headRevision:number; draftVersion:number; hasDraft:boolean; baseRevision:number|null};
 export type SavedSurveyDraft = SurveyDraftState & {draft:(SurveyDraftContent & {baseRevision:number;savedAt:string})|null};
 export type SurveyPreview = {
-  projectId: string; baseRevision: number; headers: string[]; filename: string; sha256: string; sourceVersion: string;
+  projectId: string; baseRevision: number; headers: string[]; filename: string; sha256: string; originalSha256?: string; sourceVersion: string;
   valid: boolean;
   siteBefore: SurveySite | null; siteAfter: SurveySite | null;
   issues: { row: number; column: string; message: string }[];
@@ -32,7 +32,7 @@ export type SurveyPreview = {
   })[];
 };
 export type SurveyReceipt = {
-  filename: string; sha256: string; sourceVersion: string; mapping: SurveyMapping; units: string[];
+  filename: string; sha256: string; originalSha256?: string; sourceVersion: string; mapping: SurveyMapping; units: string[];
   revision: number; designRevision: number; cadRevision: number;
 };
 export type CadVector = [x: number, y: number, z: number];
