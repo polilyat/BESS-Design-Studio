@@ -69,6 +69,10 @@ class WorkerClaim(Model):
     device: JsonUuid
 
 
+class ConceptWorkerClaim(WorkerClaim):
+    visual_only: bool = False
+
+
 class WorkerResult(Model):
     input_sha256: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
     result: SolverResult

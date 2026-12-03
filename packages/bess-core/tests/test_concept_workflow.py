@@ -218,7 +218,15 @@ def test_concept_clarification_missing_cabinet_evidence_export_catalog_and_analy
 
     assert post("/v1/concept-analysis/claim", {"device": str(uuid4())}) is None
     finished = 0
-    while job := post("/v1/concept-analysis/claim", {"device": device}):
+    while True:
+        job = post("/v1/concept-analysis/claim", {"device": device, "visualOnly": True})
+        if job:
+            assert job["manifest"]["type"] == "visual"
+        else:
+            job = post("/v1/concept-analysis/claim", {"device": device})
+            if not job:
+                break
+            assert job["manifest"]["type"] != "visual"
         assert job["runId"] == station_run
         update = f"/v1/concept-analysis/{station_run}/{job['jobId']}/update"
         result = {"inputSha256": "0" * 64, "artifactSha256": "a" * 64,

@@ -478,10 +478,10 @@ def concept_knowledge(project_id: UUID, body: module_workflow.ConceptScope, auth
 
 
 @app.post("/v1/concept-analysis/claim")
-def claim_concept_analysis(body: module_workflow.WorkerClaim, authorization: Authorization = None):
+def claim_concept_analysis(body: module_workflow.ConceptWorkerClaim, authorization: Authorization = None):
     with connect() as conn:
         user = auth.authenticate(conn, authorization)
-        return concept_analysis.claim(conn, user["id"], body.device)
+        return concept_analysis.claim(conn, user["id"], body.device, visual_only=body.visual_only)
 
 
 @app.post("/v1/concept-analysis/{run_id}/{job_id}/update")

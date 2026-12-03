@@ -76,7 +76,9 @@ class Desktop:
     def __init__(self, directory, fixtures=None):
         self.directory = directory
         self.fixtures = fixtures
+        from .integrations.powerstack_visual import linux_visual_available
         self.simscape_supported = fixtures is not None and os.name == "nt"
+        self.linux_visual = linux_visual_available(fixtures)
         context = ssl.create_default_context()
         ca_file = directory / "studio-ca.pem"
         try:
@@ -109,7 +111,7 @@ class Desktop:
         if not self.running:
             self.running = True
             Thread(target=self.worker, daemon=True).start()
-            if self.simscape_supported:
+            if self.simscape_supported or self.linux_visual:
                 Thread(target=self.module_worker, daemon=True).start()
 
     def info(self, *, check=False):
@@ -444,24 +446,28 @@ class Desktop:
         while True:
             binding = self.binding
             if binding.get("token"):
-                try:
-                    job = self.call("/v1/module/claim", {"device": self.device}, binding=binding, timeout=8)
-                    if job:
-                        self.complete_module(job, binding)
-                        continue
-                except DesignError:
-                    pass
-                try:
-                    job = self.call("/v1/pack-runs/claim", {"device": self.device}, binding=binding, timeout=8)
-                    if job:
-                        from .integrations.powerstack_simscape import execute
+                if self.simscape_supported:
+                    try:
+                        job = self.call("/v1/module/claim", {"device": self.device}, binding=binding, timeout=8)
+                        if job:
+                            self.complete_module(job, binding)
+                            continue
+                    except DesignError:
+                        pass
+                    try:
+                        job = self.call("/v1/pack-runs/claim", {"device": self.device}, binding=binding, timeout=8)
+                        if job:
+                            from .integrations.powerstack_simscape import execute
 
-                        self.complete_module(job, binding, endpoints="pack-runs", solver=execute)
-                        continue
-                except DesignError:
-                    pass
+                            self.complete_module(job, binding, endpoints="pack-runs", solver=execute)
+                            continue
+                    except DesignError:
+                        pass
                 try:
-                    job = self.call("/v1/concept-analysis/claim", {"device": self.device}, binding=binding, timeout=8)
+                    claim = {"device": self.device}
+                    if not self.simscape_supported:
+                        claim["visualOnly"] = True
+                    job = self.call("/v1/concept-analysis/claim", claim, binding=binding, timeout=8)
                     if job:
                         self.complete_concept_analysis(job, binding)
                         continue

@@ -23,7 +23,7 @@ def require_solver(kind):
         raise DesignError("solver_disabled", "PyBaMM đang tắt. Bật chế độ nghiên cứu cell để chạy ca này.")
 
 
-def claim(kind, user=None, device=None, profile=None, *, match_profile=True):
+def claim(kind, user=None, device=None, profile=None, *, match_profile=True, visual_only=False):
     lease = uuid4()
     with connect() as conn:
         row = conn.execute(
@@ -34,12 +34,14 @@ def claim(kind, user=None, device=None, profile=None, *, match_profile=True):
                     SELECT 1 FROM jobs earlier WHERE earlier.run_id=j.run_id AND (
                     (earlier.id<j.id AND (earlier.kind='concept_analysis' OR earlier.payload ? 'conceptAnalysisId'))
                     OR earlier.payload->>'purpose'='concept_visual_review' OR earlier.payload->>'step'='concept_refine')))
+               AND (NOT %s OR EXISTS (SELECT 1 FROM concept_analysis a WHERE a.id::text=j.payload->>'analysisId'
+                    AND a.kind='visual'))
                AND (%s::uuid IS NULL OR (r.user_id=%s AND r.device=%s AND
                     (NOT %s OR r.profile IS NOT DISTINCT FROM %s::uuid) AND EXISTS
                     (SELECT 1 FROM members m WHERE m.project_id=r.project_id AND m.user_id=r.user_id
                          AND m.role IN ('editor','reviewer','owner'))))
                ORDER BY j.id LIMIT 1 FOR UPDATE OF j SKIP LOCKED""",
-            (kind, list(ACTIVE), user, user, device, match_profile, profile),
+            (kind, list(ACTIVE), visual_only, user, user, device, match_profile, profile),
         ).fetchone()
         if row:
             conn.execute("UPDATE jobs SET lease=%s,lease_until=now()+(%s*interval '1 second'),attempts=attempts+1 WHERE id=%s",
