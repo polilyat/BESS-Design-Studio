@@ -84,3 +84,17 @@ def test_only_registered_cases_have_an_execution_path(tmp_path):
     with pytest.raises(DesignError) as exc:
         portable_solver.execute("../scipy-3cell", tmp_path, lambda: False, 30)
     assert exc.value.code == "invalid_params"
+
+
+@pytest.mark.skipif(shutil.which("ngspice") is None, reason="ngspice CLI required")
+def test_ngspice_isolates_netlist_and_output_from_launcher_working_directory(monkeypatch, tmp_path):
+    from bess_core.integrations.portable_electric import circuit
+
+    monkeypatch.chdir(tmp_path)
+    for name in ("reference.cir", "values.dat"):
+        (tmp_path / name).write_text("existing application file")
+    fixture = json.loads((FIXTURES / "simulation/portable/ngspice-3s2p.json").read_bytes())
+    _, voltage, _, power = circuit(fixture)
+    assert voltage == pytest.approx(10.32) and power.sum() == pytest.approx(0.72)
+    for name in ("reference.cir", "values.dat"):
+        assert (tmp_path / name).read_text() == "existing application file"

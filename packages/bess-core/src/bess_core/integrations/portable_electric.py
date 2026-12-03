@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import scipy
@@ -39,11 +40,15 @@ def circuit(cfg):
         vectors.append(f"i(VE{i})")
     lines += [f"Iload {load_node} 0 {load}", ".control", "set numdgt=15", "set wr_singlescale",
               "op", "wrdata values.dat " + " ".join(vectors), "quit", ".endc", ".end"]
-    Path("reference.cir").write_text("\n".join(lines) + "\n", encoding="ascii")
-    process = subprocess.run([executable, "-n", "-b", "reference.cir"], capture_output=True, text=True, timeout=15)
-    if process.returncode or not Path("values.dat").is_file():
-        raise DesignError("solver_failed", "ngspice chưa ghi kết quả điện áp và dòng nhánh. " + process.stderr[-450:])
-    values = np.loadtxt("values.dat")
+    with TemporaryDirectory(prefix="bess-ngspice-") as directory:
+        work = Path(directory)
+        (work / "reference.cir").write_text("\n".join(lines) + "\n", encoding="ascii")
+        process = subprocess.run([executable, "-n", "-b", "reference.cir"], cwd=work,
+                                 capture_output=True, text=True, timeout=15)
+        output = work / "values.dat"
+        if process.returncode or not output.is_file():
+            raise DesignError("solver_failed", "ngspice chưa ghi kết quả điện áp và dòng nhánh. " + process.stderr[-450:])
+        values = np.loadtxt(output)
     if values.shape != (len(cells) + 2,) or not np.isfinite(values).all():
         raise DesignError("invalid_result", "Giá trị điểm làm việc ngspice không hợp lệ.")
     volts, currents = values[1], -values[2:]
