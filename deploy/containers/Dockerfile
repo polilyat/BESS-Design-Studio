@@ -38,6 +38,11 @@ USER 65534:65534
 COPY --from=project /opt/venv /opt/venv
 
 FROM runtime AS pybamm
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ngspice libngspice0 \
+    && rm -rf /var/lib/apt/lists/*
+USER 65534:65534
 COPY --from=battery-project /opt/venv /opt/venv
 COPY packages/bess-core/pyproject.toml packages/bess-core/uv.lock ./packages/bess-core/
 COPY packages/bess-core/src/bess_core/pybamm_worker.py ./packages/bess-core/src/bess_core/
@@ -45,16 +50,16 @@ COPY packages/bess-core/src/bess_core/pybamm_worker.py ./packages/bess-core/src/
 FROM opencfd/openfoam-default@sha256:33fb575aa9980d2bc42fd58c75ae698c489293ba30c991380fe3f899c622f319 AS foam
 RUN rm /etc/apt/sources.list.d/openfoam.list \
     && apt-get update \
-    && apt-get install -y --no-install-recommends python3 libgl1 \
+    && apt-get install -y --no-install-recommends python3 libgl1 ngspice libngspice0 \
     && rm -rf /var/lib/apt/lists/*
 ENV PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 WORKDIR /opt/bess/packages/bess-core
 COPY --from=uv /uv /usr/local/bin/uv
 COPY packages/bess-core/pyproject.toml packages/bess-core/uv.lock ./
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --python /usr/bin/python3 --locked --no-dev --group server --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --python /usr/bin/python3 --locked --no-dev --group server --group numerical --no-install-project
 COPY packages/bess-core/src ./src
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --python /usr/bin/python3 --locked --no-dev --group server --no-editable
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --python /usr/bin/python3 --locked --no-dev --group server --group numerical --no-editable
 
 FROM foam AS openfoam
 WORKDIR /opt/bess

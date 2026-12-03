@@ -267,7 +267,10 @@ def test_native_admission_requires_each_binary_and_solver_module(monkeypatch):
     assert worker.available_cases(worker.ROUTES["openfoam"]) == worker.ROUTES["openfoam"]
     binaries.remove("postProcess")
     assert worker.available_cases(worker.ROUTES["openfoam"]) == ()
+    monkeypatch.setattr(os, "access", lambda path, mode: path == "/openfoam/run" and mode == os.X_OK)
+    assert worker.available_cases(worker.ROUTES["openfoam"]) == worker.ROUTES["openfoam"]
     binaries.remove("ngspice")
+    assert worker.available_cases(worker.ROUTES["openfoam"]) == ("openfoam",)
     assert "ngspice-3s2p" not in worker.available_cases(worker.ROUTES["pybamm"])
     modules.remove("pybamm")
     modules.remove("scipy")

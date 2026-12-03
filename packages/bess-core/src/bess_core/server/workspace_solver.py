@@ -50,7 +50,7 @@ def available_cases(requested):
             if shutil.which("ngspice"):
                 available.add("ngspice")
                 cooling = ("blockMesh", "checkMesh", "postProcess", "buoyantBoussinesqSimpleFoam")
-                if all(shutil.which(tool) for tool in cooling):
+                if all(shutil.which(tool) for tool in cooling) or os.access("/openfoam/run", os.X_OK):
                     available.add("ngspice-openfoam")
     if "pybamm" in engines and find_spec("pybamm") and find_spec("numpy"):
         available.add("pybamm")
