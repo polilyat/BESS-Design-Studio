@@ -8,6 +8,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 from functools import partial
 from time import monotonic
@@ -312,7 +313,10 @@ def _initialize_cad_flow(work, run):
 
 
 def _run(work, command, *options, timeout, cancelled=None, launcher=()):
-    args = ["bash", "-lc", 'exec "$@"', "openfoam", *launcher, command, "-case", str(work), *options]
+    # Native packages can be activated outside the login profile used by the worker image.
+    binary = shutil.which(command) if not launcher else None
+    prefix = [binary] if binary else ["bash", "-lc", 'exec "$@"', "openfoam", *launcher, command]
+    args = [*prefix, "-case", str(work), *options]
     try:
         with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                               env={**os.environ, "LC_ALL": "C"}) as child:
