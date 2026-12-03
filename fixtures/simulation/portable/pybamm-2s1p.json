@@ -1,0 +1,10 @@
+{
+  "parameterSet": "Chen2020",
+  "currentA": 2.5,
+  "durationS": 120,
+  "initialSoc": 0.8,
+  "ambientK": 298.15,
+  "model": "SPMe",
+  "thermal": "lumped",
+  "series": 2
+}

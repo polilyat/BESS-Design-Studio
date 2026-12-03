@@ -1,0 +1,27 @@
+{
+  "caseId": "concept-cuboid-pde-v1",
+  "revisionId": "r1",
+  "draftHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "partId": "test-part",
+  "componentVersion": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "geometrySha256": "0ee9f0affdc1c335d7cc11469085f1ea14399633c0ca95c681a8c07660f9d912",
+  "sizeM": [
+    0.12,
+    0.03,
+    0.03
+  ],
+  "request": {
+    "analysis": "thermalSteady",
+    "axis": "x",
+    "material": {
+      "sourceId": "test-input",
+      "conductivityWmK": 10.0
+    },
+    "load": {
+      "sourceId": "test-input",
+      "fixedTemperatureK": 300.0,
+      "loadedTemperatureK": 320.0
+    }
+  },
+  "inputSha256": "14d06dd00c2246629237732fc2902f472065aa603da9d3ce07e2dbbfce1a5ad1"
+}
