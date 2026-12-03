@@ -215,3 +215,28 @@ def test_installed_draw_importer_reads_route_vertices(tmp_path):
     for (x,y),(px,py) in zip(expected,vertices,strict=True):
         assert abs((x-expected[0][0])*scale - (px-vertices[0][0])) <= 1.1
         assert abs((y-expected[0][1])*scale + (py-vertices[0][1])) <= 1.1
+
+
+def test_dxf_symbol_records_have_unique_handles_and_table_owners(tmp_path):
+    api = DesignWorkspace(tmp_path / "tables.sqlite", "qa").dispatch
+    lines = api("export_design_workspace", {"format": "dxf", "expectedRevision": 0})["content"].splitlines()
+    tags = list(zip(map(int, lines[::2]), lines[1::2], strict=True))
+    records = []
+    for code, value in tags[tags.index((2, "TABLES")) + 1:]:
+        if code == 0:
+            if value == "ENDSEC":
+                break
+            records.append({0: value})
+        else:
+            records[-1][code] = value
+    handles = []
+    for record in records:
+        if record[0] == "ENDTAB":
+            continue
+        handles.append(record[5])
+        if record[0] == "TABLE":
+            assert record[330] == "0"
+            table = record[5]
+        else:
+            assert record[330] == table
+    assert len(set(handles)) == len(handles)
