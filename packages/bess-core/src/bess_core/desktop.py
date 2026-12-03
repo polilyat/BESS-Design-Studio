@@ -147,11 +147,11 @@ class Desktop:
             self.chats[key] = ChatGPT(self.directory / "profiles" / key)
         return self.chats[key]
 
-    def call(self, path, data=None, *, binding=None, timeout=18, **options):
+    def call(self, path, data=None, *, binding=None, timeout=18, method=None):
         binding = self.binding if binding is None else binding
         if not binding.get("token"):
             raise DesignError("unauthorized", "Hãy đăng nhập Studio.")
-        return self.api(binding["serverUrl"], path, data, binding["token"], timeout=timeout, **options)
+        return self.api(binding["serverUrl"], path, data, binding["token"], timeout=timeout, method=method)
 
     def api(self, url, path, data=None, token=None, *, timeout=18, method=None):
         if self.http is None:
