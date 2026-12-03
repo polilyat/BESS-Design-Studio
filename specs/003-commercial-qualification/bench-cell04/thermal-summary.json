@@ -1,0 +1,69 @@
+{
+  "scope": "Laboratory cell 04, cycle 4 step 17. Model parameters were fixed before comparison.",
+  "thermalBoundary": "Adiabatic ends, uniform volumetric heat, observed variable chamber temperature.",
+  "clock": "Measured Step Time [s]. The replay uses the Unix epoch as a reference origin.",
+  "sourceDoi": "https://doi.org/10.5281/zenodo.4032561",
+  "license": "CC BY 4.0",
+  "sourceFile": "LGM50_cell04.csv",
+  "originalSha256": "e1cbb60e79911824d5559f12db8e8ecdd4781d077a45f5b1ecbcf103aa271d9e",
+  "windowSha256": "4d575f8a4c91d9ad329d987023fa45b4cb4389a017625251f6323d49d4efb665",
+  "fixtureDigests": {
+    "pybamm.json": "000161a729f43d3659be1bc948dacce6c3a711bb71ba7f85992ef4182e350c7d",
+    "simscape-module-2s1p.json": "29ea41c830ba7efc8fc1f84b158e65553ce90ca68704ad57f23091a4713d879c"
+  },
+  "solver": "PyBaMM",
+  "solverVersion": "26.10.1.1",
+  "initialSurfaceC": 26.4205,
+  "initialChamberC": 26.6633,
+  "currentA": 5.0,
+  "conductivityWmK": 0.5,
+  "ambientResistanceKW": 20.0,
+  "volumetricHeatCapacityJKM3": 2850000,
+  "radiusM": 0.0105,
+  "heightM": 0.07,
+  "solverStepMaxS": 1,
+  "meshDeltaMaxK": [
+    0.0028689224155939996,
+    0.0007987949150276563
+  ],
+  "energyByRadialCells": {
+    "8": {
+      "generatedJ": 641.4806862070008,
+      "removedJ": 153.30270069061967,
+      "storedJ": 488.1779855165251,
+      "residualJ": -1.439843799744267e-10
+    },
+    "16": {
+      "generatedJ": 641.4806862070008,
+      "removedJ": 153.38877422569644,
+      "storedJ": 488.0919119814214,
+      "residualJ": -1.170974428532645e-10
+    },
+    "32": {
+      "generatedJ": 641.4806862070008,
+      "removedJ": 153.410321310038,
+      "storedJ": 488.07036489691734,
+      "residualJ": 4.5417891669785604e-11
+    }
+  },
+  "surfaceRmseK": 0.5645451221478932,
+  "maxSurfaceErrorK": 1.071905264198115,
+  "voltageRmseV": 0.031746463606871646,
+  "count": 39,
+  "finalSample": {
+    "record": 4778,
+    "elapsedS": 899.08002,
+    "elapsedText": "899.08002",
+    "measuredSurfaceC": 34.2139,
+    "predictedSurfaceC": 33.142941769237,
+    "surfaceByRadialCells": {
+      "8": 33.13935501633009,
+      "16": 33.14222393874569,
+      "32": 33.142941769237
+    },
+    "measuredVoltageV": 3.7229,
+    "predictedVoltageV": 3.7776102902721624,
+    "measuredCurrentA": 5.00008,
+    "chamberC": 27.0119
+  }
+}
