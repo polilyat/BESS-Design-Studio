@@ -1,6 +1,7 @@
 """Exercise the built desktop through a disposable loopback workspace and Chromium."""
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
+from hashlib import sha256
 from html import unescape
 import json
 from pathlib import Path
@@ -13,10 +14,10 @@ from playwright.sync_api import expect, sync_playwright
 
 
 @contextmanager
-def server(python, assets):
-    with tempfile.TemporaryDirectory(prefix="bess-003-") as data:
+def server(python, assets, data_dir=None):
+    with (tempfile.TemporaryDirectory(prefix="bess-003-") if data_dir is None else nullcontext(data_dir)) as data:
         proc = subprocess.Popen([python, "-m", "bess_core.server.local_workspace", "--assets", str(assets),
-                                 "--data", data, "--port", "0"], stdout=subprocess.PIPE, text=True)
+                                 "--data", str(data), "--port", "0"], stdout=subprocess.PIPE, text=True)
         try:
             message = proc.stdout.readline().strip()
             match = re.fullmatch(r"BESS Design Studio (http://127\.0\.0\.1:\d+)", message)
@@ -113,7 +114,7 @@ def twin(page, base):
     print("Q04 PASS: missing instant, missing asset, explicit manual choice, viewer/Chat/source and revision")
 
 
-def review(page, base, fixture, ready):
+def review(page, base, fixture, ready, evidence_dir=None):
     url, rpc, head = seed(base, fixture)
     design = head["design"]
     route = design["routes"][0]
@@ -156,9 +157,27 @@ def review(page, base, fixture, ready):
     final = rpc("get_design_workspace")
     assert [row["action"] for row in final["decisions"]] == expected
     args = {"expectedRevision": final["revision"]}
-    record = json.loads(rpc("export_design_workspace", args | {"format": "json"})["content"])
-    html = rpc("export_design_workspace", args | {"format": "html"})["content"]
+    exported = {fmt: rpc("export_design_workspace", args | {"format": fmt}) for fmt in ("json", "html")}
+    record = json.loads(exported["json"]["content"])
+    html = exported["html"]["content"]
     assert json.loads(unescape(re.search(r"<pre>(.*?)</pre>", html, re.DOTALL)[1])) == record == final
+    backup = rpc("backup_local_workspace", args)
+    recovered = rpc("reopen_local_backup", {"reference": backup["reference"]})
+    assert recovered["projectId"] == final["projectId"] and recovered["revision"] == final["revision"]
+    assert recovered["decisionCount"] == len(expected) and recovered["sha256"] == backup["sha256"]
+    restored = json.loads(unescape(re.search(r"<pre>(.*?)</pre>", recovered["report"], re.DOTALL)[1]))
+    assert restored == final
+    if evidence_dir:
+        folder = evidence_dir / fixture
+        folder.mkdir()
+        for fmt, file in exported.items():
+            content = file["content"].encode("utf-8")
+            assert sha256(content).hexdigest() == file["sha256"] and len(content) == file["byteLength"]
+            (folder / ("report." + fmt)).write_bytes(content)
+        receipt = {"projectId": final["projectId"], "revision": final["revision"], "decisions": expected,
+                   "restored": backup, "exports": {k: {a: v[a] for a in ("sha256", "byteLength")} for k, v in exported.items()}}
+        (folder / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n")
+        page.screenshot(path=folder / "review.png")
     print(f"{fixture} PASS: project {final['projectId']}, revision {final['revision']}, {expected}, exports agree")
 
 
@@ -167,15 +186,19 @@ def main():
     parser.add_argument("--core-python", required=True, help="Interpreter with the locked bess-core package")
     parser.add_argument("--assets", type=Path, required=True, help="Built apps/desktop/dist")
     parser.add_argument("--chromium", help="Optional system Chromium executable")
+    parser.add_argument("--evidence-dir", type=Path, help="New directory for exports and reopenable test projects")
     args = parser.parse_args()
-    with server(args.core_python, args.assets.resolve()) as base, sync_playwright() as pw:
+    if args.evidence_dir:
+        args.evidence_dir.mkdir(parents=True, exist_ok=False)
+    data = args.evidence_dir / "projects" if args.evidence_dir else None
+    with server(args.core_python, args.assets.resolve(), data) as base, sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=args.chromium, headless=True)
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
         twin(page, base)
-        review(page, base, "an-phu-ready", True)
-        review(page, base, "an-phu-hold", False)
+        review(page, base, "an-phu-ready", True, args.evidence_dir)
+        review(page, base, "an-phu-hold", False, args.evidence_dir)
         browser.close()
         assert not errors, errors
 
