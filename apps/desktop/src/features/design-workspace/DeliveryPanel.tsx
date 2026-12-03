@@ -3,8 +3,8 @@ import type { ExportFormat,ExportReceipt,Snapshot } from './contracts';
 import { fileHash } from './verifiedExport';
 import { LocalRecovery } from './LocalRecovery';
 
-export function DeliveryPanel({snapshot,download,locked,receipt,role,personal}:{snapshot:Snapshot;
-  download:(format:ExportFormat,sourceRevision:number)=>void;locked:boolean;receipt?:ExportReceipt;role:string;personal:boolean}){
+export function DeliveryPanel({snapshot,download,locked,receipt,role,personal,recoveryVisit}:{snapshot:Snapshot;
+  download:(format:ExportFormat,sourceRevision:number)=>void;locked:boolean;receipt?:ExportReceipt;role:string;personal:boolean;recoveryVisit:number}){
   const [revision,setRevision]=useState(String(snapshot.revision));
   const [format,setFormat]=useState<ExportFormat>('html');
   const [match,setMatch]=useState('');
@@ -31,7 +31,7 @@ export function DeliveryPanel({snapshot,download,locked,receipt,role,personal}:{
         catch{setMatch('Không đọc được tệp cần đối chiếu.');}
       }}/></label>{match&&<p role="status">{match}</p>}
     </div>}
-    {personal&&<LocalRecovery projectId={snapshot.projectId} revision={snapshot.revision} locked={locked}/>}
+    {personal&&<LocalRecovery visit={recoveryVisit} projectId={snapshot.projectId} revision={snapshot.revision} locked={locked}/>}
     <details><summary>Quyền và chẩn đoán</summary>
       <p>{personal?'Hồ sơ cá nhân trên máy · hai vai ký diễn tập.':'Dự án dùng chung · vai trò '+role+'.'}</p>
       <p>Tệp chẩn đoán chỉ chứa phiên bản, trạng thái kiểm, số lượng và khả năng kết xuất PDF trên máy phục vụ.</p>

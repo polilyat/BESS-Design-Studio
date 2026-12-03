@@ -94,6 +94,8 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         if not file.is_relative_to(folder) or not file.is_file():
             raise InputError(404, "Không tìm thấy tài nguyên.")
         data = file.read_bytes()
+        if file == folder / "index.html":
+            data = data.replace(b"</head>", b'<meta name="bess-workspace" content="local"></head>', 1)
         self.send_response(200)
         mime = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
         self.send_header("Content-Type", mime)

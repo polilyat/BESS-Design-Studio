@@ -582,7 +582,7 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
         <AccountMenu account={account} studio={studio} catalog={catalog} />
       </div>
     </header>
-    {engineeringOpen && selectedProject && <ProjectWorkspace key={selectedProject.id} project={selectedProject} actorId={connection?.user?.id} onDirty={setEngineeringDirty}
+    {engineeringOpen && selectedProject && <ProjectWorkspace key={selectedProject.id} project={selectedProject} onProjects={()=>document.getElementById(projectManagerId)?.showPopover()} actorId={connection?.user?.id} onDirty={setEngineeringDirty}
       chat={<ChatPanel studio={studio} catalog={catalog} openArtifact={item=>{if(closeEngineering())openArtifact(item);}}
         openResearch={()=>{if(closeEngineering())openPanel('research');}} />} />}
     <div className="workspace-shell" style={engineeringOpen ? {display:'none'} : undefined}>

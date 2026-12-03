@@ -1,12 +1,16 @@
-import { useEffect,useState } from 'react';
+import { useEffect,useRef,useState } from 'react';
 import { localRequest,projectPath,problem } from './transport';
 
 type Backup={reference:string;sha256:string;revision:number;byteLength:number};
 type Restored=Backup & {projectId:string;designRevision:number;cadRevision:number;decisionCount:number;report:string};
 
-export function LocalRecovery({projectId,revision,locked}:{projectId:string;revision:number;locked:boolean}){
+export function LocalRecovery({projectId,revision,locked,visit}:{visit:number;projectId:string;revision:number;locked:boolean}){
   const [backups,setBackups]=useState<Backup[]>([]),[selected,select]=useState('');
   const [restored,setRestored]=useState<Restored>(),[busy,setBusy]=useState(false),[error,setError]=useState('');
+  const panel=useRef<HTMLDetailsElement>(null);
+  useEffect(()=>{
+    if(visit&&panel.current){panel.current.open=true;panel.current.scrollIntoView({block:'nearest'});}
+  },[visit]);
   const rpc=projectPath(projectId)+'/rpc';
   useEffect(()=>{
     let active=true;
@@ -28,7 +32,7 @@ export function LocalRecovery({projectId,revision,locked}:{projectId:string;revi
       }
     }catch(err){setError(problem(err));}finally{setBusy(false);}
   }
-  return <details><summary>Sao lưu và phục hồi hồ sơ kỹ thuật</summary><p>Bản sao trên máy bao gồm cơ sở dữ liệu kỹ thuật, lịch sử và chữ ký của dự án đang mở.</p>
+  return <details ref={panel}><summary>Sao lưu và phục hồi hồ sơ kỹ thuật</summary><p>Bản sao trên máy bao gồm cơ sở dữ liệu kỹ thuật, lịch sử và chữ ký của dự án đang mở.</p>
     <button className="button" disabled={busy||locked} onClick={()=>void perform(true)}>Sao lưu hồ sơ R{revision}</button>
     {!!backups.length&&<><label>Bản sao kỹ thuật<select value={selected} onChange={e=>{select(e.target.value);setRestored(undefined);}}>
       {backups.map(b=><option key={b.reference} value={b.reference}>R{b.revision} · {b.sha256.slice(0,12)} · {b.byteLength} byte</option>)}</select></label>
