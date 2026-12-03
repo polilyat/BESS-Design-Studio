@@ -1,9 +1,10 @@
+import sys
 from time import monotonic
 
 import pytest
 
 from bess_core.chat_media import Attachment
-from bess_core.server.oem_scan import _agree, _lines, ocr_image, ocr_pdf_pages
+from bess_core.server.oem_scan import _agree, _lines, _run, ocr_image, ocr_pdf_pages
 
 
 def test_ocr_evidence_keeps_order_and_requires_agreement():
@@ -49,3 +50,10 @@ def test_ocr_rejects_oversized_image_and_keeps_original_pdf_page_numbers(monkeyp
     monkeypatch.setattr("bess_core.server.oem_scan._ocr", lambda data, *_: data[8:].decode())
     assert ocr_pdf_pages(Attachment("oem.pdf", "application/pdf", b"%PDF-exact-original"), [2, 5]) == {2: "2", 5: "5"}
     assert calls == ["2", "5"]
+
+
+def test_scan_subprocess_can_start_reading_after_poll_interval():
+    payload = b"scan" * 512_000
+    command = [sys.executable, "-S", "-c",
+               "import sys,time; time.sleep(.4); print(len(sys.stdin.buffer.read()))"]
+    assert int(_run(command, payload, monotonic() + 4, None)) == len(payload)
