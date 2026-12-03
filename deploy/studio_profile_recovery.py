@@ -29,7 +29,13 @@ SURVEY_DRAFT_SCHEMA = (
     ("base_revision", "INTEGER", 0, 0), ("saved_at", "TEXT", 0, 0), ("sheet_json", "TEXT", 0, 0),
     ("commit_signature", "TEXT", 0, 0), ("commit_revision", "INTEGER", 0, 0),
 )
+PROTECTION_TABLE = "design_protection_receipt"
+PROTECTION_SCHEMA = (
+    ("project_id", "TEXT", 1, 1), ("receipt_id", "TEXT", 1, 2), ("revision", "INTEGER", 1, 0),
+    ("title", "TEXT", 1, 0), ("created_at", "TEXT", 1, 0), ("record_json", "TEXT", 1, 0),
+)
 PROJECT_TABLES = {
+    PROTECTION_TABLE: tuple(column[0] for column in PROTECTION_SCHEMA),
     "design_workspace_revision": ("revision", "workspace_json"),
     "design_twin_replay": ("id", "payload", "supersedes"),
     "design_source_version": ("id", "document_id", "payload", "replaced_by"),
@@ -152,6 +158,9 @@ def check_database(connection, expected, *, required):
         if name == SURVEY_DRAFT_TABLE and (any(row[6] for row in columns)
                 or tuple((row[1], row[2], row[3], row[5]) for row in columns) != SURVEY_DRAFT_SCHEMA):
             raise ValueError("Unexpected survey-draft schema. Use the matching Studio recovery tool.")
+        if name == PROTECTION_TABLE and (any(row[6] for row in columns)
+                or tuple((row[1], row[2], row[3], row[5]) for row in columns) != PROTECTION_SCHEMA):
+            raise ValueError("Unexpected protection-receipt schema. Use the matching Studio recovery tool.")
 
 
 def read_database(path):

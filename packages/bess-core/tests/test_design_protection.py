@@ -101,3 +101,38 @@ def test_normal_project_rpc_persists_and_reopens_revision_bound_receipts(tmp_pat
     with pytest.raises(DesignError) as exc:
         foreign("get_design_protection", {"receiptId": receipt["receiptId"]})
     assert exc.value.code == "unknown_receipt"
+
+
+def test_profile_backup_restores_and_reopens_actual_project_receipt(tmp_path):
+    from pathlib import Path
+    from runpy import run_path
+
+    from bess_core.storage.local_projects import LocalProjects
+
+    recovery = run_path(str(Path(__file__).resolve().parents[3] / "deploy/studio_profile_recovery.py"))
+    profile = tmp_path / "profile"
+    projects = LocalProjects(profile / "local-workspaces")
+    project = projects.create_project("Protection recovery")
+    stored = projects.dispatch(project, "save_design_protection", {"expectedRevision": 0, "study": inputs()})
+    bundle, restored = tmp_path / "engineering.zip", tmp_path / "reopened"
+    backup = recovery["backup"](profile, bundle)
+    recovery["restore"](bundle, backup["sha256"], restored)
+    copy = LocalProjects(restored / "local-workspaces")
+    reopened = copy.dispatch(copy.require_project(project["id"]), "get_design_protection", {"receiptId": stored["receiptId"]})
+    assert reopened == stored
+
+
+def test_recovery_rejects_wrong_protection_primary_key_on_project_and_legacy_stores():
+    import sqlite3
+    from contextlib import closing
+    from pathlib import Path
+    from runpy import run_path
+
+    from bess_core.design_protection import SCHEMA
+
+    recovery = run_path(str(Path(__file__).resolve().parents[3] / "deploy/studio_profile_recovery.py"))
+    for allowed in (recovery["PROJECT_TABLES"], recovery["LEGACY_TABLES"]):
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.executescript(SCHEMA.replace("PRIMARY KEY(project_id,receipt_id)", "PRIMARY KEY(receipt_id)"))
+            with pytest.raises(ValueError, match="protection-receipt schema"):
+                recovery["check_database"](conn, allowed, required=())
