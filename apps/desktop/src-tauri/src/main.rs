@@ -125,6 +125,7 @@ async fn bess_request(
             | "preview_design_survey" | "commit_design_survey"
             | "get_design_survey_draft" | "save_design_survey_draft" | "discard_design_survey_draft"
             | "measure_design_cad_clearance"
+            | "calculate_design_protection" | "save_design_protection" | "list_design_protection" | "get_design_protection"
             | "check_design_workspace" | "decide_design_workspace" | "export_design_workspace"
             | "preview_design_assistant_waypoint" | "confirm_design_assistant_waypoint" | "record_design_assistant_waypoint_input"
             | "studio_local_workspaces" | "studio_local_create_workspace" | "studio_local_workspace_rpc" | "studio_local_notes"

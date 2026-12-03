@@ -20,6 +20,10 @@ from ..storage.design_workspace import ASSISTANT_PREVIEW, PARAMS as WORKSPACE_PA
 
 PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 DESCRIPTIONS = {
+    "calculate_design_protection": "Compare supplied time-current bands at stated series fault currents for the current revision.",
+    "save_design_protection": "Persist a verified project and revision-bound protection study with inputs, units and sources.",
+    "list_design_protection": "List up to 25 saved protection receipts in this project, newest first.",
+    "get_design_protection": "Reopen a project protection receipt and verify its artifact hash.",
     "list_solver_jobs": "List this project's versioned solver jobs and current applicability.",
     "get_solver_job": "Read a project solver job, its provenance, and its artifact manifest.",
     "start_solver_job": "Queue a registered reference fixture or a declared import at the expected design and CAD revisions.",

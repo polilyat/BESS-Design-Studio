@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
+from .. import design_protection
 from ..design_workspace import AmpacityProfile, Dimension, Key, WorkspaceDesign, evaluate, route_values
 from ..design_workspace_bom import export_cad_bom
 from ..design_workspace_bends import BendRequirement, RULE as BEND_RULE
@@ -33,7 +34,7 @@ CREATE TABLE IF NOT EXISTS design_workspace_revision (
     revision INTEGER PRIMARY KEY,
     workspace_json TEXT NOT NULL
 );
-""" + DRAFT_SCHEMA + EVIDENCE_SCHEMA
+""" + DRAFT_SCHEMA + EVIDENCE_SCHEMA + design_protection.SCHEMA
 
 
 class Read(Model):
@@ -113,13 +114,13 @@ ASSISTANT_PREVIEW = "preview_design_assistant_waypoint"
 # Pending proposals expire when the serving process restarts.
 _ASSISTANT_KEY = token_bytes(32)
 
-PARAMS = {**EVIDENCE_METHODS, "get_design_workspace": Read, "preview_design_workspace": Save, "save_design_workspace": Save,
+PARAMS = {**design_protection.METHODS, **EVIDENCE_METHODS, "get_design_workspace": Read, "preview_design_workspace": Save, "save_design_workspace": Save,
           "preview_design_survey": SurveyImport, "commit_design_survey": CommitSurvey, **DRAFT_METHODS,
           "import_design_fixture": Import, "check_design_workspace": AtRevision, "decide_design_workspace": Decide,
           "export_design_workspace": Export, ASSISTANT_PREVIEW: WaypointProposal,
           "confirm_design_assistant_waypoint": ConfirmWaypointProposal,
           "record_design_assistant_waypoint_input": RecordWaypointInput, "measure_design_cad_clearance": Clearance}
-READ = {*EVIDENCE_READS, "get_design_workspace", "preview_design_workspace", "preview_design_survey", "export_design_workspace",
+READ = {*design_protection.READS, *EVIDENCE_READS, "get_design_workspace", "preview_design_workspace", "preview_design_survey", "export_design_workspace",
         "measure_design_cad_clearance", "get_design_survey_draft"}
 
 
@@ -623,6 +624,8 @@ class DesignWorkspace:
             restore_assistant_history(conn, saved)
             restore_basis(conn, saved)
             revision = saved["revision"]
+            if method in design_protection.METHODS:
+                return design_protection.dispatch(conn, self.project_id, method, params, saved)
             if method in EVIDENCE_METHODS:
                 return DesignEvidence(conn, self.project_id, saved, str(actor_id), role).dispatch(params)
             if method in DRAFT_METHODS:

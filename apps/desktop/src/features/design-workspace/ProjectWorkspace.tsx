@@ -43,7 +43,7 @@ export function ProjectWorkspace({project,chat,onDirty,onProjects,actorId,person
   const [error,setError]=useState(''),[notice,setNotice]=useState('');
   const [fixture,setFixture]=useState('');
   const [report,setReport]=useState('');
-  const [studyMode,setStudyMode]=useState<'thermal'|'electrical'|null>(null);
+  const [studyMode,setStudyMode]=useState<'thermal'|'electrical'|'protection'|null>(null);
   const [evidenceMode,setEvidenceMode]=useState<'twin'|'sources'|null>(null);
   const [reload,setReload]=useState(0);
   const alive=useRef(false);
@@ -218,7 +218,7 @@ export function ProjectWorkspace({project,chat,onDirty,onProjects,actorId,person
   }
   if(evidenceMode)return <ProjectEvidenceWorkbench key={project.id} project={project} snapshot={snapshot} call={call}
     mode={evidenceMode} selection={displayedSelection} onBack={()=>setEvidenceMode(null)} chat={chat}/>;
-  if(studyMode) return <StudyWorkbench project={project} initial={snapshot} mode={studyMode}
+  if(studyMode) return <StudyWorkbench project={project} initial={snapshot} mode={studyMode==='protection'?'electrical':studyMode} initialProtection={studyMode==='protection'}
     onMode={setStudyMode} onBack={()=>setStudyMode(null)} onOpenCable={id=>{
       setStudyMode(null);setReport('');choose({kind:'route',id,routeId:id});setMode('sld');setTab('cables');
     }} call={call} onSnapshot={setSnapshot} chat={chat} canImport={fixtureAllowed&&editAllowed}/>;
@@ -227,6 +227,7 @@ export function ProjectWorkspace({project,chat,onDirty,onProjects,actorId,person
     <div className="dw-actions">
       <div className="study-entry" role="group" aria-label="Danh mục kết quả"><span>Kết quả</span>
         <button className="button" disabled={dirty||busy} onClick={()=>openResults('electrical')}>Điện</button>
+        <button className="button" disabled={dirty||busy} onClick={()=>setStudyMode('protection')}>Phối hợp bảo vệ</button>
         <button className="button" disabled={dirty||busy} onClick={()=>openResults('thermal')}>Nhiệt</button>
         {fixtureAllowed&&editAllowed&&<button className="button" disabled={busy} onClick={()=>setStudyMode('thermal')}>Minh họa A/B</button>}
         <button className="button" disabled={dirty||busy} onClick={()=>setEvidenceMode('twin')}>Digital twin</button>

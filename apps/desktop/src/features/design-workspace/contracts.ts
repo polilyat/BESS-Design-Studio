@@ -148,7 +148,7 @@ export type CadClearance = {
   firstId: string; secondId: string; projectId: string; revision: number; cadRevision: number;
   horizontalMm: number; verticalMm: number; distanceMm: number; clash: boolean; unit: 'mm'; method: string;
 };
-export type WorkspaceCalls = SolverJobCalls & {
+export type WorkspaceCalls = SolverJobCalls & import('./protection/contracts').ProtectionCalls & {
   export_design_twin_sample: {params:{expectedRevision:number;replayId:string;replaySha256:string;assetId:string;timestamp:string};result:import("./evidence/contracts").TwinSample};
   get_design_twin: {params:{replayId?:string};result:import("./evidence/contracts").TwinResponse};
   import_design_twin: {params:import("./evidence/contracts").ReplayInput & {expectedRevision:number};result:import("./evidence/contracts").TwinResponse};

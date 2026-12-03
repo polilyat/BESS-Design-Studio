@@ -1,0 +1,15 @@
+.protection-study{flex:1;min-height:0;overflow:auto;padding:18px;display:block}
+.protection-study>*+*{margin-top:12px}
+.protection-study fieldset{min-width:0;border:1px solid var(--hairline);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:9px}
+.protection-study legend{font-weight:600;padding:0 5px}
+.protection-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
+.protection-fields label{display:flex;flex-direction:column;gap:3px;font-size:12px}
+.protection-study input,.protection-study select{min-width:0;width:100%;box-sizing:border-box;color:var(--ink);background:var(--surface);border:1px solid var(--hairline);border-radius:4px;padding:5px}
+.protection-devices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px}
+.protection-actions,.protection-history{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.protection-study fieldset>.button{align-self:flex-start}
+.protection-result{display:grid;gap:8px;overflow:auto}
+.protection-result h3,.protection-history h3{margin:0}
+.protection-history h3{flex-basis:100%}
+.protection-result small{display:block;overflow-wrap:anywhere}
+.protection-result>.button{justify-self:start}
