@@ -115,13 +115,46 @@ def twin(page, base):
 
 
 def review(page, base, fixture, ready, evidence_dir=None):
-    url, rpc, head = seed(base, fixture)
-    design = head["design"]
-    route = design["routes"][0]
-    route["toPortId"] = route["expectedToPortId"]
-    saved = rpc("save_design_workspace", {"expectedRevision": head["revision"], "design": design})
-    checked = rpc("check_design_workspace", {"expectedRevision": saved["revision"]})
+    page.goto(base)
+    page.get_by_role("button", name="Dự án", exact=True).click()
+    page.get_by_label("Tên dự án", exact=True).fill("Spec 003 · " + fixture)
+    page.get_by_role("button", name="Tạo dự án", exact=True).click()
+    identity = page.get_by_test_id("design-identity")
+    expect(identity).to_be_visible()
+    project_id = identity.locator("small").inner_text()
+    url = base + "/?project=" + project_id
+
+    def rpc(method, params=None):
+        return post(f"{base}/api/workspaces/{project_id}/rpc", {"method": method, "params": params or {}})
+
+    assert rpc("get_design_workspace")["revision"] == 0
+    page.get_by_text("Nạp bộ dữ liệu hồi quy").click()
+    page.get_by_label("Bộ dữ liệu mẫu").select_option(fixture)
+    page.get_by_role("button", name="Nạp bộ dữ liệu", exact=True).click()
+    expect(page.get_by_text("Đã nạp bộ dữ liệu mẫu.")).to_be_visible()
+    head = rpc("get_design_workspace")
+    route = head["design"]["routes"][0]
+    page.get_by_role("button", name="Sơ đồ SLD", exact=True).click()
+    page.get_by_role("button", name="Chạy kiểm tra", exact=True).click()
+    finding = page.locator(".dw-finding").filter(has_text=route["id"]).filter(has_text=route["expectedToPortId"])
+    finding.first.click()
+    expect(page.get_by_role("navigation", name="Bảng kỹ thuật").get_by_role("button", name="Bảng cáp")).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_label("Mã tuyến", exact=True)).to_have_value(route["id"])
+    destination = page.get_by_label("Cổng đến thực tế")
+    assert destination.input_value() != route["expectedToPortId"]
+    destination.select_option(route["expectedToPortId"])
+    page.get_by_role("button", name="Áp dụng thông số tuyến").click()
+    page.get_by_role("button", name="Xem chênh lệch").click()
+    expect(page.get_by_text("Đã tính chênh lệch bản nháp.")).to_be_visible()
+    page.get_by_role("button", name="Lưu phiên bản", exact=True).click()
+    expect(page.get_by_text("Đã lưu phiên bản thiết kế.")).to_be_visible()
+    page.get_by_role("button", name="Chạy kiểm tra", exact=True).click()
+    expect(page.get_by_role("heading", name="ERC · 0 lỗi kết nối")).to_be_visible()
+    checked = rpc("get_design_workspace")
+    assert checked["design"]["routes"][0]["toPortId"] == route["expectedToPortId"]
     assert checked["technicalReady"] is ready
+    page.get_by_role("button", name=re.compile("^Tmax ")).click()
+    expect(page.get_by_role("button", name="Trường nhiệt", exact=True)).to_have_attribute("aria-pressed", "true")
     if ready:
         page.goto(url)
         assistant = page.get_by_role("region", name="Trợ lý thiết kế")
