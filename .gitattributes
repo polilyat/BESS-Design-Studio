@@ -1,3 +1,7 @@
 fixtures/simulation/** text eol=lf
 simulation/openfoam/run.py text eol=lf
 simulation/simscape/bess_thermal_fixture.m text eol=lf
+
+# Keep the original bytes of the two Studio 0.9.7 fixtures covered by the resource manifest.
+fixtures/simulation/powerstack-bath-lic.json -text
+fixtures/simulation/simscape-module-2s1p.json -text
