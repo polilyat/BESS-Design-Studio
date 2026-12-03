@@ -12,6 +12,8 @@ Hồ sơ cũ ghi SHA-256 ma trận `2c40f81eebea92f69ee9ff242121e641050385c3d17f
 
 Tại commit `804718e`, hồi quy OCR, luồng OEM scan và kiểm C1 cho 11 đạt, 2 bỏ qua ở lần chạy thiếu cấu hình PostgreSQL. Bản sửa truyền input lớn qua tệp tạm. Test tạo trên 2 MB input và cho tiến trình con đọc sau khoảng thăm dò đầu. Lượt chạy dùng Poppler của Debian, Tesseract eng+spa, font DejaVu cho các PDF thử dùng Helvetica không nhúng. Các bài kiểm PostgreSQL thuộc lượt toàn cục với DSN riêng.
 
+Chromium đã đối chiếu 224/224 ID với danh mục gốc trên renderer SHA-256 `bd1ba1ee64d1b2fa2c1d2fc2cbab3935e6f37ddd506af01d09115fab8f3f6d96`. Trong workspace cục bộ, cả 12 nút mở trực tiếp và 67 nút mở nghiệp vụ liên quan đều tới đúng bảng hoặc viewer hiển thị. 145 ID còn thiếu đường mở. Riêng bảng dự án và panel khôi phục mở đúng từ UI-04 và OP-07. Trình kiểm ma trận cũng từ chối cả bảy bản sửa negative control gồm thiếu ID, trùng ID, đổi thao tác, đổi nguồn bằng chứng, scope sai, thiếu đường vào và thiếu tiêu chí chấp nhận. [Chạy lại trên candidate](quickstart.md)
+
 Master spec ghi mốc lịch sử 435/449 core, 45/45 desktop, 10/10 ca. Việc kết luận trên candidate hiện tại cần commit, hash renderer/sidecar, log, JUnit, receipt xuất và kết quả độc lập của lần chạy đó. Kết quả mở đường trong danh mục chỉ chứng minh điều hướng. Trạng thái hành động cần được đối chiếu riêng với từng ca dương/âm trong ma trận.
 
 ## Điều kiện nghiệm thu còn mở

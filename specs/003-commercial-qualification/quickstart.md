@@ -64,3 +64,11 @@ Release cung cấp trước SHA-256 của ứng viên và thumbprint của chứ
 ```powershell
 .\specs\003-commercial-qualification\collect-windows-identity.ps1 -Installer $Installer -ExpectedSha256 $ReleaseHash -ExpectedSignerThumbprint $ReleaseSigner
 ```
+
+### Kiểm đường mở của 224 ID
+
+Từ gốc repo, chạy lệnh dưới đây bằng Python có Playwright. Thay đường dẫn Chromium theo máy. Script tạo project thử riêng, so ID, tên màn và hành động với danh mục 002, rồi mở từng nút trên renderer đã build. Nó kiểm trạng thái bảng/viewer sau mỗi lần điều hướng và lưu hash JavaScript lấy qua HTTP. Tra một ID tại `screens.<ID>` trong JSON. Muốn ký hành động cụ thể, thực hiện ca dương và ca âm tương ứng của ma trận.
+
+```sh
+python3 specs/003-commercial-qualification/catalog-audit.py --assets apps/desktop/dist --core-python packages/bess-core/.venv/bin/python --chromium /usr/bin/chromium --output evidence/catalog-audit.json
+```
