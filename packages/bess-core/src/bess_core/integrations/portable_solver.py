@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import signal
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -127,6 +128,10 @@ def execute(case_id, fixtures, cancelled, timeout, run_id=None):
             # Spawn the same package that opened this job, including in editable development checkouts.
             environment["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
             command = [sys.executable, "-m", "bess_core.integrations.portable_solver", case_id]
+        if (case_id == "ngspice-openfoam" and not shutil.which("buoyantBoussinesqSimpleFoam")
+                and Path("/openfoam/run").is_file()):
+            # The OpenCFD worker image activates its runtime before executing this fixed command.
+            command = ["/openfoam/run", *command]
         with (work / "inputs.json").open("w+b") as submitted, (work / "output.json").open("w+b") as output, \
                 (work / "diagnostics.log").open("w+b") as diagnostics:
             submitted.write(json.dumps(data, allow_nan=False).encode())
