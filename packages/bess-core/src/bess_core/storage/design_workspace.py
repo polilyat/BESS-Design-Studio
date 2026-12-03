@@ -45,9 +45,9 @@ class Save(AtRevision):
     design: WorkspaceDesign
     replace_thermal_dataset: bool = False
 
-    @field_validator("design", mode="plain", json_schema_input_type=WorkspaceDesign)
+    @field_validator("design", mode="wrap")
     @classmethod
-    def validate_draft(cls, value):
+    def validate_draft(cls, value, _handler):
         # Legacy clients can omit stored elevations and layer declarations.
         # The merged design receives full validation in snapshot(), inside the same transaction as the write.
         return WorkspaceDesign.model_validate(value, context={"pending_merge": True})
