@@ -28,7 +28,7 @@ def download(page, button, destination):
 
 def run_case(page, rpc, head, case_id, engine, output):
     panel = page.get_by_role("region", name="Lượt tính điện và nhiệt")
-    panel.get_by_label("Ca tính", exact=True).select_option(case_id)
+    panel.get_by_role("combobox", name=re.compile("^Ca tính")).select_option(case_id)
     panel.get_by_label("Thời gian chờ (s)").fill("240")
 
     def started(response):
