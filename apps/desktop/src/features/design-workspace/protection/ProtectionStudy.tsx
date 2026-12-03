@@ -6,7 +6,7 @@ import { blank, example } from './inputs';
 import type { Curve, CurrentUnit, HistoryRow, ProtectionInput, Receipt, TimeUnit } from './contracts';
 import './protection.css';
 
-const status = {pass:'Đủ khoảng cách', fail:'Không đạt', uncertain:'Dải dung sai chồng lấn', insufficient:'Thiếu dữ liệu'};
+const status = {pass:'Đủ khoảng cách', fail:'Không đạt', uncertain:'Chưa bảo đảm khoảng thời gian yêu cầu', insufficient:'Thiếu dữ liệu'};
 const number = new Intl.NumberFormat('vi-VN', {maximumSignificantDigits:6});
 const display = (n:number|null)=>n===null?'—':number.format(n);
 const band = (value:[number,number]|null)=>value?value.map(display).join(' – '):'—';

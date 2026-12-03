@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
+import scipy
 from scipy.integrate import solve_ivp
 
 from ..models import DesignError
@@ -75,8 +76,10 @@ def electric_report(cfg, case_id):
               check("temperature", "Đáp ứng nhiệt", np.max(np.abs(sol.y[:, -1] - expected_rise)) < 1e-7,
                     "Đối chiếu tích phân SciPy với nghiệm nhiệt dung tập trung cho từng cell."),
               check("model", "Đối chiếu phần cứng", None, "Nguồn OCV và điện trở cell cố định trong khoảng tải.")]
-    return version, metrics, checks, [series("temperature", "Cell nóng nhất", times,
-                                              sol.y.max(axis=0) + cfg["ambientK"], "s", "K")], [SPICE]
+    versions = f"{version} + SciPy {scipy.__version__}"
+    thermal_source = source("SciPy · tích phân nhiệt theo thời gian", "https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.solve_ivp.html")
+    curves = [series("temperature", "Cell nóng nhất", times, sol.y.max(axis=0) + cfg["ambientK"], "s", "K")]
+    return versions, metrics, checks, curves, [SPICE, thermal_source]
 
 
 def coupled(cfg, electrical):

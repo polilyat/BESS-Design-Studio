@@ -47,6 +47,10 @@ def test_registered_reference_through_child(case_id):
     assert all(check["status"] != "fail" for check in result["checks"])
     assert all(2 <= len(curve["points"]) <= 300 for curve in result["series"])
     assert all(source["url"].startswith("https://") for source in result["provenance"])
+    if case_id in {"ngspice-3s2p", "ngspice-4s2p"}:
+        import scipy
+        assert f"SciPy {scipy.__version__}" in result["solverVersion"]
+        assert any("scipy.integrate.solve_ivp" in row["url"] for row in result["provenance"])
 
 
 def test_pins_reject_modified_input_before_solver_launch(tmp_path):
