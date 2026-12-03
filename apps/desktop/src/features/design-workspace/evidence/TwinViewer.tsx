@@ -2,17 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import type { Snapshot, WorkspaceCall } from '../contracts';
 import { problem } from '../transport';
 import type { EvidenceSelection, Replay, ReplayInput, TwinContext, TwinResponse } from './contracts';
-import { downloadJSON, modelObjects, readingText, replayFrameIndex } from './helpers';
+import { downloadJSON, modelObjects, readingText, replayElapsedSeconds, replayFrameIndex } from './helpers';
 
 import { TwinSampleExport } from './TwinSampleExport';
 
 const zones = [
   ['UTC','UTC'],['Asia/Ho_Chi_Minh','Việt Nam (UTC+07:00)'],['America/New_York','New York'],
 ] as const;
-const seconds = (replay:Replay,index:number) => (Date.parse(replay.frames[index].timestamp)-Date.parse(replay.frames[0].timestamp))/1000;
+const seconds = (replay:Replay,index:number) => replayElapsedSeconds(replay.frames[0].timestamp,replay.frames[index].timestamp);
 const displayTime = (stamp:string,zone:string) => new Intl.DateTimeFormat('vi-VN',{
   timeZone:zone,dateStyle:'short',timeStyle:'long',
-}).format(new Date(stamp));
+}).formatToParts(new Date(stamp)).map(part=>part.type==='second'
+  ? part.value+(stamp.match(/\.(\d{1,6})/)?.[0]??'') : part.value).join('');
 
 export function TwinViewer({snapshot,call,selection,canEdit,onContext,preferredReplayId}:{
   snapshot:Snapshot;call:WorkspaceCall;selection?:EvidenceSelection|null;canEdit:boolean;onContext?:(value:TwinContext|null)=>void;
@@ -46,7 +47,7 @@ export function TwinViewer({snapshot,call,selection,canEdit,onContext,preferredR
     const designRevision=snapshot.designRevision,cadRevision=snapshot.cadRevision;
     const demo:ReplayInput={
       id:'replay-01',label:'Bộ đo minh họa',boundProjectId:projectId,designRevision,cadRevision,
-      sourceKind:'synthetic',measurementSource:'Tín hiệu giả lập',simulationSource:'Dữ liệu đối chiếu giả lập',
+      sourceVersionId:null,sourceKind:'synthetic',measurementSource:'Tín hiệu giả lập',simulationSource:'Dữ liệu đối chiếu giả lập',
       boundary:'Điểm cảm biến trên đối tượng '+id,supersedes:null,
       bindings:[{assetId:id,sensorId:'S-01',unit:'°C'}],
       frames:[

@@ -41,7 +41,7 @@ export function ProjectEvidenceWorkbench({project,snapshot,call,mode,selection,o
             Nguồn của {context.binding.assetId}
           </button>
           {sourceAsset===context.binding.assetId&&<SourcesViewer key={sourceAsset} snapshot={snapshot} call={call}
-            assetIds={[sourceAsset]} canEdit={false}/>}
+            assetIds={[sourceAsset]} canEdit={false} focusVersion={context.replay.sourceVersionId??undefined}/>}
         </>}
         {chat}
       </aside>

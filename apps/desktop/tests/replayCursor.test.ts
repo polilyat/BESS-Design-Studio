@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { replayFrameIndex } from '../src/features/design-workspace/evidence/helpers.ts';
+import { replayElapsedSeconds, replayFrameIndex } from '../src/features/design-workspace/evidence/helpers.ts';
 
 const frames=[
   {timestamp:'2026-11-29T08:00:00Z'},
@@ -40,4 +40,8 @@ test('replay rejects invalid offsets and UTC instants outside the supported year
   for(const timestamp of ['0001-01-01T01:00:00+01:00','9999-12-31T22:59:59-01:00']){
     assert.equal(replayFrameIndex([{timestamp}],timestamp),0);
   }
+});
+
+test('slider labels retain sub-millisecond separation across an offset',()=>{
+  assert.equal(replayElapsedSeconds(frames[0].timestamp,'2026-11-29T15:00:00.000001+07:00'),0.000001);
 });

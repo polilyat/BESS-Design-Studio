@@ -48,6 +48,7 @@ Stamp = Annotated[Key, AfterValidator(normalized_stamp)]
 
 class TwinFrame(Model):
     timestamp: Stamp
+    source_locator: Text | None = None
     measurements: dict[Key, Reading] = Field(max_length=128)
     simulation: dict[Key, Reading] = Field(default_factory=dict, max_length=128)
 
@@ -114,6 +115,7 @@ class SourceOpen(Model):
 
 class SourceVersion(Model):
     document_id: Reference
+    source_sha256: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")] | None = None
     edition_key: Reference
     edition: Text
     title: Text

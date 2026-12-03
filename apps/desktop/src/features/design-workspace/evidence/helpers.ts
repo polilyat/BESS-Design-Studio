@@ -28,11 +28,17 @@ function instantKey(stamp:string) {
   const utcYear=new Date(milliseconds).getUTCFullYear();
   if(!Number.isFinite(utcYear)||utcYear<1||utcYear>9999)return null;
   const fraction=(match[2]??'').padEnd(6,'0');
-  return milliseconds+':'+fraction.slice(3);
+  return BigInt(milliseconds)*1000n+BigInt(fraction.slice(3));
 }
 
 export function replayFrameIndex(frames:ReadonlyArray<{timestamp:string}>, time?:string) {
   if(time===undefined)return frames.length?0:-1;
   const wanted=instantKey(time);
   return wanted===null?-1:frames.findIndex(frame=>instantKey(frame.timestamp)===wanted);
+}
+
+export function replayElapsedSeconds(first:string, current:string) {
+  const start=instantKey(first), end=instantKey(current);
+  if(start===null||end===null)throw Error('Thời điểm replay không hợp lệ.');
+  return Number(end-start)/1_000_000;
 }

@@ -132,6 +132,9 @@ class DesignEvidence:
         else:
             # Preserve stored digests for legacy, source-unbound imports.
             payload.pop("sourceVersionId")
+        for frame in payload["frames"]:
+            if frame.get("sourceLocator") is None:
+                frame.pop("sourceLocator", None)
         digest = sha(payload)
         existing = self.conn.execute("SELECT payload FROM design_twin_replay WHERE id=?", (params.id,)).fetchone()
         if existing:
@@ -150,7 +153,12 @@ class DesignEvidence:
         return self.read_twin(params.id)
 
     def export_sample(self, params):
-        replay = self.read_twin(params.replay_id)["replay"]
+        try:
+            replay = self.read_twin(params.replay_id)["replay"]
+        except DesignError as exc:
+            if exc.code != "unknown_replay":
+                raise
+            raise DesignError("forbidden", "Replay không tồn tại hoặc tài khoản không có quyền mở.") from exc
         if replay["artifactSha256"] != params.replay_sha256:
             raise DesignError("replay_conflict", "SHA-256 replay đã thay đổi.")
         binding = next((item for item in replay["bindings"] if item["assetId"] == params.asset_id), None)
@@ -164,6 +172,7 @@ class DesignEvidence:
         if source["assetIds"] and params.asset_id not in source["assetIds"]:
             raise DesignError("forbidden", "Đối tượng nằm ngoài phạm vi ấn bản nguồn.")
         missing = {"value": None, "quality": "missing"}
+        source_fields = ("versionId", "edition", "title", "publisher", "license", "locator", "artifactSha256", "validity")
         return {
             "projectId": self.project_id, "revision": self.saved["revision"],
             "replayId": replay["id"], "replaySha256": replay["artifactSha256"],
@@ -174,8 +183,8 @@ class DesignEvidence:
             "measurement": frame["measurements"].get(binding["sensorId"], missing),
             "simulation": frame["simulation"].get(binding["assetId"], missing),
             "measurementSource": replay["measurementSource"], "simulationSource": replay["simulationSource"],
-            "source": {key: source[key] for key in ("versionId", "edition", "title", "publisher", "license",
-                                                   "locator", "artifactSha256", "validity")},
+            "sampleLocator": frame.get("sourceLocator"),
+            "source": {key: source[key] for key in source_fields} | {"sourceSha256": source.get("sourceSha256")},
         }
 
     def document_rows(self):
@@ -230,6 +239,8 @@ class DesignEvidence:
             raise DesignError("reserved_source", "Mã studio-fixture- được dành cho nguồn minh họa tích hợp.")
         key = params.document_id + ":" + params.edition_key
         item = params.model_dump(by_alias=True, exclude={"expected_revision"})
+        if item.get("sourceSha256") is None:
+            item.pop("sourceSha256", None)
         digest = sha(item)
         rows = self.document_rows()
         duplicate = next((old for version, old, _, _ in rows if version == key), None)
