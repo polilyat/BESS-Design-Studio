@@ -1,6 +1,7 @@
 import json
 import os
 from hashlib import sha256
+from pathlib import Path
 from threading import Event
 from time import monotonic, sleep
 from uuid import uuid4
@@ -88,7 +89,7 @@ def test_cancel_quota_timeout_retry_and_corrupt_artifact(tmp_path, monkeypatch):
     assert call("get_solver_job", {"runId": first["runId"]})["state"] == "cancelled"
     assert wait(call, timed)["error"]["code"] == "solver_timeout"
 
-    monkeypatch.setattr(workspace_solver, "execute", lambda *_: {"result": workspace_solver.illustrative(), "inputSha256": "a" * 64})
+    monkeypatch.setattr(workspace_solver, "execute", lambda *_: {"result": workspace_solver.illustrative() | {"fixtureId": "simscape-three-pouch-thermal"}, "inputSha256": "a" * 64})
     retry_body = {"runId": timed["runId"], "requestId": uuid4().hex}
     retried = wait(call, call("retry_solver_job", retry_body))
     assert retried["state"] == "succeeded" and retried["rootRunId"] == timed["runId"] == retried["retryOf"]
@@ -217,3 +218,114 @@ def test_workspace_queue_claims_once_and_expires_without_a_publish(monkeypatch):
     denied = call("get_solver_job", {"runId": queued.json()["runId"]})
     assert denied["state"] == "failed" and denied["error"]["code"] == "worker_permission_revoked"
     assert not denied.get("artifactManifest")
+
+
+@pytest.mark.parametrize(("case_id", "engine"), [
+    ("scipy-thermal", "scipy"), ("scipy-structural", "scipy"), ("scipy-3cell", "scipy"),
+    ("scipy-coldplate", "scipy"), ("scipy-64s1p", "scipy"), ("ngspice-3s2p", "ngspice"),
+    ("ngspice-4s2p", "ngspice"), ("pybamm-2s1p", "pybamm"), ("ngspice-openfoam", "ngspice-openfoam"),
+])
+def test_workspace_reference_cases_export_only_the_bound_fixture(tmp_path, monkeypatch, case_id, engine):
+    workspace = DesignWorkspace(tmp_path / "project.sqlite")
+    output = workspace_solver.illustrative() | {"solver": engine, "fixtureId": case_id}
+    monkeypatch.setattr(workspace_solver, "execute", lambda *_: {"result": output, "inputSha256": "f" * 64})
+    call = workspace.dispatch
+    job = wait(call, call("start_solver_job", request(case_id)))
+    assert job["state"] == "succeeded" and job["solverRun"] and job["result"]["fixtureId"] == case_id
+    assert job["sourceLocator"].endswith("/" + case_id)
+    receipt = call("export_solver_job", {"runId": job["runId"], "format": "json"})
+    assert json.loads(receipt["content"]) == job["result"]
+    assert receipt["sha256"] == sha256(receipt["content"].encode()).hexdigest()
+
+
+@pytest.mark.parametrize(("solver", "fixture", "digest"), [
+    ("ngspice", "scipy-thermal", "a" * 64),
+    ("scipy", "scipy-structural", "a" * 64),
+    ("scipy", "scipy-thermal", "missing"),
+])
+def test_workspace_rejects_unbound_results(tmp_path, monkeypatch, solver, fixture, digest):
+    workspace = DesignWorkspace(tmp_path / "project.sqlite")
+    wrong = workspace_solver.illustrative() | {"solver": solver, "fixtureId": fixture}
+    monkeypatch.setattr(workspace_solver, "execute", lambda *_: {"result": wrong, "inputSha256": digest})
+    call = workspace.dispatch
+    job = wait(call, call("start_solver_job", request("scipy-thermal")))
+    assert job["error"]["code"] == "invalid_result" and "artifactManifest" not in job
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Native Linux OpenFOAM host")
+def test_native_admission_requires_each_binary_and_solver_module(monkeypatch):
+    from bess_core.server import workspace_solver as worker
+
+    binaries = {"ngspice", "blockMesh", "checkMesh", "postProcess", "buoyantBoussinesqSimpleFoam"}
+    modules = {"numpy", "scipy", "pybamm"}
+    monkeypatch.setenv("WM_PROJECT_VERSION", "v2512")
+    monkeypatch.setattr(worker.shutil, "which", lambda name: name if name in binaries else None)
+    monkeypatch.setattr(os, "access", lambda *_: False)
+    monkeypatch.setattr(worker, "find_spec", lambda module: module in modules)
+    assert worker.available_cases(worker.ROUTES["openfoam"]) == ("ngspice-openfoam",)
+    binaries.update(("bash", "simpleFoam"))
+    assert worker.available_cases(worker.ROUTES["openfoam"]) == worker.ROUTES["openfoam"]
+    binaries.remove("postProcess")
+    assert worker.available_cases(worker.ROUTES["openfoam"]) == ()
+    binaries.remove("ngspice")
+    assert "ngspice-3s2p" not in worker.available_cases(worker.ROUTES["pybamm"])
+    modules.remove("pybamm")
+    modules.remove("scipy")
+    assert worker.available_cases(worker.ROUTES["pybamm"]) == ()
+
+
+@pytest.mark.skipif(os.environ.get("BESS_TEST_NATIVE_OPENFOAM") != "1", reason="Configured OpenFOAM v2512")
+def test_workspace_poiseuille_runs_native_without_docker(monkeypatch):
+    from shutil import which
+    monkeypatch.setattr(workspace_solver.shutil, "which", lambda name: None if name == "docker" else which(name))
+    assert workspace_solver.native_poiseuille_available()
+    output = workspace_solver.openfoam(Path(__file__).resolve().parents[3] / "fixtures", lambda: False, 120)
+    assert output["result"]["fixtureId"] == "plane-poiseuille" and output["result"]["solver"] == "openfoam"
+    checks = {row["id"]: row["status"] for row in output["result"]["checks"]}
+    assert checks == {"cfd.completed-meshes": "pass", "cfd.steady": "pass", "cfd.conservation": "pass",
+                      "cfd.analytical": "pass", "cfd.mesh-refinement": "pass", "cfd.physical-validation": "insufficient"}
+
+
+@pytest.mark.skipif(not os.environ.get("BESS_TEST_POSTGRES_DSN"), reason="External PostgreSQL QA DSN required")
+def test_new_import_routing_isolated_from_old_workers(monkeypatch):
+    from fastapi.testclient import TestClient
+    from bess_core.server.api import app
+    from bess_core.server.auth import bootstrap, start_session
+    from bess_core.server.database import connect, migrate
+    from bess_core.server.workspace_solver import pending
+    from bess_core.storage.solver_queue import PORTABLE_IMPORT
+
+    monkeypatch.setenv("BESS_POSTGRES_DSN", os.environ["BESS_TEST_POSTGRES_DSN"])
+    monkeypatch.setenv("BESS_BOOTSTRAP", uuid4().hex)
+    monkeypatch.setenv("BESS_WORKSPACE_SOLVER_QUEUE", "external")
+    migrate()
+    bootstrap()
+    with connect() as conn:
+        admin = start_session(conn, conn.execute("SELECT * FROM users WHERE username='admin'").fetchone())
+    client = TestClient(app)
+    auth = {"Authorization": "Bearer " + admin["token"]}
+    project = client.post("/v1/projects", json={"title": "Import routing", "kind": "design"}, headers=auth).json()["id"]
+
+    def call(method, body):
+        response = client.post(f"/v1/projects/{project}/engineering/{method}", headers=auth, json=body)
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    for engine, dispatch in (("scipy", PORTABLE_IMPORT), ("simscape", "import")):
+        value = json.dumps(workspace_solver.illustrative() | {"solver": engine}, ensure_ascii=False)
+        imported = {"schemaVersion": 1, "sourceLocator": "QA result", "measurementBoundary": "2 cells",
+                    "timeBasis": "s", "coverage": "all", "resultJson": value,
+                    "resultSha256": sha256(value.encode()).hexdigest()}
+        started = call("start_solver_job", request("import", imported=imported))
+        with connect() as conn:
+            ticket = conn.execute("SELECT case_id FROM workspace_solver_dispatch WHERE run_id=%s",
+                                  (started["runId"],)).fetchone()
+            assert ticket["case_id"] == dispatch
+            if engine == "scipy":
+                # Older releases have a fixed SQL claim set.
+                assert not conn.execute("SELECT 1 FROM workspace_solver_dispatch WHERE run_id=%s AND case_id=ANY(%s)",
+                                        (started["runId"], ["illustrative", "import", "simscape", "openfoam"])).fetchone()
+        assert pending(("import",), uuid4())
+        job = call("get_solver_job", {"runId": started["runId"]})
+        assert job["state"] == "succeeded" and job["result"]["solver"] == engine and job["solverRun"] is False
+        assert job["executionMode"] == "external-worker" and job["workerId"]

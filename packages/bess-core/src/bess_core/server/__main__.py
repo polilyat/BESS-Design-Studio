@@ -1,11 +1,13 @@
 import argparse
 import os
 
+from ..workspace_cases import REGISTERED_CASES
+
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("service", choices=("api", "worker", "migrate", "pybamm-worker", "openfoam-worker", "workspace-solver-worker"))
-    parser.add_argument("--cases", nargs="+", choices=("illustrative", "import", "simscape", "openfoam"),
+    parser.add_argument("--cases", nargs="+", choices=REGISTERED_CASES,
                         help="Registered cases accepted by a standalone workspace-solver-worker")
     args = parser.parse_args()
     if args.service == "migrate":

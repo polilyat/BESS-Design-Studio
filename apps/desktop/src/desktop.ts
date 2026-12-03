@@ -111,7 +111,7 @@ export type ChatGPTStatus = {
 export type Solver = 'pybamm' | 'openfoam' | 'simscape';
 export type SolverSeries = { id: string; label: string; xUnit: string; yUnit: string; points: [number, number][] };
 export type SolverResult = {
-  solver: Solver; solverVersion: string; fixtureId: string;
+  solver: Solver | 'scipy' | 'ngspice' | 'ngspice-openfoam'; solverVersion: string; fixtureId: string;
   runtime?: { moduleBlock?: string; breakerBlock?: string };
   thermalCells?: { id: string; label: string; position: Point; size: Point }[];
   provenance: { title: string; url: string }[];

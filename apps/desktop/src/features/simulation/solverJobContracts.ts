@@ -1,6 +1,8 @@
 import type { SolverResult } from '../../desktop';
 
-export type SolverCase = 'illustrative' | 'simscape' | 'openfoam' | 'import';
+export type SolverCase = 'illustrative' | 'simscape' | 'openfoam' | 'import'
+  | 'scipy-thermal' | 'scipy-structural' | 'scipy-3cell' | 'scipy-coldplate' | 'scipy-64s1p'
+  | 'ngspice-3s2p' | 'ngspice-4s2p' | 'pybamm-2s1p' | 'ngspice-openfoam';
 type SolverState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 type SourceKind = 'synthetic' | 'calculated' | 'imported';
 type Snapshot = { designRevision: number; cadRevision: number };

@@ -6,6 +6,7 @@ from hashlib import sha256
 from io import StringIO
 import json
 import logging
+import re
 from pathlib import Path
 from threading import Thread
 from time import monotonic
@@ -17,6 +18,7 @@ from pydantic import Field, StringConstraints, model_validator
 from ..integrations import workspace_solver
 from ..models import DesignError, Model
 from ..simulations import SolverResult
+from ..workspace_cases import CASES, CaseId
 from .database import begin, connect, initialize
 from . import solver_queue
 
@@ -61,7 +63,7 @@ class Start(Model):
     request_id: Token
     design_revision: Revision
     cad_revision: Revision
-    case_id: Literal["illustrative", "simscape", "openfoam", "import"]
+    case_id: CaseId
     timeout_seconds: Annotated[int, Field(ge=1, le=240)] = 120
     imported: ImportResult | None = None
 
@@ -207,12 +209,13 @@ class SolverJobs:
         if len(active) >= QUOTA or any(job["caseId"] == request.case_id for job in active):
             raise DesignError("run_active", "Dự án đã có lượt ca này hoặc đã dùng hết hai chỗ chạy.")
         created = utc()
-        title, source, boundary = workspace_solver.CASES.get(request.case_id, ("Kết quả khai báo", "imported", ""))
+        case = CASES.get(request.case_id)
+        source = "imported" if request.imported else "synthetic" if request.case_id == "illustrative" else "calculated"
         job = {"schemaVersion": 1, "runId": uuid4().hex, "projectId": self.project_id,
-               "caseId": request.case_id, "title": title, "sourceKind": source, "scope": "declared" if request.imported else "reference-fixture",
+               "caseId": request.case_id, "title": case.title if case else "Kết quả khai báo", "sourceKind": source, "scope": "declared" if request.imported else "reference-fixture",
                "snapshot": current, "requestedBy": actor, "input": values, "state": "queued",
                "createdAt": created.isoformat(), "deadlineAt": (created + timedelta(seconds=request.timeout_seconds)).isoformat(),
-               "timeoutSeconds": request.timeout_seconds, "retryOf": lineage, "measurementBoundary": boundary,
+               "timeoutSeconds": request.timeout_seconds, "retryOf": lineage, "measurementBoundary": case.boundary if case else "",
                "executionMode": "external-worker" if self.external else "inline",
                "rootRunId": base["rootRunId"] if base else None}
         if not job["rootRunId"]:
@@ -268,13 +271,15 @@ class SolverJobs:
                 options = {"run_id": run_id} if self.external else {}
                 output = workspace_solver.execute(job["caseId"], self.fixtures, interrupted, remaining, **options)
                 result = SolverResult.model_validate(output["result"]).model_dump(mode="json", by_alias=True)
-                if job["sourceKind"] == "calculated" and (result["solver"] != job["caseId"] or not output.get("inputSha256")):
+                case = CASES[job["caseId"]]
+                if (result["solver"] != case.engine or result["fixtureId"] != case.fixture_id
+                        or job["sourceKind"] == "calculated" and not re.fullmatch(r"[a-f0-9]{64}", output.get("inputSha256") or "")):
                     raise DesignError("invalid_result", "Kết quả hoặc mã đầu vào không khớp solver đã đăng ký.")
                 outcome = {"inputSha256": output.get("inputSha256", checksum(result)),
                            "solverRun": job["sourceKind"] == "calculated",
                            "sourceLocator": "Studio registered fixture/" + result["fixtureId"],
                            "coverage": "Reference fixture channels only",
-                           "timeBasis": "Elapsed seconds" if job["caseId"] != "openfoam" else "Steady-state cross-gap coordinate, m"}
+                           "timeBasis": case.axis}
             validate_series(result)
             if monotonic() >= deadline:
                 raise DesignError("solver_timeout", "Lượt tính vượt thời gian chờ.")

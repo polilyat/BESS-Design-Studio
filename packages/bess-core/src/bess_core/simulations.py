@@ -73,7 +73,7 @@ class ThermalCell(Model):
 
 
 class SolverResult(Model):
-    solver: Solver
+    solver: Literal["pybamm", "openfoam", "simscape", "scipy", "ngspice", "ngspice-openfoam"]
     solver_version: Label
     fixture_id: Identifier
     provenance: Annotated[list[Source], Field(min_length=1, max_length=16)]

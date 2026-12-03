@@ -6,18 +6,14 @@ import re
 from pathlib import Path
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 from time import monotonic
 from uuid import uuid4
 
 from ..models import DesignError
 from ..simulations import input_digest
 
-
-CASES = {
-    "illustrative": ("Kết quả mẫu · chưa chạy solver", "synthetic", "Cặp cell mô phỏng giao diện · s từ khi bắt đầu ca"),
-    "simscape": ("Simscape · mạng nhiệt ba cell", "calculated", "Mạng nhiệt mẫu ba cell · s từ khi cấp nhiệt"),
-    "openfoam": ("OpenFOAM · kênh phẳng Poiseuille", "calculated", "Dòng chảy ổn định · tọa độ qua khe tính bằng m"),
-}
+from ..workspace_cases import CASES
 
 
 def illustrative():
@@ -67,6 +63,11 @@ def cleanup_openfoam(run_id):
         pass
 
 
+def native_poiseuille_available():
+    tools = ("bash", "blockMesh", "checkMesh", "simpleFoam", "postProcess")
+    return os.name == "posix" and os.getenv("WM_PROJECT_VERSION") == "v2512" and all(shutil.which(tool) for tool in tools)
+
+
 def openfoam(fixtures, cancelled, timeout, *, run_id=None):
     root = fixtures.parent
     module = openfoam_adapter(root / "simulation/openfoam/run.py")
@@ -80,8 +81,10 @@ def openfoam(fixtures, cancelled, timeout, *, run_id=None):
     run_id = run_id or uuid4().hex
     if not re.fullmatch(r"[a-f0-9]{32}", run_id):
         raise DesignError("invalid_result", "Mã lượt OpenFOAM không hợp lệ.")
-    if Path("/openfoam/run").is_file():
+    if os.access("/openfoam/run", os.X_OK):
         command = ["/openfoam/run"]
+    elif native_poiseuille_available():
+        command = []
     elif docker:
         container = container_name(run_id)
         command = [docker, "run", "--rm", "--pull", "never", "--name", container,
@@ -93,9 +96,11 @@ def openfoam(fixtures, cancelled, timeout, *, run_id=None):
         raise DesignError("runtime_missing", "Cần OpenFOAM worker hoặc ảnh Docker bess-studio-openfoam:local.")
     command += ["bash", "-ec", module.SHELL, "bess-openfoam", *map(str, module.PARAMETERS["crossGapCells"])]
     deadline = monotonic() + timeout
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          start_new_session=os.name != "nt",
-                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as process:
+    with TemporaryDirectory(prefix="bess-poiseuille-") as work, subprocess.Popen(
+        command, env={**os.environ, "TMPDIR": work}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, start_new_session=os.name != "nt",
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    ) as process:
         try:
             data = archive
             while True:
@@ -143,4 +148,7 @@ def execute(case_id, fixtures, cancelled, timeout, *, run_id=None):
         return run_simscape(fixtures, cancelled=cancelled)
     if case_id == "openfoam":
         return openfoam(fixtures, cancelled, timeout, run_id=run_id)
+    if case_id in CASES:
+        from .portable_solver import execute as portable
+        return portable(case_id, fixtures, cancelled, timeout, run_id=run_id)
     raise DesignError("invalid_params", "Ca solver chưa đăng ký.")
