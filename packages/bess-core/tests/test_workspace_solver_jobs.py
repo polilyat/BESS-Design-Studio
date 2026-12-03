@@ -105,7 +105,8 @@ def test_cancel_quota_timeout_retry_and_corrupt_artifact(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(not os.environ.get("BESS_TEST_POSTGRES_DSN"), reason="External PostgreSQL QA DSN required")
-def test_solver_jobs_via_api_and_mcp_permissions(monkeypatch):
+@pytest.mark.parametrize("case_id", ["illustrative", "scipy-3cell"])
+def test_solver_jobs_via_api_and_mcp_permissions(monkeypatch, case_id):
     from fastapi.testclient import TestClient
 
     from bess_core.desktop import api as invoke_api
@@ -116,6 +117,11 @@ def test_solver_jobs_via_api_and_mcp_permissions(monkeypatch):
 
     monkeypatch.setenv("BESS_POSTGRES_DSN", os.environ["BESS_TEST_POSTGRES_DSN"])
     monkeypatch.setenv("BESS_BOOTSTRAP", uuid4().hex)
+    if case_id == "scipy-3cell":
+        pytest.importorskip("scipy")
+        monkeypatch.setenv("BESS_WORKSPACE_SOLVER_QUEUE", "external")
+    else:
+        monkeypatch.setenv("BESS_WORKSPACE_SOLVER_QUEUE", "inline")
     migrate()
     bootstrap()
     with connect() as conn:
@@ -147,9 +153,17 @@ def test_solver_jobs_via_api_and_mcp_permissions(monkeypatch):
         return session.respond(json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
             "params": {"name": name, "arguments": args}}))["result"]
 
-    start = request()
+    start = request(case_id)
     begun = mcp_call(editor, "start_solver_job", start)["structuredContent"]
+    if case_id == "scipy-3cell":
+        from bess_core.server.workspace_solver import pending
+        assert begun["state"] == "queued" and pending((case_id,), uuid4())
     result = wait(call, begun)
+    if case_id == "scipy-3cell":
+        assert result["result"]["fixtureId"] == case_id and result["result"]["solver"] == "scipy"
+        assert result["executionMode"] == "external-worker" and result["workerId"] and result["solverRun"]
+        exported = mcp_call(viewer, "export_solver_job", {"runId": begun["runId"], "format": "json"})["structuredContent"]
+        assert sha256(exported["content"].encode()).hexdigest() == exported["sha256"] == result["artifactManifest"][0]["sha256"]
     assert result["state"] == "succeeded"
     assert mcp_call(viewer, "get_solver_job", {"runId": begun["runId"]})["structuredContent"] == result
     assert mcp_call(viewer, "cancel_solver_job", {"runId": begun["runId"]})["structuredContent"]["code"] == "forbidden"
