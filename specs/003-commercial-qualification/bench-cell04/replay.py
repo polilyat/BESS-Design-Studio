@@ -23,6 +23,67 @@ def reference_stamp(elapsed):
     )
 
 
+def register_measurements(rpc, head, raw):
+    """Attach the licensed source and measured replay to a results-ab project."""
+    data = json.loads(raw)
+    records = data["samples"]
+    if len(records) != 39 or records[-1]["record"] != 4778 or data["originalSha256"] != ORIGINAL:
+        raise ValueError("Incorrect cell 04 source window")
+    revision = head["revision"]
+    cell, sensor = "C04", "LG-M50-cell04-T"
+    assert cell in {item["id"] for item in head["design"]["cells"]}
+    locator = (
+        "https://doi.org/10.5281/zenodo.4032561 · LGM50_cell04.csv · cycle 4, step 17, Rec 4740–4778"
+    )
+    doc = {
+        "expectedRevision": revision,
+        "documentId": "chen2020-cell04",
+        "editionKey": "zenodo-4032561",
+        "edition": "Zenodo 4032561",
+        "title": "LG M50 cell 04 · phép đo phòng thí nghiệm",
+        "publisher": "C.-H. Chen, F. Brosa Planella, K. O’Regan, D. Gastol, W. D. Widanage, E. Kendrick",
+        "locator": locator,
+        "scope": "Cell 04 · xả 1C · nhiệt độ bề mặt và điện áp đầu cực",
+        "license": "CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/",
+        "sourceSha256": ORIGINAL,
+        "effectiveDate": "2020-05-15",
+        "status": "active",
+        "access": "project",
+        "exportAllowed": True,
+        "assetIds": [cell],
+        "excerpt": "Rec 4778: t = 899.08002 s, T = 34.2139 °C.",
+    }
+    edition = rpc("save_design_source", doc)
+    frames = [
+        {
+            "timestamp": reference_stamp(row["elapsedText"]),
+            "sourceLocator": f"LGM50_cell04.csv · Rec {row['record']} · Step Time [s] = {row['elapsedText']}",
+            "measurements": {sensor: {"quality": "good", "value": row["measuredSurfaceC"]}},
+            "simulation": {cell: {"quality": "good", "value": row["predictedSurfaceC"]}},
+        }
+        for row in records
+    ]
+    recorded = rpc(
+        "import_design_twin",
+        {
+            "id": "chen-cell04-holdout",
+            "label": "LG M50 cell 04 · 39 mẫu đo",
+            "sourceKind": "recorded",
+            "sourceVersionId": edition["versionId"],
+            "measurementSource": "Chen et al., Zenodo 4032561",
+            "simulationSource": "PyBaMM SPMe + 32 radial finite volumes · " + sha256(raw).hexdigest(),
+            "boundary": "Nhiệt độ bề mặt cell. Giờ replay quy ước bằng Unix epoch + Step Time [s] của thiết bị.",
+            "boundProjectId": head["projectId"],
+            "designRevision": head["designRevision"],
+            "cadRevision": head["cadRevision"],
+            "expectedRevision": revision,
+            "bindings": [{"assetId": cell, "sensorId": sensor, "unit": "°C"}],
+            "frames": frames,
+        },
+    )["replay"]
+    return doc, recorded
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--comparison", type=Path, required=True)
@@ -33,64 +94,13 @@ def main():
     args = cli.parse_args()
     shared = runpy.run_path(str(HERE.parent / "smoke-workflows.py"))
     raw = (args.comparison / "thermal-comparison.json").read_bytes()
-    data = json.loads(raw)
-    records = data["samples"]
-    assert len(records) == 39 and records[-1]["record"] == 4778 and data["originalSha256"] == ORIGINAL
+    records = json.loads(raw)["samples"]
     with shared["server"](args.core_python, args.assets) as base, sync_playwright() as playwright:
         url, rpc, head = shared["seed"](base, "results-ab")
+        doc, recorded = register_measurements(rpc, head, raw)
         revision = head["revision"]
-        cell, sensor = "C04", "LG-M50-cell04-T"
-        assert cell in {item["id"] for item in head["design"]["cells"]}
-        locator = (
-            "https://doi.org/10.5281/zenodo.4032561 · LGM50_cell04.csv · cycle 4, step 17, Rec 4740–4778"
-        )
-        doc = {
-            "expectedRevision": revision,
-            "documentId": "chen2020-cell04",
-            "editionKey": "zenodo-4032561",
-            "edition": "Zenodo 4032561",
-            "title": "LG M50 cell 04 · phép đo phòng thí nghiệm",
-            "publisher": "C.-H. Chen, F. Brosa Planella, K. O’Regan, D. Gastol, W. D. Widanage, E. Kendrick",
-            "locator": locator,
-            "scope": "Cell 04 · xả 1C · nhiệt độ bề mặt và điện áp đầu cực",
-            "license": "CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/",
-            "sourceSha256": ORIGINAL,
-            "effectiveDate": "2020-05-15",
-            "status": "active",
-            "access": "project",
-            "exportAllowed": True,
-            "assetIds": [cell],
-            "excerpt": "Rec 4778: t = 899.08002 s, T = 34.2139 °C.",
-        }
-        edition = rpc("save_design_source", doc)
-        frames = [
-            {
-                "timestamp": reference_stamp(row["elapsedText"]),
-                "sourceLocator": f"LGM50_cell04.csv · Rec {row['record']} · Step Time [s] = {row['elapsedText']}",
-                "measurements": {sensor: {"quality": "good", "value": row["measuredSurfaceC"]}},
-                "simulation": {cell: {"quality": "good", "value": row["predictedSurfaceC"]}},
-            }
-            for row in records
-        ]
-        recorded = rpc(
-            "import_design_twin",
-            {
-                "id": "chen-cell04-holdout",
-                "label": "LG M50 cell 04 · 39 mẫu đo",
-                "sourceKind": "recorded",
-                "sourceVersionId": edition["versionId"],
-                "measurementSource": "Chen et al., Zenodo 4032561",
-                "simulationSource": "PyBaMM SPMe + 32 radial finite volumes · "
-                + sha256(raw).hexdigest(),
-                "boundary": "Nhiệt độ bề mặt cell. Giờ replay quy ước bằng Unix epoch + Step Time [s] của thiết bị.",
-                "boundProjectId": head["projectId"],
-                "designRevision": head["designRevision"],
-                "cadRevision": head["cadRevision"],
-                "expectedRevision": revision,
-                "bindings": [{"assetId": cell, "sensorId": sensor, "unit": "°C"}],
-                "frames": frames,
-            },
-        )["replay"]
+        cell, sensor = recorded["bindings"][0]["assetId"], recorded["bindings"][0]["sensorId"]
+        frames, locator = recorded["frames"], doc["locator"]
         browser = playwright.chromium.launch(executable_path=args.chromium, args=["--no-sandbox"])
         page = browser.new_page()
         page.goto(url)
@@ -132,7 +142,7 @@ def main():
             doc
             | {
                 "editionKey": "restricted",
-                "replacesVersionId": edition["versionId"],
+                "replacesVersionId": recorded["sourceVersionId"],
                 "exportAllowed": False,
             },
         )
