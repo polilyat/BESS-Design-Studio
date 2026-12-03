@@ -5,7 +5,7 @@ export type TwinFrame = {timestamp:string;measurements:Record<string,Reading>;si
 export type TwinContext = {binding:Binding;frame:TwinFrame;replay:Replay};
 type ReplayData = {
   id:string;label:string;sourceKind:'recorded'|'synthetic';supersedes:string|null;
-  measurementSource:string;simulationSource:string|null;boundary:string;
+  sourceVersionId?:string|null;measurementSource:string;simulationSource:string|null;boundary:string;
 };
 export type ReplayInput = ReplayData & {
   boundProjectId:string;designRevision:number;cadRevision:number;bindings:Binding[];frames:TwinFrame[];
@@ -29,3 +29,11 @@ export type OpenedSource = SourceSummary & {
   projectId:string;revision:number;excerpt:string|null;
 };
 export type SourceList = {projectId:string;revision:number;items:SourceSummary[]};
+
+export type TwinSample = Binding & {
+  projectId:string;revision:number;replayId:string;replaySha256:string;timestamp:string;
+  designRevision:number;cadRevision:number;runId:string|null;sourceKind:Replay['sourceKind'];
+  mappingState:Replay['mappingState'];stale:boolean;boundary:string;measurement:Reading;simulation:Reading;
+  measurementSource:string;simulationSource:string|null;
+  source:Pick<OpenedSource,'versionId'|'edition'|'title'|'publisher'|'license'|'locator'|'artifactSha256'|'validity'>;
+};

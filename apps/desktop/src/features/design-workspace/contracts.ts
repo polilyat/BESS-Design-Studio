@@ -149,6 +149,7 @@ export type CadClearance = {
   horizontalMm: number; verticalMm: number; distanceMm: number; clash: boolean; unit: 'mm'; method: string;
 };
 export type WorkspaceCalls = SolverJobCalls & {
+  export_design_twin_sample: {params:{expectedRevision:number;replayId:string;replaySha256:string;assetId:string;timestamp:string};result:import("./evidence/contracts").TwinSample};
   get_design_twin: {params:{replayId?:string};result:import("./evidence/contracts").TwinResponse};
   import_design_twin: {params:import("./evidence/contracts").ReplayInput & {expectedRevision:number};result:import("./evidence/contracts").TwinResponse};
   find_design_sources: {params:{assetIds:string[];includeHistorical?:boolean};result:import("./evidence/contracts").SourceList};

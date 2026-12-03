@@ -32,6 +32,7 @@ DESCRIPTIONS = {
     "check_c1_review": "Record the CAD, electrical and thermal reference checks for the saved review revision.",
     "decide_c1_review": "Record or update a concept-only decision with a review note. Reviewer permission is required.",
     "export_c1_review": "Return an HTML report or draft DXF as content for the expected saved revision.",
+    "export_design_twin_sample": "Export the exact selected replay sample with its authorized source edition.",
     "get_design_twin": "Read a project replay with mapping history, time-stamped samples and provenance.",
     "import_design_twin": "Store replay evidence bound to this project and revision. This does not control equipment.",
     "find_design_sources": "Find accessible project source editions by object IDs.",

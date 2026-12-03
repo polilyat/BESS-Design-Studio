@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 import re
 from typing import Annotated, Literal
 
-from pydantic import Field, FiniteFloat, StringConstraints, field_validator, model_validator
+from pydantic import AfterValidator, Field, FiniteFloat, StringConstraints, field_validator, model_validator
 
 from .design_workspace import Key
 from .models import DesignError, Model
@@ -33,17 +33,31 @@ class Reading(Model):
         return self
 
 
+def normalized_stamp(value: str) -> str:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)", value):
+        raise ValueError("Thời điểm cần ngày, giờ và múi giờ ISO 8601.")
+    try:
+        utc = datetime.fromisoformat(value).astimezone(timezone.utc)
+    except OverflowError as exc:
+        raise ValueError("Thời điểm UTC phải thuộc các năm 0001 đến 9999.") from exc
+    return utc.isoformat().replace("+00:00", "Z")
+
+
+Stamp = Annotated[Key, AfterValidator(normalized_stamp)]
+
+
 class TwinFrame(Model):
-    timestamp: Key
+    timestamp: Stamp
     measurements: dict[Key, Reading] = Field(max_length=128)
     simulation: dict[Key, Reading] = Field(default_factory=dict, max_length=128)
 
-    @field_validator("timestamp")
-    @classmethod
-    def time_zone_required(cls, value):
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})", value):
-            raise ValueError("Thời điểm cần ngày, giờ và múi giờ ISO 8601.")
-        return datetime.fromisoformat(value).astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+class TwinSampleExport(Model):
+    expected_revision: Revision
+    replay_id: Reference
+    replay_sha256: Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+    asset_id: Key
+    timestamp: Stamp
 
 
 class Binding(Model):
@@ -57,6 +71,7 @@ class Replay(Model):
     label: Text
     source_kind: Literal["recorded", "synthetic"]
     measurement_source: Text
+    source_version_id: VersionId | None = None
     simulation_source: Text | None = None
     boundary: Text
     supersedes: Reference | None = None
@@ -160,6 +175,7 @@ def result_study_replay(study):
         "id": "study-ab",
         "label": "Replay minh họa A/B",
         "sourceKind": "synthetic",
+        "sourceVersionId": "studio-fixture-thermal:" + study["fixtureId"],
         "measurementSource": "Ca B · tín hiệu đo giả lập",
         "simulationSource": "Ca A · kết quả so sánh giả lập",
         "boundary": "Tâm cell mặt cắt Z = " + str(data["slice"]["positionMm"]) + " mm",

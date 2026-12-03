@@ -128,7 +128,7 @@ async fn bess_request(
             | "check_design_workspace" | "decide_design_workspace" | "export_design_workspace"
             | "preview_design_assistant_waypoint" | "confirm_design_assistant_waypoint" | "record_design_assistant_waypoint_input"
             | "studio_local_workspaces" | "studio_local_create_workspace" | "studio_local_workspace_rpc" | "studio_local_notes"
-            | "get_design_twin" | "import_design_twin" | "find_design_sources" | "open_design_source" | "save_design_source"
+            | "get_design_twin" | "export_design_twin_sample" | "import_design_twin" | "find_design_sources" | "open_design_source" | "save_design_source"
             | "get_knowledge" | "get_knowledge_document" | "open_knowledge_source"
             | "list_solver_jobs" | "get_solver_job" | "start_solver_job" | "cancel_solver_job" | "retry_solver_job" | "export_solver_job"
             | "get_simulations" | "get_simulation_result" | "start_simulation"

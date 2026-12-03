@@ -5,6 +5,7 @@ import type { EvidenceSelection, TwinContext } from './contracts';
 import { readingText } from './helpers';
 import { SourcesViewer } from './SourcesViewer';
 import { TwinViewer } from './TwinViewer';
+import { TwinSampleExport } from './TwinSampleExport';
 import './evidence.css';
 
 export function ProjectEvidenceWorkbench({project,snapshot,call,mode,selection,onBack,chat}:{
@@ -12,6 +13,7 @@ export function ProjectEvidenceWorkbench({project,snapshot,call,mode,selection,o
   onBack:()=>void;chat:ReactNode;
 }) {
   const [context,setContext]=useState<TwinContext|null>(null);
+  const [sourceAsset,setSourceAsset]=useState<string|null>(null);
   const canEdit=project.role!=='viewer';
   const title=mode==='twin'?'Digital twin':'Nguồn kỹ thuật';
   return <main className="rs-workbench ev-workbench" aria-label={title}>
@@ -28,9 +30,19 @@ export function ProjectEvidenceWorkbench({project,snapshot,call,mode,selection,o
           {mode==='twin'&&context&&<>
             <p>{context.binding.sensorId} · <time dateTime={context.frame.timestamp}>{context.frame.timestamp}</time></p>
             <p>{readingText(context.frame.measurements[context.binding.sensorId],context.binding.unit)}</p>
+            <small>Thiết kế {context.replay.designRevision} · CAD {context.replay.cadRevision}</small>
             <small>{context.replay.sourceKind==='synthetic'?'Dữ liệu minh họa':context.replay.measurementSource}</small>
           </>}
         </section>
+        {mode==='twin'&&context&&<>
+          <TwinSampleExport projectId={project.id} revision={snapshot.revision} call={call} context={context}/>
+          <button type="button" className="button" aria-expanded={sourceAsset===context.binding.assetId}
+            onClick={()=>setSourceAsset(sourceAsset===context.binding.assetId?null:context.binding.assetId)}>
+            Nguồn của {context.binding.assetId}
+          </button>
+          {sourceAsset===context.binding.assetId&&<SourcesViewer key={sourceAsset} snapshot={snapshot} call={call}
+            assetIds={[sourceAsset]} canEdit={false}/>}
+        </>}
         {chat}
       </aside>
     </div>
