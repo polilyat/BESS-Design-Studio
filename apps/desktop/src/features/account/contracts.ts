@@ -6,6 +6,7 @@ export type StudioConnection = {
 };
 
 export type StudioUser = { id: string; username: string; admin: boolean };
+export type ProjectMember = { id: string; username: string; role: 'viewer' | 'editor' | 'reviewer' | 'owner' };
 export type ProjectKind = 'module' | 'demo' | 'design';
 export type StudioProject = { id: string; title: string; role: string; kind?: ProjectKind };
 export type ChatGPTModel = { slug: string; displayName: string };

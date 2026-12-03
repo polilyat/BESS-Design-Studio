@@ -147,7 +147,8 @@ async fn bess_request(
             | "studio_export_concept" | "studio_concept_catalog" | "studio_concept_knowledge" | "studio_publish_component"
             | "studio_component_geometry"
             | "studio_chat" | "studio_send" | "studio_events" | "studio_stop" | "studio_retry" | "studio_answer_clarification"
-            | "studio_project_version" | "studio_admin_users" | "studio_admin_invite" | "studio_admin_reset"
+            | "studio_project_version" | "studio_admin_users" | "studio_admin_project_members" | "studio_admin_remove_project_member"
+            | "studio_admin_invite" | "studio_admin_reset"
     ) {
         return Err(error("unknown_method", "Lệnh Studio không được hỗ trợ."));
     }

@@ -42,7 +42,7 @@ def identifier(value):
         raise DesignError("invalid_params", "Mã dự án hoặc lượt không hợp lệ.") from None
 
 
-def api(client, url, path, data=None, token=None, *, timeout=18):
+def api(client, url, path, data=None, token=None, *, timeout=18, method=None):
     headers = {"Accept": "application/json"}
     if token:
         headers["Authorization"] = "Bearer " + token
@@ -50,7 +50,7 @@ def api(client, url, path, data=None, token=None, *, timeout=18):
         headers["Content-Type"] = "application/json"
         data = json.dumps(data, ensure_ascii=False, allow_nan=False).encode()
     try:
-        with client.stream("GET" if data is None else "POST", url + path,
+        with client.stream(method or ("GET" if data is None else "POST"), url + path,
                            content=data, headers=headers, timeout=timeout) as response:
             limit = 108 * 1024 * 1024 if response.is_success else 65536
             body = bytearray()
@@ -145,16 +145,16 @@ class Desktop:
             self.chats[key] = ChatGPT(self.directory / "profiles" / key)
         return self.chats[key]
 
-    def call(self, path, data=None, *, binding=None, timeout=18):
+    def call(self, path, data=None, *, binding=None, timeout=18, **options):
         binding = self.binding if binding is None else binding
         if not binding.get("token"):
             raise DesignError("unauthorized", "Hãy đăng nhập Studio.")
-        return self.api(binding["serverUrl"], path, data, binding["token"], timeout=timeout)
+        return self.api(binding["serverUrl"], path, data, binding["token"], timeout=timeout, **options)
 
-    def api(self, url, path, data=None, token=None, *, timeout=18):
+    def api(self, url, path, data=None, token=None, *, timeout=18, method=None):
         if self.http is None:
             raise DesignError("server_unavailable", "Chứng chỉ Studio không hợp lệ. Kiểm tra tệp studio-ca.pem.")
-        return api(self.http, url, path, data, token, timeout=timeout)
+        return api(self.http, url, path, data, token, timeout=timeout, method=method)
 
     def selection(self, params):
         model, effort = params.get("model"), params.get("effort")
@@ -232,6 +232,14 @@ class Desktop:
             project = self.call("/v1/projects", params)
             self.save({**self.binding, "projectId": project["id"]})
             return {**self.info(), "project": project}
+        if method in {"studio_admin_project_members", "studio_admin_remove_project_member"}:
+            project = identifier(params.get("projectId"))
+            if project != self.binding.get("projectId"):
+                raise DesignError("project_changed", "Dự án đang mở đã thay đổi.")
+            path = f"/v1/projects/{project}/members"
+            if method == "studio_admin_project_members":
+                return self.call(path)
+            return self.call(path + "/" + identifier(params.get("userId")), method="DELETE")
         if method == "studio_admin_users":
             return self.call("/v1/admin/users")
         if method == "studio_admin_invite":

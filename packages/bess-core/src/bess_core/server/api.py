@@ -327,12 +327,43 @@ def update_pack(pack_run_id: UUID, body: powerstack_workflow.PackUpdate, authori
     return {}
 
 
+def lock_membership_project(conn, project_id):
+    if not conn.execute("SELECT id FROM projects WHERE id=%s FOR UPDATE", (project_id,)).fetchone():
+        raise DesignError("invalid_params", "Không tìm thấy dự án.")
+
+
+def protect_last_owner(conn, project_id, user_id):
+    owners = conn.execute("SELECT user_id FROM members WHERE project_id=%s AND role='owner'", (project_id,)).fetchall()
+    if len(owners) == 1 and owners[0]["user_id"] == user_id:
+        raise DesignError("request_conflict", "Dự án cần ít nhất một chủ sở hữu.")
+
+
+@app.get("/v1/projects/{project_id}/members")
+def project_members(project_id: UUID, authorization: Authorization = None):
+    with connect() as conn:
+        administrator(conn, authorization)
+        return conn.execute("SELECT u.id,u.username,m.role FROM members m JOIN users u ON m.user_id=u.id "
+                            "WHERE m.project_id=%s ORDER BY u.username", (project_id,)).fetchall()
+
+
+@app.delete("/v1/projects/{project_id}/members/{user_id}")
+def remove_membership(project_id: UUID, user_id: UUID, authorization: Authorization = None):
+    with connect() as conn:
+        administrator(conn, authorization)
+        lock_membership_project(conn, project_id)
+        protect_last_owner(conn, project_id, user_id)
+        removed = conn.execute("DELETE FROM members WHERE project_id=%s AND user_id=%s", (project_id, user_id))
+        return {"removed": removed.rowcount > 0}
+
+
 @app.put("/v1/projects/{project_id}/members/{user_id}")
 def set_membership(project_id: UUID, user_id: UUID, body: Membership, authorization: Authorization = None):
     with connect() as conn:
         administrator(conn, authorization)
-        if not conn.execute("SELECT 1 FROM projects WHERE id=%s", (project_id,)).fetchone() or not conn.execute(
-                "SELECT 1 FROM users WHERE id=%s", (user_id,)).fetchone():
+        lock_membership_project(conn, project_id)
+        if body.role != "owner":
+            protect_last_owner(conn, project_id, user_id)
+        if not conn.execute("SELECT 1 FROM users WHERE id=%s", (user_id,)).fetchone():
             raise DesignError("invalid_params", "Không tìm thấy tài khoản hoặc dự án.")
         conn.execute("INSERT INTO members VALUES (%s,%s,%s) ON CONFLICT (project_id,user_id) DO UPDATE SET role=EXCLUDED.role",
                      (project_id, user_id, body.role))

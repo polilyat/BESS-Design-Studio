@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { ChatGPTModel, ProjectKind, StudioConnection, StudioHostRuntime, StudioProject, StudioUser } from './features/account';
+import type { ChatGPTModel, ProjectKind, ProjectMember, StudioConnection, StudioHostRuntime, StudioProject, StudioUser } from './features/account';
 import type { ChatAttachment, ChatEffort, ChatEvent, ChatRun, ChatSnapshot, ClarificationAnswer } from './features/chat/contracts';
 import type { DraftKnowledgeScope, KnowledgeDocument, KnowledgeSnapshot } from './features/knowledge/contracts';
 import type { CatalogEntry, ModuleChange, ModuleControlArtifacts, ModuleState, SampleEndpointEdit } from './features/module-design/contracts';
@@ -213,6 +213,8 @@ type Calls = {
   studio_preview_sample_endpoint: { params: SampleEndpointEdit; result: Snapshot };
   studio_apply_sample_endpoint: { params: SampleEndpointEdit; result: ModuleState };
   studio_project_version: { params: Record<string, never>; result: { revisionId: string; cadVersion: number; contextVersion: string | null } };
+  studio_admin_project_members: { params: { projectId: string }; result: ProjectMember[] };
+  studio_admin_remove_project_member: { params: { projectId: string; userId: string }; result: { removed: boolean } };
   studio_admin_users: { params: Record<string, never>; result: StudioUser[] };
   studio_admin_invite: { params: { username: string; role?: string; projectId?: string }; result: { user: StudioUser; code: string } };
   studio_admin_reset: { params: { userId: string }; result: { code: string } };
