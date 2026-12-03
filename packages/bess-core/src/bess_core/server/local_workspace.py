@@ -133,13 +133,14 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
     do_POST = handle_request
 
 
-def main():
+def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--assets", type=Path, required=True, help="Built apps/desktop/dist folder")
     cli.add_argument("--data", type=Path, required=True, help="Private directory for local project history")
     cli.add_argument("--port", type=int, default=43183)
-    args = cli.parse_args()
-    with WorkspaceServer(args.port, args.assets, LocalProjects(args.data)) as server:
+    cli.add_argument("--fixtures", type=Path, help="Registered fixtures distributed with this build")
+    args = cli.parse_args(argv)
+    with WorkspaceServer(args.port, args.assets, LocalProjects(args.data, args.fixtures)) as server:
         print(f"BESS Design Studio http://127.0.0.1:{server.server_port}", flush=True)
         server.serve_forever()
 
