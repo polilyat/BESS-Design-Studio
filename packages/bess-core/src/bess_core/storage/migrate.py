@@ -8,15 +8,18 @@ import sqlite3
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
+from uuid import UUID
 
 from .. import cad, repository, research, simulations, site_rules
+from ..evidence_digest import canonical_digest
 from .c1_review import SCHEMA as C1_SCHEMA
 from .design_workspace import SCHEMA as WORKSPACE_SCHEMA
 from .database import begin, create_tables
 from .postgres import ProjectDatabase
+from .solver_jobs import SCHEMA as JOB_SCHEMA
 
 
-SCHEMAS = (repository.SCHEMA, research.SCHEMA, site_rules.SCHEMA, cad.SCHEMA, simulations.SCHEMA, C1_SCHEMA, WORKSPACE_SCHEMA)
+SCHEMAS = (repository.SCHEMA, research.SCHEMA, site_rules.SCHEMA, cad.SCHEMA, simulations.SCHEMA, C1_SCHEMA, WORKSPACE_SCHEMA, JOB_SCHEMA)
 # Ordered by foreign-key dependency. Unknown tables, including credentials, are excluded.
 TABLES = {
     "revision": ("id", "number", "parent_id", "design_json", "input_sha256", "checks_version", "evidence_json"),
@@ -37,29 +40,63 @@ TABLES = {
     "design_workspace_revision": ("revision", "workspace_json"),
     "design_twin_replay": ("id", "payload", "supersedes"),
     "design_source_version": ("id", "document_id", "payload", "replaced_by"),
+    "design_protection_receipt": ("project_id", "receipt_id", "revision", "title", "created_at", "record_json"),
+    "design_survey_draft": ("project_id", "actor_id", "version", "base_revision", "saved_at", "sheet_json",
+                            "commit_signature", "commit_revision"),
+    "workspace_solver_job": ("id", "actor", "request_id", "request_hash", "created_at", "job_json"),
+}
+OPTIONAL_TABLES = {"c1_review_revision", "design_workspace_revision", "design_twin_replay", "design_source_version",
+                   "design_protection_receipt", "design_survey_draft", "workspace_solver_job"}
+ACTOR_BOUND = {
+    "design_survey_draft": "Local survey drafts are private to their authors. Keep the profile backup and recreate "
+                           "drafts under the corresponding LAN accounts before moving this workflow.",
+    "workspace_solver_job": "Local solver jobs bind requests, artifacts and leases to a local actor. Keep the profile "
+                            "backup, export the job artifacts and start new jobs under the corresponding LAN accounts.",
 }
 SINGLETON_SEEDS = {"cad_workspace": [(1, 0)], "site_rule_settings": [(1, None, None, 0)]}
 
 
 def _source_rows(conn: sqlite3.Connection, table: str, columns: tuple[str, ...]):
-    # Revision parents precede children. All other tables use the first column as a stable key.
-    ordering = "number" if table == "revision" else ", ".join(columns[:3] if table == "site_rule_packet" else columns[:1])
+    # Composite keys must sort identically on both databases, independent of row insertion order.
+    ordering = {"revision": "number", "site_rule_packet": "dossier_id, binding, study_id",
+                "design_protection_receipt": "project_id, receipt_id",
+                "design_survey_draft": "project_id, actor_id"}.get(table, columns[0])
     return conn.execute(f"SELECT {', '.join(columns)} FROM {table} ORDER BY {ordering}")
 
 
-def _manifest(conn: sqlite3.Connection, source_tables: set[str]) -> tuple[str, dict[str, int]]:
+def _check_protection(row, destination_id):
+    project, receipt_id, revision, title, _, raw = row
+    try:
+        record = json.loads(raw)
+        artifact = record["artifact"]
+        valid = (record["receiptId"] == receipt_id == canonical_digest(artifact)
+                 and artifact["inputSha256"] == canonical_digest(artifact["inputs"])
+                 and artifact["projectId"] == project and artifact["revision"] == revision
+                 and artifact["inputs"]["title"] == title)
+    except (TypeError, ValueError, KeyError, RecursionError) as exc:
+        raise ValueError("Invalid protection receipt in engineering snapshot") from exc
+    if not valid:
+        raise ValueError("Protection receipt hash or project/revision metadata differs from its artifact")
+    if destination_id is not None and project != destination_id:
+        raise ValueError(f"Protection receipt belongs to project {project}. Use its original project UUID as "
+                         "--project-id to preserve the immutable artifact and its input identity.")
+
+
+def _manifest(conn, source_tables: set[str], destination_id=None) -> tuple[str, dict[str, int]]:
     counts = {}
     digest = sha256(b"bess-engineering-import-v1\n")
     for table, columns in TABLES.items():
         if table not in source_tables:
             continue
         # Optional empty tables leave the imported engineering snapshot unchanged.
-        if table in {"c1_review_revision", "design_workspace_revision", "design_twin_replay", "design_source_version"} and not conn.execute(
+        if table in OPTIONAL_TABLES and not conn.execute(
                 f"SELECT 1 FROM {table} LIMIT 1").fetchone():
             continue
         digest.update(f"{table}\n".encode())
         counts[table] = 0
         for row in _source_rows(conn, table, columns):
+            if table == "design_protection_receipt":
+                _check_protection(row, destination_id)
             values = [dict(sha256=sha256(value).hexdigest()) if isinstance(value, bytes) else value for value in row]
             digest.update(json.dumps(values, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode())
             digest.update(b"\n")
@@ -74,7 +111,11 @@ def migrate(source: Path, destination: ProjectDatabase) -> dict:
     with closing(sqlite3.connect(uri, uri=True)) as local:
         local.execute("BEGIN")
         source_tables = {name for (name,) in local.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")}
-        digest, counts = _manifest(local, source_tables)
+        digest, counts = _manifest(local, source_tables, str(destination.project_id))
+        blockers = {table: reason for table, reason in ACTOR_BOUND.items() if counts.get(table)}
+        if blockers:
+            raise ValueError("Source has actor-bound engineering data. " + " ".join(
+                f"{table}: {reason}" for table, reason in blockers.items()))
         destination.ensure_schema()
         with closing(destination.connect()) as remote, remote:
             begin(remote, write=True)
@@ -136,8 +177,12 @@ def main() -> None:
             with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
                 conn.execute("BEGIN")
                 tables = {name for (name,) in conn.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
-                digest, counts = _manifest(conn, tables)
-            print(json.dumps({"state": "preview", "digest": digest, "counts": counts}))
+                digest, counts = _manifest(conn, tables, str(UUID(args.project_id)) if args.project_id else None)
+            result = {"state": "preview", "digest": digest, "counts": counts}
+            blockers = {table: reason for table, reason in ACTOR_BOUND.items() if counts.get(table)}
+            if blockers:
+                result["blockers"] = blockers
+            print(json.dumps(result))
             return
         if not args.project_id:
             parser.error("--project-id is required unless --preview is used")
