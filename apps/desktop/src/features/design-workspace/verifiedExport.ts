@@ -1,7 +1,7 @@
 import type { ExportFormat, ExportReceipt, WorkspaceCalls } from './contracts';
 
 const media:Record<ExportFormat,string>={pdf:'application/pdf',html:'text/html;charset=utf-8',json:'application/json',
-  'diagnostic-json':'application/json',dxf:'image/vnd.dxf','bom-csv':'text/csv;charset=utf-8',step:'model/step'};
+  'diagnostic-json':'application/json',dxf:'image/vnd.dxf','bom-csv':'text/csv;charset=utf-8',step:'model/step',scad:'text/plain;charset=utf-8'};
 
 export async function fileHash(bytes:ArrayBuffer){
   const digest=await crypto.subtle.digest('SHA-256',bytes);

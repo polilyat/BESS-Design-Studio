@@ -16,6 +16,7 @@ export function DeliveryPanel({snapshot,download,locked,receipt,role,personal}:{
       <label>Phiên bản cần xuất<input type="number" min={0} max={snapshot.revision} step={1} value={revision} onChange={e=>setRevision(e.target.value)}/></label>
       <label>Định dạng hồ sơ<select value={format} onChange={e=>setFormat(e.target.value as ExportFormat)}>
         <option value="html">Báo cáo HTML</option><option value="pdf">Báo cáo PDF</option>
+        <option value="step">Cụm cơ khí STEP</option><option value="scad">Khối tham số OpenSCAD</option>
         <option value="json">Hồ sơ JSON</option><option value="dxf">Bản vẽ DXF</option><option value="bom-csv">Bảng vật tư CSV</option>
       </select></label>
     </div>

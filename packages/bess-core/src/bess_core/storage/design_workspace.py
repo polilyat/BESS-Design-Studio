@@ -76,7 +76,7 @@ class Decide(AtRevision):
 
 
 class Export(AtRevision):
-    format: Literal["json", "html", "pdf", "diagnostic-json", "dxf", "bom-csv", "step"]
+    format: Literal["json", "html", "pdf", "diagnostic-json", "dxf", "bom-csv", "step", "scad"]
     source_revision: Annotated[int, Field(ge=0)] | None = None
 
 
@@ -582,6 +582,9 @@ def export(snapshot, fmt):
         return {"filename": base + ".pdf", "content": b64encode(pdf).decode("ascii"), "encoding": "base64"}
     if fmt == "bom-csv":
         return {"filename": base + "-BOM.csv", "content": export_cad_bom(snapshot)}
+    if fmt == "scad":
+        from ..design_workspace_scad import export_workspace_scad
+        return {"filename": f"{base}-CAD{snapshot['cadRevision']}.scad", "content": export_workspace_scad(snapshot)}
     if fmt == "step":
         from ..design_workspace_step import export_workspace_step
         return {"filename": base + "-CAD" + str(snapshot["cadRevision"]) + ".step",

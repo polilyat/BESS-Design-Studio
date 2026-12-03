@@ -253,6 +253,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,in
         <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedDrawing} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất mặt bằng theo tọa độ mm của bản đã lưu'} onClick={()=>void download('dxf')}>Xuất DXF</button>
         <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedBom} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất số lượng theo bản đã lưu'} onClick={()=>void download('bom-csv')}>Xuất BOM (CSV)</button>
         <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedSolids} title="Xuất cụm cơ khí với tọa độ lắp và đơn vị mm" onClick={()=>void download('step')}>Xuất STEP</button>
+        <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedSolids} title="Xuất các khối hộp tham số ở tọa độ lắp, đơn vị mm" onClick={()=>void download('scad')}>Xuất OpenSCAD</button>
       </div>}
       <span className="mono">{design.caseId}</span></header>
       <EngineeringViewer design={design} analysis={analysis??null} selection={displayedSelection} mode={mode} onSelect={choose} onMoveRoutePoint={move}
