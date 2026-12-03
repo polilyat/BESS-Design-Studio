@@ -8,6 +8,7 @@ from importlib.util import find_spec
 from time import sleep
 from uuid import uuid4
 
+from ..integrations.simscape import thermal_runtime_available
 from ..integrations.workspace_solver import cleanup_openfoam, native_poiseuille_available
 from ..workspace_cases import CASES as REFERENCES, REGISTERED_CASES
 from ..storage.postgres import ProjectDatabase
@@ -41,9 +42,11 @@ def docker_image_available(image):
         return False
 
 
-def available_cases(requested):
+def available_cases(requested=CASES, *, diagnose_matlab=False):
     engines = {REFERENCES[case].engine for case in requested if case in REFERENCES}
-    available = {"simscape"}  # Explicitly requested MATLAB workers report toolbox/licence failures.
+    available = set()
+    if "simscape" in requested and (diagnose_matlab or thermal_runtime_available()):
+        available.add("simscape")
     if engines & {"scipy", "ngspice", "ngspice-openfoam"}:
         if find_spec("scipy") and find_spec("numpy"):
             available.add("scipy")
@@ -57,7 +60,7 @@ def available_cases(requested):
     if "openfoam" in engines and (native_poiseuille_available() or os.access("/openfoam/run", os.X_OK)
                                   or docker_image_available("bess-studio-openfoam:local")):
         available.add("openfoam")
-    return tuple(case for case in requested if case == "import" or REFERENCES[case].engine in available)
+    return tuple(case for case in requested if case in {"illustrative", "import"} or REFERENCES[case].engine in available)
 
 
 def pending(cases, worker_id):
@@ -84,8 +87,8 @@ def pending(cases, worker_id):
     return True
 
 
-def serve(cases):
-    cases = available_cases(cases)
+def serve(cases=None):
+    cases = available_cases(CASES if cases is None else cases, diagnose_matlab=cases is not None)
     worker_id = uuid4()
     logger.warning("Workspace solver worker %s started for %s", worker_id, ", ".join(cases))
     while True:

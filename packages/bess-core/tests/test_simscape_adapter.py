@@ -21,3 +21,27 @@ def test_simscape_normalizes_units_and_flags_missing_experiment():
     rows[4][0] = 7
     with pytest.raises(DesignError, match="lưới thời gian"):
         result(data, rows, {"version": "R2026b"})
+
+
+@pytest.mark.parametrize(("status", "stdout", "expected"), [
+    (1, b"License checkout failed", False),
+    (0, b"", False),
+    (0, b"BESS_THERMAL_RUNTIME_READY\n", True),
+])
+def test_thermal_capability_requires_a_successful_toolbox_probe(monkeypatch, tmp_path, status, stdout, expected):
+    import subprocess
+    from bess_core.integrations import simscape
+    from bess_core.server import workspace_solver
+
+    exe = tmp_path / "matlab"
+    monkeypatch.setattr(simscape, "matlab_executable", lambda: exe)
+
+    def run(args, **options):
+        assert args[0] == str(exe) and args[-2] == "-batch" and options["timeout"] > 0
+        assert "batteryModule(" in args[-1] and "load_system('fl_lib')" in args[-1]
+        return subprocess.CompletedProcess(args, status, stdout=stdout)
+
+    monkeypatch.setattr(simscape.subprocess, "run", run)
+    cases = workspace_solver.available_cases(("illustrative", "simscape", "import"))
+    assert ("simscape" in cases) == expected
+    assert {"illustrative", "import"} <= set(cases)

@@ -304,12 +304,13 @@ def test_workspace_poiseuille_runs_native_without_docker(monkeypatch):
 
 
 @pytest.mark.skipif(not os.environ.get("BESS_TEST_POSTGRES_DSN"), reason="External PostgreSQL QA DSN required")
-def test_new_import_routing_isolated_from_old_workers(monkeypatch):
+def test_unfiltered_worker_preserves_matlab_jobs_and_routes_imports(monkeypatch, tmp_path):
     from fastapi.testclient import TestClient
     from bess_core.server.api import app
     from bess_core.server.auth import bootstrap, start_session
     from bess_core.server.database import connect, migrate
-    from bess_core.server.workspace_solver import pending
+    import sys
+    from bess_core.server import __main__ as cli, workspace_solver as worker
     from bess_core.storage.solver_queue import PORTABLE_IMPORT
 
     monkeypatch.setenv("BESS_POSTGRES_DSN", os.environ["BESS_TEST_POSTGRES_DSN"])
@@ -328,6 +329,28 @@ def test_new_import_routing_isolated_from_old_workers(monkeypatch):
         assert response.status_code == 200, response.text
         return response.json()
 
+    # Default service handles ordinary jobs, leaving MATLAB tickets for a compatible host.
+    monkeypatch.setenv("BESS_MATLAB_EXE", str(tmp_path / "missing-matlab"))
+
+    class Idle(Exception):
+        pass
+
+    def stop_when_idle(_duration):
+        raise Idle
+
+    monkeypatch.setattr(worker, "sleep", stop_when_idle)
+    monkeypatch.setattr(sys, "argv", ["worker", "workspace-solver-worker"])
+    matlab = call("start_solver_job", request("simscape", timeoutSeconds=120))
+    illustrative = call("start_solver_job", request("illustrative"))
+    with pytest.raises(Idle):
+        cli.main()
+    assert call("get_solver_job", {"runId": illustrative["runId"]})["state"] == "succeeded"
+    with connect() as conn:
+        ticket = conn.execute("SELECT worker_id FROM workspace_solver_dispatch WHERE run_id=%s",
+                              (matlab["runId"],)).fetchone()
+        assert ticket and ticket["worker_id"] is None
+    assert call("get_solver_job", {"runId": matlab["runId"]})["state"] == "queued"
+
     for engine, dispatch in (("scipy", PORTABLE_IMPORT), ("simscape", "import")):
         value = json.dumps(workspace_solver.illustrative() | {"solver": engine}, ensure_ascii=False)
         imported = {"schemaVersion": 1, "sourceLocator": "QA result", "measurementBoundary": "2 cells",
@@ -342,7 +365,15 @@ def test_new_import_routing_isolated_from_old_workers(monkeypatch):
                 # Older releases have a fixed SQL claim set.
                 assert not conn.execute("SELECT 1 FROM workspace_solver_dispatch WHERE run_id=%s AND case_id=ANY(%s)",
                                         (started["runId"], ["illustrative", "import", "simscape", "openfoam"])).fetchone()
-        assert pending(("import",), uuid4())
+        with pytest.raises(Idle):
+            cli.main()
         job = call("get_solver_job", {"runId": started["runId"]})
         assert job["state"] == "succeeded" and job["result"]["solver"] == engine and job["solverRun"] is False
         assert job["executionMode"] == "external-worker" and job["workerId"]
+
+    # Explicit selection is also the diagnostic path on a host missing the toolbox or licence.
+    monkeypatch.setattr(sys, "argv", ["worker", "workspace-solver-worker", "--cases", "simscape"])
+    with pytest.raises(Idle):
+        cli.main()
+    job = call("get_solver_job", {"runId": matlab["runId"]})
+    assert job["state"] == "failed" and job["error"]["code"] == "runtime_missing"

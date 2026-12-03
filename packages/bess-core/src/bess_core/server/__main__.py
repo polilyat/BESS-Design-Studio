@@ -22,9 +22,9 @@ def main():
         uvicorn.run("bess_core.server.api:app", host=os.getenv("BESS_API_HOST", "0.0.0.0"),
                     port=int(os.getenv("BESS_API_PORT", "8080")), access_log=False)
     elif args.service == "workspace-solver-worker":
-        from .workspace_solver import CASES, serve
+        from .workspace_solver import serve
 
-        serve(args.cases or CASES)
+        serve(args.cases)
     else:
         from .jobs import work
 
