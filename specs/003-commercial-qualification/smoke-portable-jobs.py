@@ -40,7 +40,7 @@ def run_case(page, rpc, head, case_id, engine, output):
     submitted = response.value.json()
     assert response.value.ok and submitted["caseId"] == case_id, submitted
     run_id = submitted["runId"]
-    details = panel.locator(".solver-job-details", has=panel.get_by_text(run_id, exact=True))
+    details = panel.locator(f'[aria-label="Lượt tính {run_id}"]')
     state = details.locator("p strong").first
     expect(state).to_have_text(re.compile(r"^(Có kết quả|Lỗi|Đã hủy)$"), timeout=250_000)
     job = rpc("get_solver_job", {"runId": run_id})
