@@ -72,3 +72,13 @@ Từ gốc repo, chạy lệnh dưới đây bằng Python có Playwright. Thay 
 ```sh
 python3 specs/003-commercial-qualification/catalog-audit.py --assets apps/desktop/dist --core-python packages/bess-core/.venv/bin/python --chromium /usr/bin/chromium --output evidence/catalog-audit.json
 ```
+
+### Kiểm thao tác trên giao diện Native Studio
+
+Dùng Python có các phụ thuộc của core, server và Playwright. Trỏ `BESS_TEST_POSTGRES_DSN` tới một database thử nghiệm độc lập. Trình kiểm tạo tài khoản thử, đọc và ghi qua Desktop và Studio API, kiểm mã dùng một lần rồi chuyển dự án qua giao diện. Trên Linux, Chromium gọi bridge IPC trong tiến trình kiểm thử. Phiên được giữ trong bộ nhớ; các phép thử Windows/WebView2 và lưu thông tin xác thực Windows thuộc Q05.
+
+```sh
+python3 specs/003-commercial-qualification/native-catalog-audit.py --assets apps/desktop/dist --chromium /usr/bin/chromium --output evidence/native-catalog-audit.json
+```
+
+[Đối chiếu 145 ID](native-action-matrix.csv) · [Biên nhận hành động Native Studio](native-catalog-audit.json)

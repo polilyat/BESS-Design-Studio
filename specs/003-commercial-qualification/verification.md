@@ -14,6 +14,8 @@ Tại commit `804718e`, hồi quy OCR, luồng OEM scan và kiểm C1 cho 11 đ�
 
 Chromium đã đối chiếu 224/224 ID với danh mục gốc trên renderer SHA-256 `bd1ba1ee64d1b2fa2c1d2fc2cbab3935e6f37ddd506af01d09115fab8f3f6d96`. Trong workspace cục bộ, cả 12 nút mở trực tiếp và 67 nút mở nghiệp vụ liên quan đều tới đúng bảng hoặc viewer hiển thị. 145 ID còn thiếu đường mở. Riêng bảng dự án và panel khôi phục mở đúng từ UI-04 và OP-07. Trình kiểm ma trận cũng từ chối cả bảy bản sửa negative control gồm thiếu ID, trùng ID, đổi thao tác, đổi nguồn bằng chứng, scope sai, thiếu đường vào và thiếu tiêu chí chấp nhận. [Chạy lại trên candidate](quickstart.md)
 
+Trong số 145 ID thiếu đường mở ở workspace cục bộ, đã khảo sát nguồn cho 102 ID thuộc AC, UI, KG, RG và WF. Chromium đã thực hiện 16 thao tác trên giao diện Native Studio với bridge IPC và PostgreSQL thử nghiệm. Có 9 thao tác tài khoản/dự án, 2 thao tác bố cục, 3 thao tác đồ thị và 2 thao tác hồ sơ. 86 ID có manh mối từ mã nguồn và 43 ID ngoài lượt khảo sát này. Từng quan sát và điều kiện nằm trong [bảng thao tác native](native-action-matrix.csv) và [biên nhận theo ID](native-catalog-audit.json).
+
 Master spec ghi mốc lịch sử 435/449 core, 45/45 desktop, 10/10 ca. Việc kết luận trên candidate hiện tại cần commit, hash renderer/sidecar, log, JUnit, receipt xuất và kết quả độc lập của lần chạy đó. Kết quả mở đường trong danh mục chỉ chứng minh điều hướng. Trạng thái hành động cần được đối chiếu riêng với từng ca dương/âm trong ma trận.
 
 ## Điều kiện nghiệm thu còn mở
