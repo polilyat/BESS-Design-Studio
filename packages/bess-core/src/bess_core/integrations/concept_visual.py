@@ -55,6 +55,13 @@ def execute(fixtures: Path, manifest: dict, output: Path, *, cancelled=None):
                "detail": "Cần ảnh hoặc bản vẽ đúng biến thể và nhận xét đối chiếu. Ảnh render là bằng chứng hình học của bản concept."}]
     result = {"metrics": {"artifactCount": len(receipt["files"]), "hasFreeCad": int(bool(receipt["freeCad"]))},
               "checks": checks, "artifactSha256": receipt["sha256"]}
+    if mesh := receipt.get("openScad"):
+        result["metrics"].update(meshComponents=mesh["meshComponents"], reopenedSolids=mesh["reopenedSolids"])
+        result["checks"].append({"id": "visual.openscad", "label": "Mở lại hình học trong OpenSCAD",
+                                 "status": mesh["status"],
+                                 "detail": ("Lưới kín giữ kích thước bao, số thành phần và thể tích."
+                                            if mesh["meshClosed"] else
+                                            "Lưới có mặt hở. Đã kiểm kích thước bao và số thành phần; chưa đủ cơ sở tính thể tích.")})
     if preview:
         result["preview"] = preview
     return result
