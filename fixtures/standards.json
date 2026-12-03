@@ -1,0 +1,292 @@
+[
+  {
+    "id": "vn-pccc-law",
+    "title": "Luật Phòng cháy, chữa cháy và cứu nạn, cứu hộ",
+    "authority": "Quốc hội Việt Nam",
+    "edition": "55/2024/QH15 · hiệu lực 01/07/2025",
+    "scope": "Khung nghĩa vụ PCCC và CNCH theo công năng, phân loại và phạm vi dự án.",
+    "url": "https://vanban.chinhphu.vn/?classid=1&docid=212483&pageid=27160&typegroupid=3",
+    "evidence": "Phân loại công trình, hồ sơ thiết kế và hồ sơ thẩm định hoặc nghiệm thu theo phạm vi áp dụng.",
+    "category": "vietnam-regulation"
+  },
+  {
+    "id": "vn-pccc-decree",
+    "title": "Quy định chi tiết thi hành Luật PCCC và CNCH",
+    "authority": "Chính phủ Việt Nam",
+    "edition": "105/2025/NĐ-CP · hiệu lực 01/07/2025",
+    "scope": "Chi tiết nghĩa vụ và thủ tục PCCC theo nhóm công trình. Đọc cùng nghị định sửa đổi.",
+    "url": "https://vanban.chinhphu.vn/?classid=0&docid=213702&pageid=27160",
+    "evidence": "Danh mục điều khoản, căn cứ phân loại và hồ sơ do người phụ trách xác nhận.",
+    "category": "vietnam-regulation"
+  },
+  {
+    "id": "vn-pccc-decree-amendment",
+    "title": "Sửa đổi một số điều của Nghị định 105/2025/NĐ-CP",
+    "authority": "Chính phủ Việt Nam",
+    "edition": "347/2026/NĐ-CP · hiệu lực 15/09/2026",
+    "scope": "Các điều khoản sửa đổi dùng để lập danh mục PCCC hiện hành.",
+    "url": "https://vanban.chinhphu.vn/?classid=1&docid=219411&pageid=27160",
+    "evidence": "Dấu vết cập nhật các điều khoản bị sửa đổi và hồ sơ áp dụng đúng thời điểm.",
+    "category": "vietnam-regulation"
+  },
+  {
+    "id": "vn-building-fire",
+    "title": "An toàn cháy cho nhà và công trình",
+    "authority": "Bộ Xây dựng",
+    "edition": "QCVN 06:2022/BXD + Sửa đổi 1:2023 · 92/2026/VBHN-TT-BXD",
+    "scope": "Xác định phạm vi theo công năng và vị trí lắp, kể cả ngoại lệ cho công trình có công năng đặc biệt.",
+    "url": "https://moc.gov.vn/vn/Pages/ChiTietVanBan.aspx?TypeVB=2&vID=5126",
+    "evidence": "Phân loại, bản vẽ mặt bằng, lối thoát, tiếp cận và hồ sơ thiết kế PCCC theo điều khoản áp dụng.",
+    "category": "vietnam-regulation"
+  },
+  {
+    "id": "vn-fire-equipment",
+    "title": "Trang bị, bố trí phương tiện PCCC và CNCH cho nhà và công trình",
+    "authority": "Bộ Công an",
+    "edition": "QCVN 10:2025/BCA · hiệu lực 30/12/2025",
+    "scope": "Trang bị và bố trí phương tiện PCCC, CNCH trong phạm vi quy chuẩn.",
+    "url": "https://bocongan.gov.vn/media/bca-media/photo-library-20251110155406-e36ad391-7af8-419c-acc8-9cad52ed4749-thong-tu-103-2025.pdf",
+    "evidence": "Danh mục thiết bị, bản vẽ bố trí và hồ sơ thử nghiệm hoặc bàn giao theo công năng đã xác định.",
+    "category": "vietnam-regulation"
+  },
+  {
+    "id": "vn-electrical-safety",
+    "title": "Quy chuẩn kỹ thuật quốc gia về an toàn điện",
+    "authority": "Bộ Công Thương",
+    "edition": "QCVN 25:2025/BCT · hiệu lực 08/08/2025",
+    "scope": "An toàn điện theo phạm vi quy chuẩn và hồ sơ dự án.",
+    "url": "https://moit.gov.vn/tin-tuc/thong-bao/bo-cong-thuong-ban-hanh-thong-tu-quy-chuan-ky-thuat-quoc-gia-ve-an-toan-dien.html",
+    "evidence": "Hồ sơ an toàn, biện pháp làm việc và bằng chứng kiểm tra theo điều khoản áp dụng.",
+    "category": "vietnam-regulation"
+  },
+  {
+    "id": "vn-grid-bess",
+    "title": "Yêu cầu kỹ thuật đối với hệ thống pin lưu trữ",
+    "authority": "Bộ Công Thương",
+    "edition": "38/VBHN-BCT · Điều 44 · 2025",
+    "scope": "Đấu nối, chế độ điện áp và tần số, điều khiển, giám sát và bảo vệ theo phạm vi dự án.",
+    "url": "https://moit.gov.vn/upload/2005517/20250812/VBHN_so_38__Hop_nhat_TT_05_2025_TT-BCT_va_TT_46_2025_TT-BCT___N__clean_12_8_2025_b91b5.pdf",
+    "evidence": "Điểm đấu nối, định mức PCS, mô hình hệ thống điện, thỏa thuận đấu nối và số đo hoặc thử nghiệm phù hợp.",
+    "category": "vietnam-regulation"
+  },
+  {
+    "id": "vn-standard-applicability",
+    "title": "Luật Tiêu chuẩn và quy chuẩn kỹ thuật",
+    "authority": "Văn phòng Quốc hội",
+    "edition": "56/VBHN-VPQH · Điều 10b · sửa đổi có hiệu lực 01/01/2026",
+    "scope": "Tiêu chuẩn quốc gia áp dụng tự nguyện. Phần được viện dẫn trong quy chuẩn kỹ thuật hoặc văn bản quy phạm pháp luật trở thành bắt buộc.",
+    "url": "https://congbao.chinhphu.vn/van-ban/van-ban-hop-nhat-so-56-vbhn-vpqh-45845.htm",
+    "evidence": "Nguồn viện dẫn, điều khoản và căn cứ chấp nhận tiêu chuẩn trong hồ sơ dự án.",
+    "category": "vietnam-regulation"
+  },
+  {
+    "id": "tcvn-14499-5-1",
+    "title": "Xem xét về an toàn đối với EES tích hợp lưới điện",
+    "authority": "Bộ Khoa học và Công nghệ",
+    "edition": "TCVN 14499-5-1:2025 · tương đương IEC 62933-5-1:2024",
+    "scope": "Yêu cầu kỹ thuật chung khi đánh giá an toàn hệ thống lưu trữ điện nối lưới.",
+    "url": "https://tcvn.gov.vn/quyet-dinh-so-2904-qd-bkhcn-cong-bo-tieu-chuan-quoc-gia/25/11/2025/",
+    "evidence": "Đánh giá rủi ro và hồ sơ tích hợp theo phạm vi tiêu chuẩn đã được chọn.",
+    "category": "vietnam-standard"
+  },
+  {
+    "id": "tcvn-14499-5-2",
+    "title": "Yêu cầu an toàn đối với EES điện hóa tích hợp lưới",
+    "authority": "Bộ Khoa học và Công nghệ",
+    "edition": "TCVN 14499-5-2:2025 · tương đương IEC 62933-5-2:2020",
+    "scope": "An toàn vòng đời của hệ thống lưu trữ điện hóa nối lưới.",
+    "url": "https://tieuchuan.vsqi.gov.vn/tieuchuan/view?sohieu=TCVN+14499-5-2%3A2025",
+    "evidence": "Đánh giá rủi ro hệ thống, cấu hình OEM và chứng từ hoặc thử nghiệm cho đúng cấu hình.",
+    "category": "vietnam-standard"
+  },
+  {
+    "id": "tcvn-14499-5-3",
+    "title": "An toàn khi sửa đổi ngoài kế hoạch EES điện hóa",
+    "authority": "Bộ Khoa học và Công nghệ",
+    "edition": "TCVN 14499-5-3:2025 · tương đương IEC 62933-5-3:2023",
+    "scope": "Thay đổi ngoài kế hoạch của hệ thống điện hóa nối lưới theo phạm vi đã chọn.",
+    "url": "https://tieuchuan.vsqi.gov.vn/tieuchuan/view?sohieu=TCVN+14499-5-3%3A2025",
+    "evidence": "Hồ sơ thiết kế trước và sau sửa đổi, đánh giá tác động và bằng chứng xác nhận lại.",
+    "category": "vietnam-standard"
+  },
+  {
+    "id": "tcvn-14499-5-4",
+    "title": "Phương pháp và quy trình thử nghiệm an toàn EES lithium-ion",
+    "authority": "Bộ Khoa học và Công nghệ",
+    "edition": "TCVN 14499-5-4:2025",
+    "scope": "Phương pháp thử an toàn cho hệ thống EES tích hợp lưới sử dụng pin lithium-ion.",
+    "url": "https://tcvn.gov.vn/quyet-dinh-so-2904-qd-bkhcn-cong-bo-tieu-chuan-quoc-gia/25/11/2025/",
+    "evidence": "Hồ sơ thử nghiệm phù hợp cấu hình, phạm vi và bản tiêu chuẩn được dự án chấp nhận.",
+    "category": "vietnam-standard"
+  },
+  {
+    "id": "tcvn-7447-5-52",
+    "title": "Hệ thống đi dây trong lắp đặt điện hạ áp",
+    "authority": "Bộ Khoa học và Công nghệ",
+    "edition": "TCVN 7447-5-52:2010",
+    "scope": "Lựa chọn, lắp đặt hệ thống đi dây trong phạm vi tiêu chuẩn được chấp nhận.",
+    "url": "https://tieuchuan.vsqi.gov.vn/tieuchuan/view?sohieu=TCVN+7447-5-52%3A2010",
+    "evidence": "Tiết diện, vật liệu, điều kiện đặt cáp, bó cáp, nhiệt độ và sụt áp theo mạch thực.",
+    "category": "vietnam-standard"
+  },
+  {
+    "id": "iso-668",
+    "title": "Phân loại, kích thước và định mức container hàng series 1",
+    "authority": "ISO",
+    "edition": "ISO 668:2020 + Amd 1:2022",
+    "scope": "Khung kích thước ngoài và định mức container hàng. Tham chiếu hình học concept 40HC.",
+    "url": "https://www.iso.org/standard/76912.html",
+    "evidence": "Bản vẽ và đo kiểm vỏ container đúng model và phiên bản trước khi kiểm tra lắp đặt.",
+    "category": "international-standard"
+  },
+  {
+    "id": "iso-1496-1",
+    "title": "Đặc tính và thử nghiệm container hàng thông dụng series 1",
+    "authority": "ISO",
+    "edition": "ISO 1496-1:2013 + Amd 1:2016 + Amd 2:2024",
+    "scope": "Kích thước trong và thử nghiệm container hàng thông dụng theo phạm vi tiêu chuẩn.",
+    "url": "https://www.iso.org/standard/59672.html",
+    "evidence": "Bản vẽ nhà sản xuất, hồ sơ container và dữ liệu kết cấu khi cấu hình vỏ được sửa đổi.",
+    "category": "international-standard"
+  },
+  {
+    "id": "iec-62933-5-2",
+    "title": "An toàn EES điện hóa tích hợp lưới",
+    "authority": "IEC",
+    "edition": "IEC 62933-5-2:2025 · ấn bản 2",
+    "scope": "An toàn hệ thống lưu trữ điện hóa nối lưới theo bản IEC quốc tế.",
+    "url": "https://webstore.iec.ch/en/publication/68297",
+    "evidence": "Đánh giá nguy cơ, tài liệu bảo vệ hệ thống và bằng chứng phù hợp đúng phiên bản.",
+    "category": "international-standard"
+  },
+  {
+    "id": "iec-62933-5-4",
+    "title": "Thử nghiệm an toàn EES lithium-ion nối lưới",
+    "authority": "IEC",
+    "edition": "IEC 62933-5-4:2026",
+    "scope": "Phương pháp và quy trình thử nghiệm an toàn hệ thống nối lưới dùng pin lithium-ion.",
+    "url": "https://webstore.iec.ch/en/publication/67442",
+    "evidence": "Báo cáo thử có định danh hệ thống, phiên bản tiêu chuẩn và phạm vi cấu hình.",
+    "category": "international-standard"
+  },
+  {
+    "id": "iec-62619",
+    "title": "An toàn cell và pin lithium công nghiệp",
+    "authority": "IEC",
+    "edition": "IEC 62619:2022 · ấn bản 2",
+    "scope": "Yêu cầu và thử nghiệm an toàn cho cell và pin thứ cấp dùng trong công nghiệp, kể cả ứng dụng cố định.",
+    "url": "https://webstore.iec.ch/en/publication/64073",
+    "evidence": "Báo cáo thử hoặc chứng từ cho đúng cell và bộ pin OEM, phù hợp phạm vi tiêu chuẩn.",
+    "category": "international-standard"
+  },
+  {
+    "id": "iec-63056",
+    "title": "An toàn cell và pin lithium dùng trong hệ thống lưu trữ điện",
+    "authority": "IEC",
+    "edition": "IEC 63056:2020 + COR1:2021",
+    "scope": "Yêu cầu an toàn cho cell và pin lithium thứ cấp dùng trong ESS.",
+    "url": "https://webstore.iec.ch/en/publication/29224",
+    "evidence": "Báo cáo thử nghiệm và thông số cell hoặc pack đúng cấu hình OEM.",
+    "category": "international-standard"
+  },
+  {
+    "id": "iec-60364-5-52",
+    "title": "Lựa chọn và lắp đặt hệ thống đi dây hạ áp",
+    "authority": "IEC",
+    "edition": "IEC 60364-5-52:2009 + AMD1:2024",
+    "scope": "Chọn và lắp đặt hệ thống đi dây trong phạm vi hạ áp.",
+    "url": "https://webstore.iec.ch/en/publication/1878",
+    "evidence": "Sơ đồ mạch, chế độ tải, chiều dài, phương pháp lắp, sụt áp và dữ liệu cáp.",
+    "category": "international-standard"
+  },
+  {
+    "id": "iec-60287-1-1",
+    "title": "Tính khả năng mang dòng và tổn hao của cáp điện",
+    "authority": "IEC",
+    "edition": "IEC 60287-1-1:2023",
+    "scope": "Phương trình dòng tải xác lập và tổn hao trong phạm vi phương pháp.",
+    "url": "https://webstore.iec.ch/en/publication/68118",
+    "evidence": "Thông số cáp, cách đặt, điều kiện nhiệt và bằng chứng hiệu chỉnh khi cần.",
+    "category": "international-standard"
+  },
+  {
+    "id": "iec-60364-4-43",
+    "title": "Bảo vệ quá dòng trong lắp đặt điện hạ áp",
+    "authority": "IEC",
+    "edition": "IEC 60364-4-43:2023",
+    "scope": "Bảo vệ dây dẫn khỏi quá dòng theo điều kiện áp dụng của hệ thống điện hạ áp.",
+    "url": "https://webstore.iec.ch/en/publication/28432",
+    "evidence": "Dòng sự cố, đường đặc tính bảo vệ, năng lượng chịu đựng và hồ sơ phối hợp bảo vệ.",
+    "category": "international-standard"
+  },
+  {
+    "id": "iec-60947-2",
+    "title": "Máy cắt hạ áp",
+    "authority": "IEC",
+    "edition": "IEC 60947-2:2024 · ấn bản 6",
+    "scope": "Yêu cầu thiết bị máy cắt trong phạm vi điện áp và ứng dụng của tiêu chuẩn.",
+    "url": "https://webstore.iec.ch/en/publication/66277",
+    "evidence": "Định mức DC/AC, khả năng cắt, cấu hình cực, đặc tính và chứng từ OEM.",
+    "category": "international-standard"
+  },
+  {
+    "id": "nfpa-855",
+    "title": "Lắp đặt hệ thống lưu trữ năng lượng cố định",
+    "authority": "NFPA",
+    "edition": "NFPA 855 · ấn bản 2026",
+    "scope": "Yêu cầu lắp đặt ESS khi được cơ quan hoặc hồ sơ dự án chấp nhận.",
+    "url": "https://www.nfpa.org/codes-and-standards/nfpa-standard-development-process/855",
+    "evidence": "Bản vẽ vị trí, khoảng cách, biện pháp phòng cháy và dữ liệu thử đúng phạm vi được chấp thuận.",
+    "category": "international-standard"
+  },
+  {
+    "id": "ul-9540",
+    "title": "Hệ thống và thiết bị lưu trữ năng lượng",
+    "authority": "UL Standards & Engagement",
+    "edition": "UL 9540 · ấn bản 3 (2023), sửa đổi 07/03/2025",
+    "scope": "Tương thích và an toàn của tổ hợp thiết bị ESS theo cấu hình được đánh giá.",
+    "url": "https://www.shopulstandards.com/ProductDetail.aspx?productId=UL9540",
+    "evidence": "Chứng từ hệ thống và cấu hình được đánh giá, gồm thành phần liên kết phù hợp.",
+    "category": "international-standard"
+  },
+  {
+    "id": "ul-9540a",
+    "title": "Phương pháp thử lan truyền cháy do mất kiểm soát nhiệt trong BESS",
+    "authority": "UL Standards & Engagement",
+    "edition": "UL 9540A · ấn bản 6 công bố 13/03/2026",
+    "scope": "Phương pháp thử theo cấp và ấn bản áp dụng. UL công bố mốc hiệu lực ấn bản 6 là 01/01/2027.",
+    "url": "https://www.ul.com/thecodeauthority/knowledge/understanding-UL-9540A-NFPA-855",
+    "evidence": "Báo cáo phòng thử nghiệm ghi cấp thử, ấn bản, cấu hình và kết quả, đối chiếu với cấu hình dự án.",
+    "category": "international-standard"
+  },
+  {
+    "id": "asme-vv20",
+    "title": "Kiểm tra và xác nhận mô hình số cho CFD và truyền nhiệt",
+    "authority": "ASME",
+    "edition": "ASME V&V 20-2009",
+    "scope": "Phương pháp đánh giá độ chính xác mô phỏng CFD và truyền nhiệt trong phạm vi kiểm chứng.",
+    "url": "https://www.asme.org/codes-standards/find-codes-standards/standard-for-verification-and-validation-in-computational-fluid-dynamics-and-heat-transfer/2009",
+    "evidence": "Dữ liệu đối chiếu độc lập, sai số lưới và bước thời gian, điều kiện biên và độ bất định.",
+    "category": "engineering-reference"
+  },
+  {
+    "id": "nasa-cfd-vv",
+    "title": "Hướng dẫn đánh giá xác nhận CFD",
+    "authority": "NASA Glenn Research Center",
+    "edition": "Validation Assessment · cập nhật 10/02/2021",
+    "scope": "Hướng dẫn hội tụ, bảo toàn và so sánh kết quả CFD với dữ liệu thực nghiệm theo miền sử dụng.",
+    "url": "https://www.grc.nasa.gov/www/wind/valid/tutorial/valassess.html",
+    "evidence": "Nhật ký hội tụ, kết quả kiểm tra bảo toàn và dữ liệu thực nghiệm có sai số đo.",
+    "category": "engineering-reference"
+  },
+  {
+    "id": "nist-fds-smv",
+    "title": "Fire Dynamics Simulator và Smokeview",
+    "authority": "NIST",
+    "edition": "Hướng dẫn dự án FDS-SMV",
+    "scope": "Hướng nghiên cứu ngoại tuyến cho vận chuyển khói và nhiệt với kịch bản cháy được thẩm định.",
+    "url": "https://pages.nist.gov/fds-smv/",
+    "evidence": "Kịch bản, nguồn cháy đo hoặc thẩm định, kiểm tra độ nhạy và hồ sơ thử nghiệm dùng để xác nhận.",
+    "category": "engineering-reference"
+  }
+]

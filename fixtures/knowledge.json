@@ -1,0 +1,160 @@
+{
+  "topics": [
+    {
+      "id": "structure",
+      "label": "Kết cấu và bảo trì"
+    },
+    {
+      "id": "electrical",
+      "label": "Điện và đấu nối"
+    },
+    {
+      "id": "battery",
+      "label": "Pin và điện–nhiệt"
+    },
+    {
+      "id": "fire",
+      "label": "PCCC và an toàn BESS"
+    },
+    {
+      "id": "verification",
+      "label": "Mô phỏng và kiểm chứng"
+    }
+  ],
+  "documents": [
+    {
+      "id": "system-design",
+      "label": "Thiết kế hệ thống BESS",
+      "path": "SYSTEM_DESIGN.md",
+      "summary": "Mô hình fixture, kiến trúc và ca cáp tham chiếu.",
+      "topics": [
+        "structure",
+        "electrical",
+        "verification"
+      ]
+    },
+    {
+      "id": "engineering-workspace",
+      "label": "Hồ sơ kỹ thuật Studio",
+      "path": "docs/ENGINEERING_WORKSPACE.md",
+      "summary": "Định danh thiết bị, bảng Vấn đề và bằng chứng theo revision.",
+      "topics": [
+        "structure",
+        "electrical"
+      ]
+    },
+    {
+      "id": "cad-motion",
+      "label": "Ca STEP và quỹ đạo lắp đặt 40HC",
+      "path": "docs/CAD_MOTION_40HC.md",
+      "summary": "Ca mẫu cho kiểm tra quỹ đạo và khoảng trống bảo trì.",
+      "topics": [
+        "structure",
+        "verification"
+      ]
+    },
+    {
+      "id": "site-review",
+      "label": "Quy tắc PCCC theo địa điểm 40HC",
+      "path": "docs/SITE_RULES_40HC.md",
+      "summary": "Quy trình từ hồ sơ nguồn đã duyệt đến rule được bật trong dự án.",
+      "topics": [
+        "fire",
+        "verification"
+      ]
+    },
+    {
+      "id": "multiphysics",
+      "label": "Tổng quan mô hình đa vật lý",
+      "path": "docs/research/multiphysics_survey/research_memo.md",
+      "summary": "Tách chuyển đổi đầu vào, kiểm chứng solver và xác nhận bằng dữ liệu độc lập.",
+      "topics": [
+        "battery",
+        "verification"
+      ]
+    },
+    {
+      "id": "energy-balance",
+      "label": "Cân bằng năng lượng và tự phóng điện",
+      "path": "docs/research/bess_survey/energy_self_discharge_addendum.md",
+      "summary": "Tổn hao PCS, cáp và phụ tải phụ trợ tại ranh giới đo đã khai báo.",
+      "topics": [
+        "battery",
+        "electrical"
+      ]
+    },
+    {
+      "id": "brosa-2022",
+      "label": "Brosa Planella và cộng sự · mô hình cell lithium-ion",
+      "url": "https://doi.org/10.1088/2516-1083/ac7d31",
+      "summary": "Các lớp mô hình vật lý của cell và giả thiết giảm bậc.",
+      "topics": [
+        "battery",
+        "verification"
+      ]
+    },
+    {
+      "id": "schimpe-2018",
+      "label": "Schimpe và cộng sự · điện–nhiệt BESS container",
+      "url": "https://doi.org/10.1016/j.apenergy.2017.10.129",
+      "summary": "Nghiên cứu trường hợp container 20 ft, với phân tích tổn hao theo linh kiện.",
+      "topics": [
+        "battery",
+        "electrical"
+      ]
+    },
+    {
+      "id": "energetic-d21",
+      "label": "ENERGETIC D2.1 · mô hình pin và làm mát",
+      "url": "https://energeticproject.eu/wp-content/uploads/2024/06/D2.1-Benchmark-of-multiphysics-models-of-battery-systems-including-cooling.pdf",
+      "summary": "Báo cáo dự án về lựa chọn mô hình đa vật lý và yêu cầu dữ liệu.",
+      "topics": [
+        "battery",
+        "verification"
+      ]
+    }
+  ],
+  "standards": {
+    "structure": [
+      "iso-668",
+      "iso-1496-1"
+    ],
+    "electrical": [
+      "vn-electrical-safety",
+      "vn-grid-bess",
+      "tcvn-7447-5-52",
+      "iec-60364-5-52",
+      "iec-60287-1-1",
+      "iec-60364-4-43",
+      "iec-60947-2"
+    ],
+    "battery": [
+      "tcvn-14499-5-1",
+      "tcvn-14499-5-2",
+      "tcvn-14499-5-3",
+      "tcvn-14499-5-4",
+      "iec-62933-5-2",
+      "iec-62933-5-4",
+      "iec-62619",
+      "iec-63056"
+    ],
+    "fire": [
+      "vn-pccc-law",
+      "vn-pccc-decree",
+      "vn-pccc-decree-amendment",
+      "vn-building-fire",
+      "vn-fire-equipment",
+      "vn-standard-applicability",
+      "nfpa-855",
+      "ul-9540",
+      "ul-9540a",
+      "tcvn-14499-5-2",
+      "iec-62933-5-2"
+    ],
+    "verification": [
+      "asme-vv20",
+      "nasa-cfd-vv",
+      "nist-fds-smv"
+    ]
+  }
+}
