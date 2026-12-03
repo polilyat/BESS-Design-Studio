@@ -264,3 +264,24 @@ def test_membership_api_and_project_bound_mcp(monkeypatch):
     assert mcp("tools/call", {"name": "get_c1_review"})["result"]["structuredContent"] == approved
     stale = mcp("tools/call", {"name": "export_c1_review", "arguments": {"expectedRevision": 0, "format": "html"}})
     assert stale["result"]["isError"] and stale["result"]["structuredContent"]["code"] == "revision_conflict"
+
+    # A reviewer who stays signed in loses this project's reads and exports immediately.
+    other = client.post("/v1/projects", headers=headers(reviewer_token), json={"title": "Independent project"}).json()["id"]
+    members_url = f"/v1/projects/{project}/members"
+    reviewer_url = f"{members_url}/{reviewer_id}"
+    assert any(row["id"] == reviewer_id for row in client.get(members_url, headers=admin_headers).json())
+    for token in (editor_token, reviewer_token, outsider_token):
+        assert client.get(members_url, headers=headers(token)).status_code == 403
+        assert client.delete(reviewer_url, headers=headers(token)).status_code == 403
+    owner_id = client.get("/v1/auth/session", headers=admin_headers).json()["id"]
+    assert client.delete(f"{members_url}/{owner_id}", headers=admin_headers).status_code == 409
+    assert client.put(f"{members_url}/{owner_id}", headers=admin_headers, json={"role": "viewer"}).status_code == 409
+    assert client.delete(reviewer_url, headers=admin_headers).json() == {"removed": True}
+    assert client.delete(reviewer_url, headers=admin_headers).json() == {"removed": False}
+    for name, args in [("get_c1_review", {}), ("export_c1_review", {"expectedRevision": 1, "format": "html"})]:
+        assert client.post(endpoint + name, json=args, headers=headers(reviewer_token)).status_code == 403
+        result = mcp("tools/call", {"name": name, "arguments": args})["result"]
+        assert result["isError"] and result["structuredContent"]["code"] == "forbidden"
+    assert client.get("/v1/auth/session", headers=headers(reviewer_token)).status_code == 200
+    assert client.get(f"/v1/projects/{other}/version", headers=headers(reviewer_token)).status_code == 200
+    assert client.post(endpoint + "get_c1_review", json={}, headers=headers(viewer_token)).json()["decision"] == approved["decision"]
