@@ -190,7 +190,7 @@ def review(page, base, fixture, ready, evidence_dir=None):
     final = rpc("get_design_workspace")
     assert [row["action"] for row in final["decisions"]] == expected
     args = {"expectedRevision": final["revision"]}
-    exported = {fmt: rpc("export_design_workspace", args | {"format": fmt}) for fmt in ("json", "html")}
+    exported = {fmt: rpc("export_design_workspace", args | {"format": fmt}) for fmt in ("json", "html", "dxf")}
     record = json.loads(exported["json"]["content"])
     html = exported["html"]["content"]
     assert json.loads(unescape(re.search(r"<pre>(.*?)</pre>", html, re.DOTALL)[1])) == record == final
