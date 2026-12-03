@@ -135,6 +135,7 @@ dependencies = [
 battery = [
     { name = "numpy" },
     { name = "pybamm" },
+    { name = "scipy" },
 ]
 build = [
     { name = "mujoco" },
@@ -142,6 +143,10 @@ build = [
 ]
 dev = [
     { name = "pytest" },
+]
+numerical = [
+    { name = "numpy" },
+    { name = "scipy" },
 ]
 server = [
     { name = "argon2-cffi" },
@@ -167,12 +172,17 @@ requires-dist = [
 battery = [
     { name = "numpy", specifier = ">=2,<3" },
     { name = "pybamm", specifier = "==26.10.1.1" },
+    { name = "scipy", specifier = ">=1.15,<2" },
 ]
 build = [
     { name = "mujoco", specifier = "==3.9.0" },
     { name = "pyinstaller", specifier = "==6.16.0" },
 ]
 dev = [{ name = "pytest", specifier = ">=8,<10" }]
+numerical = [
+    { name = "numpy", specifier = ">=2,<3" },
+    { name = "scipy", specifier = ">=1.15,<2" },
+]
 server = [
     { name = "argon2-cffi", specifier = ">=25.1,<26" },
     { name = "fastapi", specifier = ">=0.115,<1" },
