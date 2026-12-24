@@ -8,6 +8,8 @@ HERE = Path(__file__).resolve().parent
 INVENTORY = HERE.parent / "002-bess-commercial" / "screen-inventory.csv"
 BASELINE = "5f777e131ae6ef82e40d4e32671dd66ffcd5335a"
 SCOPES = {"v1", "conditional", "reference", "deferred"}
+MAIN_EVIDENCE = {"verified-windows", "observed-linux", "route-direct", "route-related",
+                 "code-only", "unverified", "gap"}
 INVENTORY_COLUMNS = {"group": "Nhóm", "feature": "Chức năng", "action": "Thao tác trên mẫu",
                      "expected_in_inventory": "Phản hồi mẫu"}
 QA_COLUMNS = {"action": "action", "baseline_status": "status", "baseline_entry": "entry",
@@ -41,7 +43,8 @@ def compare(rows, source, fields):
 def validate(matrix, coverage):
     case_fields = ("qualification_case", "proposed_entry", "test_input", "negative_control",
                    "acceptance", "evidence_locator", "scope_decision", "action_status")
-    fields = {*INVENTORY_COLUMNS, *QA_COLUMNS, *case_fields, "proposed_scope", "owner_role", "deferral_or_limit"}
+    fields = {*INVENTORY_COLUMNS, *QA_COLUMNS, *case_fields, "proposed_scope", "owner_role", "deferral_or_limit",
+              "scope_reason", "main_evidence"}
     rows = read_rows(matrix, "id", fields)
     compare(rows, read_rows(INVENTORY, "Mã", INVENTORY_COLUMNS.values()), INVENTORY_COLUMNS)
     if len(rows) != 224:
@@ -53,7 +56,9 @@ def validate(matrix, coverage):
         status = row["baseline_status"]
         if scope not in SCOPES or status not in {"implemented", "partial", "blocked"} or row["baseline_commit"] != BASELINE:
             raise ValueError(f"{identity}: invalid scope or baseline")
-        required = ["owner_role"]
+        if row["main_evidence"] not in MAIN_EVIDENCE:
+            raise ValueError(f"{identity}: invalid main_evidence")
+        required = ["owner_role", "scope_reason"]
         if scope != "deferred":
             required.extend(case_fields)
         if scope != "v1":
