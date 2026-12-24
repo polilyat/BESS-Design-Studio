@@ -243,7 +243,7 @@ def test_membership_api_and_project_bound_mcp(monkeypatch):
     assert session.respond('{"jsonrpc":"2.0","method":"notifications/initialized"}') is None
     assert {tool["name"] for tool in mcp("tools/list", {})["result"]["tools"]} == {
         "get_c1_review", "preview_c1_review", "save_c1_review", "check_c1_review", "decide_c1_review", "export_c1_review",
-    } | WORKSPACE_PARAMS.keys()
+    } | WORKSPACE_PARAMS.keys() | SOLVER_PARAMS.keys()
     rejected = mcp("tools/call", {"name": "get_c1_review", "arguments": {"projectId": str(uuid4())}})
     assert rejected["error"]["code"] == -32602
     saved = mcp("tools/call", {"name": "save_c1_review", "arguments": candidate(0)})
