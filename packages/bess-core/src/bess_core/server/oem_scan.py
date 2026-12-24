@@ -45,15 +45,13 @@ def _run(command, data, deadline, cancelled):
     if not which(command[0]):
         raise OcrUnavailable(f"Máy chủ chưa có công cụ đọc bản scan ({command[0]}).")
     invocation = ["prlimit", "--as=402653184", "--", *command] if platform.startswith("linux") else command
-    # Repeated communicate(timeout=...) calls must not interrupt a partially written input pipe.
-    with TemporaryFile() as source:
-        source.write(data)
-        source.seek(0)
-        try:
+    try:
+        # A pipe can stall here: retrying communicate() without input stops feeding a tool that has not read it all.
+        with TemporaryFile() as source:
+            source.write(data)
+            source.seek(0)
             proc = subprocess.Popen(invocation, stdin=source, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                     env=environ | {"OMP_THREAD_LIMIT": "1"})
-        except FileNotFoundError as exc:
-            raise OcrUnavailable(f"Máy chủ chưa có công cụ đọc bản scan ({invocation[0]}).") from exc
         with proc:
             try:
                 while True:

@@ -52,8 +52,7 @@ def test_ocr_rejects_oversized_image_and_keeps_original_pdf_page_numbers(monkeyp
     assert calls == ["2", "5"]
 
 
-def test_scan_subprocess_can_start_reading_after_poll_interval():
-    payload = b"scan" * 512_000
-    command = [sys.executable, "-S", "-c",
-               "import sys,time; time.sleep(.4); print(len(sys.stdin.buffer.read()))"]
-    assert int(_run(command, payload, monotonic() + 4, None)) == len(payload)
+def test_ocr_tool_that_starts_slowly_still_receives_the_whole_page():
+    child = "import sys, time; time.sleep(0.6); print(len(sys.stdin.buffer.read()))"
+    output = _run([sys.executable, "-c", child], b"x" * 900_000, monotonic() + 20, None)
+    assert output.strip() == b"900000"

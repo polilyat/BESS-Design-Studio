@@ -1,6 +1,6 @@
 # Dựng Studio trên Windows x64
 
-Checkout từ ZIP nguồn 0.9.7 cần 37 tệp dữ liệu đi kèm bản cài cùng phiên bản. Dùng bản cài đã có hoặc thư mục tài nguyên được giữ lại từ bản cài. Chạy từ gốc worktree bằng PowerShell.
+Checkout bằng Git đã có đủ các tệp dữ liệu này. Checkout từ ZIP nguồn 0.9.7 cần 37 tệp dữ liệu đi kèm bản cài cùng phiên bản. Dùng bản cài đã có hoặc thư mục tài nguyên được giữ lại từ bản cài. Chạy từ gốc worktree bằng PowerShell.
 
 ```powershell
 .\deploy\Restore-StudioBundleResources.ps1 -StudioDirectory '<thu-muc-ban-cai-0.9.7>'
