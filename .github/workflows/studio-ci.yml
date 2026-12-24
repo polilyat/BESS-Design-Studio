@@ -24,6 +24,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa fonts-dejavu-core libgl1
+          install -D -m 644 /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf /tmp/bess-ci-fonts/DejaVuSans.ttf
       - working-directory: packages/bess-core
         env:
           FONTCONFIG_FILE: ${{ github.workspace }}/.github/fonts.conf
