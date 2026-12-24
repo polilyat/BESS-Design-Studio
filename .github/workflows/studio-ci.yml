@@ -23,8 +23,10 @@ jobs:
       - name: Install OCR tools and the OpenGL runtime for CAD
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa libgl1
+          sudo apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-spa fonts-dejavu-core libgl1
       - working-directory: packages/bess-core
+        env:
+          FONTCONFIG_FILE: ${{ github.workspace }}/.github/fonts.conf
         run: uv run --no-sync pytest
       - working-directory: apps/desktop
         run: npm ci
