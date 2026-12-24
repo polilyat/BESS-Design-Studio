@@ -71,6 +71,8 @@ def _run(command, data, deadline, cancelled):
             if proc.returncode != 0:
                 raise ValueError(f"Công cụ {command[0]} không đọc được bản scan.")
             return output
+    except FileNotFoundError as exc:
+        raise OcrUnavailable(f"Máy chủ chưa có công cụ đọc bản scan ({invocation[0]}).") from exc
 
 
 def _image_size(data, mime):
