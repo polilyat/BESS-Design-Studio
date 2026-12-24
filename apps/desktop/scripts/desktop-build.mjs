@@ -28,6 +28,7 @@ run("uv", [
   "run", "--locked", "--group", "build", "pyinstaller",
   "--noconfirm", "--onefile", "--name", "bess-core-x86_64-pc-windows-msvc",
   "--additional-hooks-dir", resolve(desktop, "scripts"),
+  "--add-data", resolve(core, "src/bess_core/study_demo.json") + ";bess_core",
   "--distpath", binaries, "--workpath", work, "--specpath", work,
   resolve(desktop, "scripts/sidecar_entry.py"),
 ], core);

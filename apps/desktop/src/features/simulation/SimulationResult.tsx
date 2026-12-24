@@ -28,16 +28,16 @@ function Plot({ series }: { series: SolverSeries }) {
   </figure>;
 }
 
-export function SimulationResult({ result, runId, revisionId, inputSha256, draftHash, cylindricalCells = false, charts = 'all' }: {
+export function SimulationResult({ result, runId, revisionId, inputSha256, draftHash, cylindricalCells = false, charts = 'all', statusLabel = 'Đã chạy xong' }: {
   result: SolverResult; runId: string; revisionId: string; inputSha256?: string | null; draftHash?: string | null; cylindricalCells?: boolean;
-  charts?: 'all' | 'summary';
+  charts?: 'all' | 'summary'; statusLabel?: string;
 }) {
   const cells = result.thermalCells;
   const cellIds = new Set(cells?.map(({ id }) => id));
   const thermalSeries = result.series.filter((line) => line.points.length > 0 && cellIds.has(line.id) && line.yUnit === '°C');
   const plots = result.series.filter(({ points }) => points.length);
   return <div className="simulation-result" data-testid={'result-' + result.solver}>
-    <div className="simulation-result-bar"><span className="tag">Đã chạy xong</span><span className="mono">{result.solverVersion} · {result.fixtureId}</span></div>
+    <div className="simulation-result-bar"><span className="tag">{statusLabel}</span><span className="mono">{result.solverVersion} · {result.fixtureId}</span></div>
     {!!cells?.length && !!thermalSeries.length && <ThermalPreview key={runId} cells={cells} series={thermalSeries}
       cylindricalCells={cylindricalCells} title={draftHash ? 'Nhiệt độ từng cell theo thời gian' : undefined} />}
     <dl className="simulation-metrics">

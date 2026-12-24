@@ -17,6 +17,8 @@ from .chatgpt import ChatGPT, ChatGPTError
 from .chatgpt_storage import CredentialError, CredentialStore
 from .models import DesignError
 from .storage.c1_review import PARAMS as C1_METHODS
+from .storage.design_workspace import PARAMS as WORKSPACE_METHODS
+from .storage.solver_jobs import PARAMS as SOLVER_JOB_METHODS
 
 ACCOUNT = {"get_chatgpt", "start_chatgpt", "sign_out_chatgpt", "select_chatgpt_account", "list_chatgpt_models"}
 
@@ -174,6 +176,27 @@ class Desktop:
         return self.call("/v1/host-runtime?" + urlencode({"device": self.device}), timeout=8)
 
     def dispatch(self, method, params):
+        if method in {"studio_local_workspaces", "studio_local_create_workspace", "studio_local_notes",
+                      "studio_local_workspace_rpc"}:
+            from .storage.local_projects import InputError, LocalProjects, text_field
+
+            if self.binding.get("serverUrl"):
+                raise DesignError("forbidden", "Hãy chuyển sang workspace cục bộ trước.")
+            catalog = LocalProjects(self.directory / "local-workspaces", self.fixtures)
+            try:
+                if method == "studio_local_workspaces":
+                    return catalog.list_projects()
+                if method == "studio_local_create_workspace":
+                    return catalog.create_project(text_field(params, "title", 200))
+                project = catalog.require_project(text_field(params, "projectId", 36))
+                if method == "studio_local_notes":
+                    return catalog.notes(project["id"], text_field(params, "text", 4000) if "text" in params else None)
+                command, body = params.get("method"), params.get("params", {})
+                if not isinstance(command, str) or not isinstance(body, dict):
+                    raise DesignError("invalid_params", "Thiếu lệnh hoặc tham số workspace.")
+                return catalog.dispatch(project, command, body)
+            except InputError as error:
+                raise DesignError("invalid_workspace_request", str(error)) from error
         if method == "studio_connection":
             return self.info(check=True)
         if method == "studio_host_runtime":
@@ -323,7 +346,7 @@ class Desktop:
         return self.engineering(path, method, params)
 
     def engineering(self, path, method, params):
-        if "projectId" in params and (method in {"get_revision", "get_cad"} or method in C1_METHODS):
+        if "projectId" in params and (method in {"get_revision", "get_cad"} or method in C1_METHODS or method in WORKSPACE_METHODS or method in SOLVER_JOB_METHODS):
             if identifier(params["projectId"]) != self.binding.get("projectId"):
                 raise DesignError("project_changed", "Dự án đang mở đã thay đổi.")
             params = {key: value for key, value in params.items() if key != "projectId"}

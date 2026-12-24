@@ -15,11 +15,13 @@ from ..agent_prompts import CAD_LAYOUT_OUTPUT_LIMIT
 from ..models import DesignError, Request
 from ..simulations import SolverResult
 from ..storage.c1_review import C1Review, PARAMS as C1_METHODS
+from ..storage.design_workspace import DesignWorkspace, PARAMS as WORKSPACE_METHODS, READ as WORKSPACE_READ
 from ..storage.postgres import ProjectDatabase
+from ..storage.solver_jobs import PARAMS as SOLVER_JOB_METHODS, READ as SOLVER_JOB_READ, SolverJobs
 from . import auth, chat, host_worker, jobs, module_workflow, powerstack_workflow
-from . import concept_analysis, concept_assembly
+from . import concept_analysis, concept_assembly, workspace_solver
 from .database import connect, dsn, notify, setting
-from .engineering import project
+from .engineering import fixtures, project
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 Authorization = Annotated[str | None, Header()]
@@ -36,6 +38,11 @@ EDIT_METHODS = {"apply_design_change", "start_research", "send_research_message"
                 "import_step", "remove_step", "load_step_fixture", "save_c1_review", "check_c1_review"}
 REVIEW_METHODS = {"review_research", "apply_research", "set_site_rule_dossier", "set_site_rule_enabled",
                   "record_site_rule_packet", "decide_c1_review"}
+READ_METHODS.update(WORKSPACE_READ)
+EDIT_METHODS.update(WORKSPACE_METHODS.keys() - WORKSPACE_READ - {"decide_design_workspace"})
+REVIEW_METHODS.add("decide_design_workspace")
+READ_METHODS.update(SOLVER_JOB_READ)
+EDIT_METHODS.update(SOLVER_JOB_METHODS.keys() - SOLVER_JOB_READ)
 
 
 class Invite(BaseModel):
@@ -91,8 +98,8 @@ async def invalid_body(_, failure):
 @app.exception_handler(DesignError)
 async def design_error(_, exc):
     status = {"unauthorized": 401, "forbidden": 403, "unknown_run": 404, "unknown_method": 404,
-              "run_active": 409, "lease_lost": 409, "request_conflict": 409, "revision_conflict": 409,
-              "cad_version_conflict": 409, "workflow_conflict": 409, "unknown_workflow": 404}.get(exc.code, 400)
+              "run_active": 409, "lease_lost": 409, "request_conflict": 409, "revision_conflict": 409, "proposal_conflict": 409,
+              "cad_version_conflict": 409, "unknown_solver_job": 404, "survey_draft_conflict": 409, "workflow_conflict": 409, "unknown_workflow": 404}.get(exc.code, 400)
     return JSONResponse(jsonable_encoder({"code": exc.code, "message": str(exc), **exc.details}), status_code=status)
 
 
@@ -108,7 +115,7 @@ def member(conn, project_id, authorization, roles=None):
                        (project_id, user["id"])).fetchone()
     if not row or (roles and row["role"] not in roles):
         raise DesignError("forbidden", "Bạn không có quyền cho thao tác này trong dự án.")
-    return user
+    return {**user, "projectRole": row["role"]}
 
 
 def administrator(conn, authorization):
@@ -497,6 +504,15 @@ def engineering(project_id: UUID, method: str, body: dict, authorization: Author
             return invoke_validated(C1Review.preview, ProjectDatabase(dsn(), project_id), body)
         if method in C1_METHODS:
             return invoke_validated(project(project_id).c1_review.dispatch, method, body, str(user["id"]))
+        if method in SOLVER_JOB_METHODS:
+            technical_db = ProjectDatabase(dsn(), project_id)
+            # Ensure the design schema exists even when the first action opens solver history.
+            DesignWorkspace(technical_db, fixtures=fixtures())
+            solver = SolverJobs(technical_db, str(project_id), fixtures(), external=workspace_solver.enabled())
+            return invoke_validated(solver.dispatch, method, body, str(user["id"]), user["projectRole"])
+        if method in WORKSPACE_METHODS:
+            return invoke_validated(project(project_id).design_workspace.dispatch, method, body,
+                                    str(user["id"]), user["projectRole"])
         if method == "export_module_step" or (method == "get_cad" and "workflowId" in body):
             try:
                 workflow_id = UUID(body["workflowId"])

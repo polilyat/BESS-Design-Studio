@@ -11,11 +11,12 @@ from pathlib import Path
 
 from .. import cad, repository, research, simulations, site_rules
 from .c1_review import SCHEMA as C1_SCHEMA
+from .design_workspace import SCHEMA as WORKSPACE_SCHEMA
 from .database import begin, create_tables
 from .postgres import ProjectDatabase
 
 
-SCHEMAS = (repository.SCHEMA, research.SCHEMA, site_rules.SCHEMA, cad.SCHEMA, simulations.SCHEMA, C1_SCHEMA)
+SCHEMAS = (repository.SCHEMA, research.SCHEMA, site_rules.SCHEMA, cad.SCHEMA, simulations.SCHEMA, C1_SCHEMA, WORKSPACE_SCHEMA)
 # Ordered by foreign-key dependency. Unknown tables, including credentials, are excluded.
 TABLES = {
     "revision": ("id", "number", "parent_id", "design_json", "input_sha256", "checks_version", "evidence_json"),
@@ -33,6 +34,9 @@ TABLES = {
     "simulation_run": ("solver", "run_json"),
     "simulation_history": ("id", "solver", "started_at", "run_json"),
     "c1_review_revision": ("revision", "design_json", "check_json", "decision_json"),
+    "design_workspace_revision": ("revision", "workspace_json"),
+    "design_twin_replay": ("id", "payload", "supersedes"),
+    "design_source_version": ("id", "document_id", "payload", "replaced_by"),
 }
 SINGLETON_SEEDS = {"cad_workspace": [(1, 0)], "site_rule_settings": [(1, None, None, 0)]}
 
@@ -49,8 +53,9 @@ def _manifest(conn: sqlite3.Connection, source_tables: set[str]) -> tuple[str, d
     for table, columns in TABLES.items():
         if table not in source_tables:
             continue
-        # Opening a pre-C1 study can create this optional table without any review.
-        if table == "c1_review_revision" and not conn.execute("SELECT 1 FROM c1_review_revision LIMIT 1").fetchone():
+        # Optional empty tables leave the imported engineering snapshot unchanged.
+        if table in {"c1_review_revision", "design_workspace_revision", "design_twin_replay", "design_source_version"} and not conn.execute(
+                f"SELECT 1 FROM {table} LIMIT 1").fetchone():
             continue
         digest.update(f"{table}\n".encode())
         counts[table] = 0

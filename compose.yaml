@@ -10,6 +10,7 @@ x-service-environment: &service-environment
   BESS_REDIS_URL_FILE: /run/secrets/redis_url
   BESS_FIXTURES: /opt/bess/fixtures
   BESS_ENABLE_PYBAMM: ${BESS_ENABLE_PYBAMM:-false}
+  BESS_WORKSPACE_SOLVER_QUEUE: ${BESS_WORKSPACE_SOLVER_QUEUE:-inline}
 
 x-hardening: &hardening
   init: true

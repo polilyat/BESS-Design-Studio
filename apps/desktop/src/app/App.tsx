@@ -5,6 +5,7 @@ import { AccountMenu, accountMenuId, useChatGPTAccount, useChatGPTModels, useStu
 import type { CadAction } from '../features/cad/CadPanel';
 import { ChatPanel } from '../features/chat/ChatPanel';
 import { C1ReviewPanel } from '../features/c1-review';
+import { BrowserHost, ProjectWorkspace, localBrowser } from '../features/design-workspace';
 import { ReferenceAtlas, type Destination } from '../features/reference-atlas';
 import type { ChatArtifact } from '../features/chat/contracts';
 import { installationPathStop, installationProgressLimit } from '../features/engineering/mechanicalScene';
@@ -45,6 +46,10 @@ const docks = [
 const pinned = new Set<PanelId>(['explorer', 'scene', 'diagram', 'agent', 'knowledge', 'problems', 'c1review']);
 
 export function App() {
+  return localBrowser ? <BrowserHost /> : <NativeStudio />;
+}
+
+function NativeStudio() {
   const studio = useStudioAccount();
   const connection = studio.connection;
   const accountScope = JSON.stringify([connection?.serverUrl, connection?.user?.id]);
@@ -55,13 +60,16 @@ export function App() {
 }
 
 function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; account: ReturnType<typeof useChatGPTAccount>; catalog: ChatGPTCatalog }) {
+  const [engineeringOpen, setEngineeringOpen] = useState(() =>
+    !!studio.connection && !studio.connection.serverUrl && localStorage.getItem('bess-start-view')!=='tools');
+  const [engineeringDirty, setEngineeringDirty] = useState(false);
   const connection = studio.connection;
   const selectedProject = studio.projects.find(({ id }) => id === connection?.projectId);
   const moduleProject = selectedProject?.kind === 'module' || selectedProject?.kind === 'design' ? selectedProject : undefined;
   const layoutMode = moduleProject ? 'module' : 'study';
   const panelTitles = titlesFor(layoutMode);
   const canUseWorkspaces = !!connection && (!connection.serverUrl || !!connection.user && !!selectedProject);
-  const useDemoWorkspace = canUseWorkspaces && !moduleProject;
+  const useDemoWorkspace = canUseWorkspaces && !moduleProject && !engineeringOpen;
   const [dossierTarget, setDossierTarget] = useState<{ id: string; sequence: number }>();
   const [simulationTarget, setSimulationTarget] = useState<{ id: string; sequence: number }>();
   const [revisionTarget, setRevisionTarget] = useState<string>();
@@ -521,6 +529,14 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
     else openPanel(atlasPanels[dest as keyof typeof atlasPanels]);
   }
 
+  const closeEngineering = () => {
+    if (engineeringDirty && !window.confirm('Bỏ thay đổi chưa lưu để đóng workspace?')) return false;
+    if (!connection?.serverUrl) localStorage.setItem('bess-start-view','tools');
+    setEngineeringOpen(false);
+    setEngineeringDirty(false);
+    return true;
+  };
+  if (engineeringOpen && connection && !connection.serverUrl) return <BrowserHost skin={theme} onExit={closeEngineering} />;
   return <div className="studio" data-skin={theme}>
     {atlasOpen&&<ReferenceAtlas close={()=>setAtlasOpen(false)} navigate={openFromAtlas} available={destinations}/>}
     <header className="titlebar">
@@ -537,7 +553,11 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
         }}><input name="title" aria-label="Đổi tên dự án" placeholder="Đổi tên dự án" maxLength={200} /></form>}
       </div></>}
       <div className="title-actions">
-        {connection?.user && <ProjectManager studio={studio} />}
+        <button className="button" type="button" aria-pressed={engineeringOpen} disabled={!canUseWorkspaces} title={!canUseWorkspaces?'Mở một dự án có quyền truy cập để vào workspace':undefined} onClick={() => {
+          if (engineeringOpen) closeEngineering();
+          else {if (!connection?.serverUrl) localStorage.setItem('bess-start-view','design');setEngineeringOpen(true);}
+        }}><DraftingCompass size={15} />{engineeringOpen ? 'Công cụ Studio' : 'Workspace thiết kế'}</button>
+        {connection?.user && !engineeringDirty && <ProjectManager studio={studio} />}
         {showDemo && <span className="tag demo">DỮ LIỆU GIẢ LẬP</span>}
         {showDemo && <span className="revision-label" title={study.revisionId}><span className="status-dot" /> Nền 40HC · r{study.revisionNumber}</span>}
         <div className="layout-tools" role="group" aria-label="Bố cục vùng làm việc">
@@ -562,7 +582,10 @@ function WorkspaceApp({ studio, account, catalog }: { studio: StudioAccount; acc
         <AccountMenu account={account} studio={studio} catalog={catalog} />
       </div>
     </header>
-    <div className="workspace-shell">
+    {engineeringOpen && selectedProject && <ProjectWorkspace key={selectedProject.id} project={selectedProject} actorId={connection?.user?.id} onDirty={setEngineeringDirty}
+      chat={<ChatPanel studio={studio} catalog={catalog} openArtifact={item=>{if(closeEngineering())openArtifact(item);}}
+        openResearch={()=>{if(closeEngineering())openPanel('research');}} />} />}
+    <div className="workspace-shell" style={engineeringOpen ? {display:'none'} : undefined}>
       <nav className="activity-rail" aria-label="Các bảng kỹ thuật">
         <button className="rail-button" type="button" aria-label="Danh mục 224 chức năng" title="Danh mục 224 chức năng" onClick={()=>setAtlasOpen(true)}><ClipboardList size={20} strokeWidth={1.65}/></button>
         {docks.filter(({ id }) => panelTitles[id] && pinned.has(id)).map(({ id, Icon }) => <button key={id} className="rail-button" aria-label={panelTitles[id]} type="button" title={panelTitles[id]} disabled={!showDock}

@@ -1,4 +1,4 @@
-# Rà soát C1 qua Studio API và MCP
+# Rà soát C1 và workspace thiết kế qua Studio API và MCP
 
 Mỗi phiên MCP cố định vào một dự án Studio. Tất cả yêu cầu đi qua API có xác thực và kiểm tra thành viên. Chế độ desktop dùng SQLite tiếp tục chạy qua native RPC. Để gọi MCP, cần Studio API đang chạy và một phiên đăng nhập Studio có quyền trên dự án.
 
@@ -48,3 +48,17 @@ Dùng đường dẫn đến `bess-core.exe` trong bản portable làm `command`
 ```
 
 Với máy chủ Studio trên cùng máy, dùng địa chỉ `https://localhost:8443` và thêm `"--ca-file", "C:/BESS-Studio/studio-ca.pem"` nếu sử dụng CA nội bộ. Chỉ địa chỉ loopback được hỗ trợ qua HTTP. Cấp `BESS_STUDIO_MCP_TOKEN` cho tiến trình MCP từ môi trường riêng hoặc kho bí mật của client. Để token ngoài tệp cấu hình chia sẻ, đối số dòng lệnh và log. `initialize` và `tools/list` chạy offline. `tools/call` cần phiên Studio hợp lệ và kết nối được máy chủ.
+
+## Workspace thiết kế dùng chung
+
+Cùng phiên MCP có các công cụ workspace với tên và JSON schema khớp phương thức Studio API. Chọn dự án bằng `--project`. Studio lấy danh tính từ phiên đăng nhập và kiểm tra quyền cho mỗi yêu cầu.
+
+| Công cụ | Thao tác | Quyền trong dự án |
+|---|---|---|
+| `get_design_workspace` | Đọc bản mới nhất hoặc bản lưu theo `revision`. | Xem trở lên |
+| `preview_design_workspace`, `export_design_workspace` | Xem trước bản nháp hoặc xuất JSON, HTML, DXF theo `expectedRevision`. | Xem trở lên |
+| `save_design_workspace`, `check_design_workspace`, `import_design_fixture` | Lưu, kiểm hoặc nạp bộ mẫu đã đăng ký vào thiết kế trống. | Biên tập trở lên |
+| `preview_design_assistant_waypoint`, `confirm_design_assistant_waypoint`, `record_design_assistant_waypoint_input` | Xem trước hoặc xác nhận thay đổi điểm uốn, hay ghi nhận kích thước còn thiếu. Token xác nhận thuộc về tài khoản tạo đề xuất và revision đã xem. | Biên tập trở lên |
+| `decide_design_workspace` | Ghi `approve` hoặc `return` cho thẩm tra kỹ thuật, `accept` hoặc `decline` cho quyết định đầu tư sau thẩm tra. | Người duyệt hoặc chủ dự án thẩm tra. Chủ dự án quyết định đầu tư và phải khác tài khoản đã duyệt kỹ thuật. |
+
+Các thao tác ghi yêu cầu `expectedRevision`. Khi MCP trả `isError` với mã `revision_conflict` và `actualRevision`, dùng `get_design_workspace` để đọc lại trước khi ghi. Nếu kết nối mất sau khi gửi lệnh, đọc lại phiên bản và lịch sử quyết định để xác định lệnh đã ghi thành công hay chưa.

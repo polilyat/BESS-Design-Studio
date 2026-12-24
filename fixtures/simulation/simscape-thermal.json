@@ -1,0 +1,14 @@
+{
+  "id": "simscape-three-pouch-thermal",
+  "heightM": 0.1,
+  "lengthM": 0.3,
+  "thicknessM": 0.012,
+  "gapM": 0.005,
+  "massKg": 0.2,
+  "specificHeatJKgK": 950,
+  "ambientK": 298.15,
+  "toAmbientKW": 2.5,
+  "betweenCellsKW": 1.5,
+  "heatW": 20,
+  "durationS": 120
+}

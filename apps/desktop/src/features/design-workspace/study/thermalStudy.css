@@ -1,0 +1,329 @@
+.thermal-study {
+  min-width: 0;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.thermal-study-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--hairline);
+  background: var(--panel);
+}
+
+.thermal-study-heading h3,
+.thermal-study-case-header h4 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.thermal-study-heading > span,
+.thermal-study-legend,
+.thermal-study-case-header > span {
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.thermal-study-legend {
+  flex: 0 1 190px;
+  min-width: min(100%, 150px);
+  line-height: 1.2;
+}
+
+.thermal-study-scale {
+  height: 8px;
+  margin: 4px 0 3px;
+  border: 1px solid var(--hairline);
+}
+
+.thermal-study-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+}
+
+.thermal-study-alert {
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-inline-start: 2px solid var(--warning);
+  background: var(--panel);
+  color: var(--warning);
+}
+
+.thermal-study-cases {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.thermal-study-cases[data-compare='true'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.thermal-study-case {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--hairline);
+  background: var(--panel);
+}
+
+.thermal-study-case-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  flex-wrap: wrap;
+  padding: 6px 9px;
+  border-block-end: 1px solid var(--hairline);
+  background: var(--raised);
+}
+
+.thermal-study-case[data-active='true'] .thermal-study-case-header h4 {
+  color: var(--accent);
+}
+
+.thermal-study-case-header > [data-missing='true'],
+.thermal-study-table-cell[data-missing='true'] {
+  color: var(--warning);
+}
+
+.thermal-study-plot {
+  position: relative;
+  width: min(100%, 315px);
+  aspect-ratio: 320 / 202;
+  margin-inline: auto;
+  background: var(--panel);
+}
+
+.thermal-study-grid {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.thermal-study-grid-fill {
+  fill: var(--inset);
+}
+
+.thermal-study-grid line {
+  stroke: var(--hairline);
+  vector-effect: non-scaling-stroke;
+}
+
+.thermal-study-grid text {
+  fill: var(--ink-muted);
+  font: 11px var(--font-mono);
+}
+
+.thermal-study-grid .thermal-study-axis-label {
+  fill: var(--ink);
+  font-weight: 650;
+}
+
+.thermal-study-axes {
+  fill: none;
+  stroke: var(--ink-muted);
+  vector-effect: non-scaling-stroke;
+}
+
+.thermal-study-marker {
+  position: absolute;
+  display: grid;
+  place-content: center;
+  gap: 1px;
+  width: clamp(32px, 18%, 58px);
+  min-height: 27px;
+  padding: 3px 1px;
+  transform: translate(-50%, -50%);
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  background: var(--raised);
+  color: var(--ink);
+  text-align: center;
+  font: 10px / 1 var(--font-mono);
+}
+
+.thermal-study-marker strong {
+  font-size: 12px;
+}
+
+.thermal-study-marker[data-missing='true'] {
+  border-style: dashed;
+  background: repeating-linear-gradient(135deg, var(--inset) 0 4px, var(--raised) 4px 8px);
+  color: var(--ink-muted);
+}
+
+.thermal-study-marker:hover,
+.thermal-study-marker[aria-pressed='true'] {
+  z-index: 1;
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.thermal-study-point-role {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 4px;
+  border: 1px solid var(--hairline);
+  border-radius: 2px;
+  background: var(--panel);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.thermal-study-no-cells {
+  position: absolute;
+  inset: 25% 15% auto;
+  margin: 0;
+  padding: 6px;
+  background: var(--panel);
+  color: var(--warning);
+  text-align: center;
+}
+
+.thermal-study-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block: 1px solid var(--hairline);
+}
+
+.thermal-study-metric {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  align-content: start;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.thermal-study-metric + .thermal-study-metric {
+  border-inline-start: 1px solid var(--hairline);
+}
+
+.thermal-study-metric-name {
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.thermal-study-metric-name span,
+.thermal-study-metric-ids {
+  color: var(--ink-muted);
+  font: 10px var(--font-mono);
+}
+
+.thermal-study-metric > strong {
+  font: 650 17px / 1.2 var(--font-mono);
+}
+
+.thermal-study-metric-status {
+  color: var(--warning);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.thermal-study-metric[data-status='pass'] .thermal-study-metric-status { color: var(--success); }
+.thermal-study-metric[data-status='fail'] .thermal-study-metric-status { color: var(--danger); }
+.thermal-study-metric:disabled { opacity: 1; }
+
+.thermal-study-metric:not(:disabled):hover,
+.thermal-study-table-cell:hover { background: var(--hover); }
+
+.thermal-study-metric[aria-pressed='true'],
+.thermal-study-table-cell[aria-pressed='true'] {
+  background: var(--accent-bg);
+  box-shadow: inset 0 -2px var(--accent);
+}
+
+.thermal-study-metric:focus-visible,
+.thermal-study-table-cell:focus-visible {
+  position: relative;
+  z-index: 2;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.thermal-study .thermal-study-marker:focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.thermal-study-ties,
+.thermal-study-case-difference {
+  margin: 0;
+  padding: 6px 9px;
+  color: var(--ink-muted);
+  font-size: 11px;
+}
+
+.thermal-study-run {
+  display: grid;
+  gap: 3px;
+  margin-top: auto;
+  padding: 6px 9px;
+  border-block-start: 1px solid var(--hairline);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.thermal-study-run-label { font-weight: 650; }
+.thermal-study-run-values { display: grid; gap: 2px; }
+.thermal-study-run-values b { color: var(--ink); font-family: var(--font-mono); }
+
+.thermal-study-table-wrap {
+  margin-top: 6px;
+  overflow: auto;
+  border: 1px solid var(--hairline);
+}
+
+.thermal-study-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+}
+
+.thermal-study-table caption {
+  padding: 6px 9px;
+  background: var(--panel);
+  color: var(--ink);
+  text-align: left;
+  font-weight: 650;
+}
+
+.thermal-study .thermal-study-table :is(th, td) {
+  padding: 2px 8px;
+  border-block-start: 1px solid var(--hairline);
+  border-block-end: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.thermal-study-table thead { background: var(--raised); color: var(--ink-muted); }
+.thermal-study-table tr[data-selected='true'] > th { color: var(--accent); }
+
+.thermal-study-table-cell {
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-family: var(--font-mono);
+}

@@ -1,5 +1,6 @@
 import json
 import logging
+from functools import cached_property
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -17,6 +18,8 @@ from .repository import Repository
 from .simulations import Simulations, StartSimulation
 from .site_rules import SiteRules
 from .storage.c1_review import C1Review, PARAMS as C1_METHODS
+from .storage.design_workspace import DesignWorkspace, PARAMS as WORKSPACE_METHODS
+from .storage.solver_jobs import PARAMS as SOLVER_JOB_METHODS
 
 
 PREVIEW_PARAMS = TypeAdapter(PreviewParams)
@@ -57,20 +60,39 @@ class Rpc:
                  module_seed: Fixture | None = None) -> None:
         self.server = server
         self.desktop = desktop
+        self.database = db
+        self.fixtures = fixtures
+        self.module_seed = module_seed
+        self._legacy_loaded = False
         if not server:
             db.parent.mkdir(parents=True, exist_ok=True)
+        self.local_chat = None if server else ChatGPT(db.resolve().parent)
+        if desktop is None:
+            self._load_legacy_study()
+
+    @cached_property
+    def c1_review(self):
+        return C1Review(self.database)
+
+    @cached_property
+    def design_workspace(self):
+        return DesignWorkspace(self.database, project_id=getattr(self.database, "project_id", None),
+                               project_name=self.module_seed.title if self.module_seed else None, fixtures=self.fixtures)
+
+    def _load_legacy_study(self):
+        if self._legacy_loaded:
+            return
+        db, fixtures, module_seed = self.database, self.fixtures, self.module_seed
         fixture = module_seed or Fixture.model_validate_json((fixtures / "40hc.json").read_bytes())
         standards = TypeAdapter(list[Standard]).validate_json((fixtures / "standards.json").read_bytes())
         self.standards = [standard.model_dump(by_alias=True) for standard in standards]
-        self.fixtures = fixtures
-        self.local_chat = None if server else ChatGPT(db.resolve().parent)
-        self.research = Research(db, self.standards, chat=self.local_chat, recover=not server)
+        self.research = Research(db, self.standards, chat=self.local_chat, recover=not self.server)
         self.site_rules = SiteRules(db)
         self.repository = Repository(db, fixture, self.site_rules)
-        self.c1_review = C1Review(db)
         self.mechanical = Mechanical(fixtures / ("module-mechanical.json" if module_seed else "40hc-mechanical.json"))
         self.cad = Cad(db, fixtures, self.mechanical)
         self.simulations = Simulations(db, fixtures)
+        self._legacy_loaded = True
 
     def knowledge(self, snapshot=None):
         snapshot = snapshot or self.repository.get_study()
@@ -92,6 +114,14 @@ class Rpc:
                 return self.desktop.dispatch(request.method, request.params)
         if request.method in C1_METHODS:
             return self.c1_review.dispatch(request.method, request.params)
+        if request.method in WORKSPACE_METHODS or request.method in SOLVER_JOB_METHODS:
+            return self.design_workspace.dispatch(request.method, request.params)
+        if self.desktop and request.method not in ACCOUNT:
+            try:
+                self._load_legacy_study()
+            except FileNotFoundError as exc:
+                raise DesignError("missing_study_fixture", "Thiếu bộ dữ liệu cho phương thức kỹ thuật này.",
+                                  filename=Path(exc.filename).name) from exc
         match request.method:
             case ("get_study" | "get_knowledge" | "get_standards" | "get_simulations" | "get_research" | "get_site_rule_context" |
                   "get_chatgpt" | "list_chatgpt_models") if request.params:

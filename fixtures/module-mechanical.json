@@ -1,0 +1,10 @@
+{
+  "fixtureId": "module-2s1p-reference",
+  "source": "Studio · hình học tham chiếu LG M50 2S1P",
+  "bom": [
+    {"kind": "module", "code": "2S1P", "label": "Module 2S1P", "material": "Cụm tham chiếu", "unit": "cụm"},
+    {"kind": "cell", "code": "LG-M50", "label": "Cell LG M50 21700", "material": "Lithium-ion", "unit": "cell"}
+  ],
+  "maintenance": [],
+  "scenarios": []
+}

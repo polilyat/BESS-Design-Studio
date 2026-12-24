@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "source": "synthetic",
+  "solverRun": false,
+  "projectId": "DEMO-RESULTS",
+  "designRev": 4,
+  "cadRev": 3,
+  "frameSeconds": [
+    0,
+    60,
+    120
+  ],
+  "timeOrigin": "2026-11-29T15:00:00+07:00",
+  "rackId": "R1",
+  "cellIds": [
+    "C01",
+    "C02",
+    "C03",
+    "C04"
+  ],
+  "cellCentersMm": [
+    [
+      50,
+      50,
+      100
+    ],
+    [
+      150,
+      50,
+      100
+    ],
+    [
+      50,
+      150,
+      100
+    ],
+    [
+      150,
+      150,
+      100
+    ]
+  ],
+  "slice": {
+    "axis": "z",
+    "positionMm": 100,
+    "legendC": [
+      30,
+      46
+    ]
+  },
+  "limits": {
+    "maxC": 42,
+    "deltaK": 5
+  },
+  "thermalC": {
+    "A": [
+      [
+        31,
+        32,
+        32,
+        33
+      ],
+      [
+        35,
+        37,
+        39,
+        44
+      ],
+      [
+        38,
+        39,
+        40,
+        43
+      ]
+    ],
+    "B": [
+      [
+        31,
+        32,
+        32,
+        33
+      ],
+      [
+        36,
+        37,
+        38,
+        40
+      ],
+      [
+        37,
+        38,
+        39,
+        41
+      ]
+    ]
+  },
+  "electrical": {
+    "routeId": "F01",
+    "from": "BAT1.DC+",
+    "to": "PCS1.DC+",
+    "loopResistanceOhm": 0.005,
+    "currentA": [
+      0,
+      100,
+      200
+    ],
+    "sourceV": [
+      800,
+      800,
+      800
+    ],
+    "dropV": [
+      0,
+      0.5,
+      1
+    ],
+    "lossW": [
+      0,
+      50,
+      200
+    ]
+  },
+  "caseDifference": "B minh họa cấu hình làm mát khác; cùng phụ tải và trục thời gian. Các frame được soạn tay."
+}

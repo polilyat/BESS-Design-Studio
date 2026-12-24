@@ -1,0 +1,312 @@
+.study-electrical {
+  --signal: var(--accent);
+  display: grid;
+  grid-template-columns: clamp(134px, 21%, 176px) minmax(0, 1fr);
+  min-width: 0;
+  color: var(--ink);
+  background: var(--panel);
+}
+
+.study-electrical [data-signal="sourceV"] { --signal: var(--ink-muted); }
+.study-electrical [data-signal="dropV"] { --signal: var(--preview); }
+.study-electrical [data-signal="lossW"] { --signal: var(--success); }
+.study-electrical:has(.study-electric-tree:not([open])) { grid-template-columns: minmax(0, 1fr); }
+.study-electrical button:focus-visible, .study-electrical summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.study-electric-tree {
+  min-width: 0;
+  align-self: stretch;
+  background: var(--surface);
+  border-right: 1px solid var(--hairline);
+  font-size: 11px;
+}
+
+.study-electrical .study-electric-tree summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 9px 9px 10px;
+  min-height: 34px;
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--ink);
+  list-style: none;
+}
+
+.study-electric-tree > summary { border-bottom: 1px solid var(--hairline); }
+.study-electric-tree summary::-webkit-details-marker { display: none; }
+.study-electric-tree summary svg { flex-shrink: 0; color: var(--ink-muted); }
+.study-electric-tree summary svg:last-child { margin-left: auto; transform: rotate(-90deg); }
+.study-electric-tree[open] > summary > svg:last-child,
+.study-electric-tree-branch[open] > summary > svg:last-child { transform: none; }
+.study-electric-tree:not([open]) { border-right: 0; }
+
+.study-electric-tree button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 29px;
+  width: 100%;
+  padding: 3px 8px 3px 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-inline-start: 2px solid transparent;
+}
+
+.study-electric-tree button:hover, .study-electric-control:hover:enabled {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.study-electric-tree button[aria-pressed="true"] {
+  background: var(--accent-bg);
+  border-inline-start-color: var(--accent);
+}
+
+.study-electric-tree-terminals { margin: 6px 0; }
+.study-electric-tree-terminals button { font-family: var(--font-mono); }
+.study-electric-tree-terminals svg { flex-shrink: 0; color: var(--ink-muted); }
+.study-electric-tree-branch { border-top: 1px solid var(--hairline); }
+.study-electric-tree-branch summary > span { overflow-wrap: anywhere; }
+.study-electric-tree-branch button { padding-inline-start: 14px; }
+.study-electric-tree-symbol {
+  flex: 0 0 25px;
+  color: var(--signal);
+  font: 11px var(--font-mono);
+}
+
+.study-electric-view { min-width: 0; }
+.study-electric-schematic, .study-electric-waveform { padding: 10px 12px; }
+.study-electric-schematic { border-bottom: 1px solid var(--hairline); }
+.study-electric-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-bottom: 8px;
+}
+
+.study-electric-section-heading h3 { margin: 0; font-size: 13px; font-weight: 650; }
+.study-electric-control {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 3px 7px;
+  min-height: 26px;
+  border: 1px solid var(--hairline);
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 11px;
+}
+
+.study-electric-sld {
+  display: grid;
+  grid-template-columns: minmax(75px, 1fr) minmax(45px, 1.55fr) minmax(75px, 1fr);
+  align-items: center;
+  padding: 10px;
+  min-width: 0;
+  --sld-wire: var(--ink-soft);
+  background-color: var(--inset);
+  background-image: radial-gradient(var(--grid-dot) 0.65px, transparent 0.65px);
+  background-size: 13px 13px;
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+}
+
+.study-electric-sld[data-selected="true"] { --sld-wire: var(--accent); }
+.study-electric-terminal {
+  display: grid;
+  gap: 2px;
+  place-content: center;
+  text-align: center;
+  padding: 4px;
+  min-height: 47px;
+  background: var(--panel);
+  border: 1px solid var(--sld-wire);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+
+.study-electric-terminal span { color: var(--ink-muted); font-size: 10px; }
+.study-electric-terminal strong { font: 600 12px var(--font-mono); }
+.study-electric-sld-connection {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.study-electric-sld-connection::before {
+  position: absolute;
+  inset-inline: 0;
+  block-size: 2px;
+  background: var(--sld-wire);
+  content: '';
+}
+
+.study-electric-sld-route {
+  z-index: 1;
+  position: relative;
+  padding: 4px 6px;
+  min-height: 26px;
+  max-width: 100%;
+  color: var(--ink);
+  background: var(--raised);
+  border: 1px solid var(--sld-wire);
+  border-radius: 3px;
+  font: 650 12px var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.study-electric-terminal:hover, .study-electric-sld-route:hover { background: var(--hover); }
+.study-electric-terminal[aria-pressed="true"], .study-electric-sld-route[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.study-electric-plots {
+  display: grid;
+  grid-template-columns: minmax(75px, 105px) minmax(23px, auto) minmax(0, 1fr);
+  gap: 3px 7px;
+  padding: 5px 7px;
+  background: var(--inset);
+  border: 1px solid var(--hairline);
+  border-radius: 5px;
+}
+
+.study-electric-plot-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  border-inline-start: 2px solid transparent;
+}
+
+.study-electric-plot-row[data-selected="true"] {
+  background: var(--accent-bg);
+  border-inline-start-color: var(--accent);
+}
+
+.study-electric-plot-label {
+  display: grid;
+  align-content: center;
+  gap: 1px;
+  padding-inline-start: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.study-electric-plot-label strong { color: var(--signal); font: 650 12px var(--font-mono); }
+.study-electric-plot-label small, .study-electric-plot-label span { color: var(--ink-muted); font-size: 10px; }
+.study-electric-plot-axis {
+  display: grid;
+  align-content: space-between;
+  justify-items: end;
+  color: var(--ink-muted);
+  padding: 0 2px;
+  font: 10px / 1 var(--font-mono);
+}
+
+.study-electric-plot {
+  position: relative;
+  min-width: 0;
+  margin: 0 4px;
+  min-height: 36px;
+  cursor: crosshair;
+}
+
+.study-electric-plot > svg, .study-electric-plot-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.study-electric-plot line, .study-electric-plot polyline { vector-effect: non-scaling-stroke; }
+.study-electric-plot-grid { stroke: var(--hairline); stroke-width: 1; }
+.study-electric-plot-cursor { stroke: var(--accent); stroke-dasharray: 2 2; stroke-width: 1; }
+.study-electric-plot-trace { stroke: var(--signal); stroke-width: 1.65; fill: none; }
+.study-electric-plot-point {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--signal);
+}
+
+.study-electric-plot-point[data-cursor="true"] {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--signal);
+  background: var(--inset);
+}
+
+.study-electric-plot-missing {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  padding: 0 4px;
+  color: var(--warning);
+  background: var(--inset);
+  font-size: 10px;
+}
+
+.study-electric-time-axis {
+  display: flex;
+  justify-content: space-between;
+  grid-column: 3;
+  padding: 1px 4px 0;
+  font: 10px var(--font-mono);
+  color: var(--ink-muted);
+}
+
+.study-electrical .study-electric-values { margin: 8px 0 0; width: 100%; border-collapse: collapse; font-size: 11px; }
+.study-electric-values caption {
+  padding: 0 6px 5px;
+  color: var(--ink-muted);
+  text-align: left;
+  font-size: 11px;
+}
+
+.study-electric-values caption strong { margin-left: 3px; color: var(--ink); font: 650 12px var(--font-mono); }
+.study-electric-stale { margin-left: 5px; color: var(--warning); }
+.study-electrical .study-electric-values th, .study-electrical .study-electric-values td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--hairline);
+  font-weight: 500;
+  text-align: left;
+}
+
+.study-electrical .study-electric-values thead th { color: var(--ink-muted); background: var(--raised); }
+.study-electrical .study-electric-values tbody th { padding: 0; background: transparent; }
+.study-electric-values tbody th button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 6px;
+  text-align: left;
+  border-inline-start: 2px solid transparent;
+}
+
+.study-electric-values tbody tr { cursor: pointer; }
+.study-electric-values tbody tr:hover { background: var(--hover); }
+.study-electric-values tbody tr[data-selected="true"] { background: var(--accent-bg); }
+.study-electric-values tbody tr[data-selected="true"] button { border-inline-start-color: var(--accent); }
+.study-electric-table-mark { flex: 0 0 10px; height: 2px; background: var(--signal); }
+.study-electrical .study-electric-values :is(th, td):last-child { text-align: right; }
+.study-electric-values td { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.study-electric-missing { color: var(--warning); font-family: var(--font-sans); }
+.study-electric-empty { color: var(--ink-muted); padding: 8px; }
+.study-electric-sr { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+
+@media (max-width: 870px) {
+  .study-electrical { grid-template-columns: minmax(0, 1fr); }
+  .study-electric-tree { border-right: 0; border-bottom: 1px solid var(--hairline); }
+  .study-electric-tree-terminals { display: flex; flex-wrap: wrap; }
+  .study-electric-tree-terminals button { width: auto; }
+  .study-electric-tree-branch[open] { display: grid; grid-template-columns: repeat(auto-fit, minmax(106px, 1fr)); }
+  .study-electric-tree-branch summary { grid-column: 1 / -1; }
+}

@@ -39,3 +39,11 @@
 .thermal-preview label { display: flex; gap: 8px; align-items: center; margin-block: 8px; }
 .thermal-preview label input { flex: 1; min-width: 50px; }
 .thermal-preview ul { display: flex; gap: 12px; flex-wrap: wrap; padding: 0; list-style: none; }
+.solver-jobs { display: grid; gap: 12px; }
+.solver-jobs .simulation-intro { align-items: start; }
+.solver-job-form, .solver-job-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.solver-job-form label, .solver-job-select { display: grid; gap: 4px; }
+.solver-job-form input[type="number"] { max-width: 90px; }
+.solver-job-import { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.solver-job-import p { grid-column: 1 / -1; margin: 0; }
+.solver-job-details code { overflow-wrap: anywhere; }
