@@ -1,0 +1,54 @@
+{
+  "fixtureId": "40hc-mechanical-v1",
+  "source": "Mẫu cơ khí 40HC v1 · docs/MECHANICAL_40HC.md",
+  "bom": [
+    {"kind": "container", "code": "ENV-40HC", "label": "Vỏ container 40HC", "material": "Chưa xác nhận", "unit": "cái"},
+    {"kind": "rack", "code": "RACK-7", "label": "Rack 7 pack", "material": "Chưa xác nhận", "unit": "cái"},
+    {"kind": "pack", "code": "PACK-DEMO", "label": "Pack pin mẫu", "material": "Chưa xác nhận", "unit": "cái"},
+    {"kind": "aux", "code": "AUX-01", "label": "Khoang phụ trợ", "material": "Chưa xác nhận", "unit": "cái"},
+    {"kind": "pcs", "code": "PCS-EXT", "label": "PCS ngoài container", "material": "Chưa xác nhận", "unit": "cái"}
+  ],
+  "maintenance": [
+    {"id": "rack-front", "label": "Vùng tiếp cận phía trước Rack 05", "partId": "rack-05", "offset": [0, 0, -0.81], "size": [1.3, 2.1, 0.68], "obstacleKinds": ["rack", "aux", "pcs"]},
+    {"id": "aux-east-clear", "label": "Vùng tiếp cận phía đông khoang phụ trợ", "partId": "aux-01", "offset": [0.62, 0, 0], "size": [0.34, 1.8, 0.8], "obstacleKinds": ["rack", "aux", "pcs"]},
+    {"id": "aux-east-conflict", "label": "Vùng tháo khoang phụ trợ mở rộng (ca thử)", "partId": "aux-01", "offset": [0.97, 0, 0], "size": [1.04, 1.8, 0.8], "obstacleKinds": ["rack", "aux", "pcs"]}
+  ],
+  "scenarios": [
+    {
+      "id": "rack-first",
+      "label": "Rack trước, PCS sau",
+      "description": "Đưa Rack 05 vào từ phía +X trong ca thử với mặt đầu mở, sau đó lắp khoang phụ trợ và PCS.",
+      "initialPartIds": ["container-40hc", "rack-01", "rack-02", "rack-03", "rack-04"],
+      "maintenanceIds": ["rack-front", "aux-east-clear"],
+      "steps": [
+        {"id": "insert-rack-05", "label": "Đưa Rack 05 và 7 pack vào", "partId": "rack-05", "waypoints": [[8.3, 1.1, 0.73], [4.2, 1.1, 0.73]]},
+        {"id": "install-aux", "label": "Đặt khoang phụ trợ", "partId": "aux-01", "waypoints": [[8, 1, 0.5], [5.4, 1, 0.5]]},
+        {"id": "install-pcs", "label": "Đặt PCS bên ngoài", "partId": "pcs-01", "waypoints": [[8, 1.1, 0.73], [6.65, 1.1, 0.73]]}
+      ]
+    },
+    {
+      "id": "pcs-first",
+      "label": "PCS trước · ca va chạm",
+      "description": "Đặt PCS trước Rack 05 để kiểm tra nó chặn hành lang đưa rack vào.",
+      "initialPartIds": ["container-40hc", "rack-01", "rack-02", "rack-03", "rack-04"],
+      "maintenanceIds": ["rack-front", "aux-east-clear"],
+      "steps": [
+        {"id": "install-pcs", "label": "Đặt PCS bên ngoài", "partId": "pcs-01", "waypoints": [[8, 1.1, 0.73], [6.65, 1.1, 0.73]]},
+        {"id": "insert-rack-05", "label": "Đưa Rack 05 và 7 pack vào", "partId": "rack-05", "waypoints": [[8.3, 1.1, 0.73], [4.2, 1.1, 0.73]]},
+        {"id": "install-aux", "label": "Đặt khoang phụ trợ", "partId": "aux-01", "waypoints": [[8, 1, 0.5], [5.4, 1, 0.5]]}
+      ]
+    },
+    {
+      "id": "service-conflict",
+      "label": "Không gian bảo trì · ca va chạm",
+      "description": "Kiểm tra vùng tháo mở rộng phía +X của khoang phụ trợ khi PCS đã lắp.",
+      "initialPartIds": ["container-40hc", "rack-01", "rack-02", "rack-03", "rack-04"],
+      "maintenanceIds": ["rack-front", "aux-east-conflict"],
+      "steps": [
+        {"id": "insert-rack-05", "label": "Đưa Rack 05 và 7 pack vào", "partId": "rack-05", "waypoints": [[8.3, 1.1, 0.73], [4.2, 1.1, 0.73]]},
+        {"id": "install-aux", "label": "Đặt khoang phụ trợ", "partId": "aux-01", "waypoints": [[8, 1, 0.5], [5.4, 1, 0.5]]},
+        {"id": "install-pcs", "label": "Đặt PCS bên ngoài", "partId": "pcs-01", "waypoints": [[8, 1.1, 0.73], [6.65, 1.1, 0.73]]}
+      ]
+    }
+  ]
+}

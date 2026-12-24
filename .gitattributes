@@ -1,3 +1,14 @@
 fixtures/simulation/** text eol=lf
 simulation/openfoam/run.py text eol=lf
 simulation/simscape/bess_thermal_fixture.m text eol=lf
+fixtures/*.json text eol=lf
+fixtures/cad/** text eol=lf
+docs/research/** text eol=lf
+simulation/cad/*.json text eol=lf
+simulation/cad/*.py text eol=lf
+simulation/cad/*.ps1 text eol=lf
+simulation/concept/** text eol=lf
+simulation/simscape/** text eol=lf
+fixtures/knowledge.json -text
+fixtures/simulation/powerstack-bath-lic.json -text
+fixtures/simulation/simscape-module-2s1p.json -text

@@ -1,0 +1,29 @@
+{
+  "fixtureId": "pybamm-chen2020-lg-m50-1c-900s",
+  "parameterSet": "Chen2020",
+  "model": "SPMe",
+  "thermal": "lumped",
+  "initialSoc": 1.0,
+  "currentA": 5.0,
+  "durationS": 900,
+  "ambientTemperatureK": 298.15,
+  "initialTemperatureK": 298.15,
+  "provenance": [
+    {
+      "title": "Chen et al. (2020) · thông số thực nghiệm cell LG M50",
+      "url": "https://doi.org/10.1149/1945-7111/ab9050"
+    },
+    {
+      "title": "PyBaMM 26.10.1.1 · tham số Chen2020 được đóng gói",
+      "url": "https://github.com/pybamm-team/PyBaMM/blob/c79cbefbceb69f8a0cdd0aaba5dd0ee428639a93/packages/pybamm/src/pybamm/input/parameters/lithium_ion/Chen2020.py"
+    },
+    {
+      "title": "PyBaMM · phương trình nhiệt thông số tập trung",
+      "url": "https://docs.pybamm.org/en/pybamm-v26.10.0.0/source/examples/notebooks/models/thermal-models.html#lumped-model"
+    },
+    {
+      "title": "Chen et al. · dữ liệu đối chiếu điện áp và nhiệt độ (tham chiếu để xác nhận)",
+      "url": "https://doi.org/10.5281/zenodo.4032561"
+    }
+  ]
+}
