@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { surveyCell, replaceSurveyCell } from './surveyCell';
 import { problem } from './transport';
 import type { PointMm, SavedSurveyDraft, Snapshot, SurveyDraftContent, SurveyDraftState, SurveyInput, SurveyMapping, SurveyPreview, SurveySite, WorkspaceCall } from './contracts';
 
@@ -18,7 +19,7 @@ const rowActions = { add: 'Thêm cổng', update: 'Đổi tọa độ', unchange
 const point = (value: PointMm | null) => value ? [value.xMm,value.yMm,...(value.zMm!=null?[value.zMm]:[])].join(', ') : '—';
 const pageSize = 50;
 
-type SurveyFile = Pick<SurveyInput, 'filename' | 'csvText'> & Pick<SurveyPreview, 'headers'>;
+type SurveyFile = Pick<SurveyInput, 'filename' | 'csvText' | 'originalCsvText'> & Pick<SurveyPreview, 'headers'>;
 type Props = {
   snapshot: Snapshot; call: WorkspaceCall; active:boolean; canEdit: boolean; busy: boolean; dirty: boolean;
   onCommit: (input: SurveyInput) => Promise<boolean>;
@@ -49,11 +50,11 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
     }, err => { if(ticket === draftRequest.current) setError(problem(err)); });
     return () => {draftRequest.current++;};
   },[call,active,canEdit,refresh]);
-  const working:SurveyDraftContent|undefined = file ? {filename:file.filename,csvText:file.csvText,
+  const working:SurveyDraftContent|undefined = file ? {filename:file.filename,csvText:file.csvText,originalCsvText:file.originalCsvText,
     sourceVersion:sourceVersion.trim(),mapping,siteSurvey} : undefined;
   const currentLink = linkedVersion!==undefined && linkedVersion===draftState?.draftVersion
     && draftState.baseRevision===snapshot.revision && working?.filename===linkedContent?.filename
-    && working?.csvText===linkedContent?.csvText && working?.sourceVersion===linkedContent?.sourceVersion
+    && working?.originalCsvText===linkedContent?.originalCsvText && working?.csvText===linkedContent?.csvText && working?.sourceVersion===linkedContent?.sourceVersion
     && mappingFields.every(([key])=>mapping[key]===linkedContent?.mapping[key])
     && [...textFields,...numberFields].every(([key])=>siteSurvey[key]===linkedContent?.siteSurvey?.[key]);
   useEffect(() => () => { request.current++; }, []);
@@ -96,11 +97,11 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
         setDraftState(state);
         const draft=state.draft;
         if (!draft) {clear('Chưa có nháp khảo sát đã lưu.');return;}
-        const restored:SurveyDraftContent = {filename:draft.filename,csvText:draft.csvText,
+        const restored:SurveyDraftContent = {filename:draft.filename,csvText:draft.csvText,originalCsvText:draft.originalCsvText,
           sourceVersion:draft.sourceVersion,mapping:draft.mapping,siteSurvey:draft.siteSurvey??{}};
         const headerRequest={...restored,expectedRevision:snapshot.revision,sourceVersion:draft.sourceVersion||'1'};
         await readPreview(headerRequest, preview=>{
-          setFile({filename:draft.filename,csvText:draft.csvText,headers:preview.headers});
+          setFile({filename:draft.filename,csvText:draft.csvText,originalCsvText:draft.originalCsvText,headers:preview.headers});
           setMapping(draft.mapping);setSourceVersion(draft.sourceVersion);setSiteSurvey(restored.siteSurvey??{});
           setLinkedVersion(state.draftVersion);setLinkedContent(restored);
           setMessage('Đã mở nháp khảo sát · hồ sơ nền '+draft.baseRevision+'.');
@@ -181,6 +182,14 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
     return (siteSurvey[key] === undefined ? snapshot.design.siteSurvey?.[key] : siteSurvey[key]) ?? '';
   }
 
+  function correct(csvText: string) {
+    if (!file || !currentReview || blocked || loading || !canEdit) return;
+    const originalCsvText = file.originalCsvText ?? file.csvText;
+    setFile({ ...file, csvText, originalCsvText });
+    const input = { ...currentReview.input, csvText, originalCsvText };
+    void readPreview(input, preview => setReview({ input, preview }));
+  }
+
   async function commit() {
     if (!currentReview?.preview.valid || !canEdit || blocked || loading) return;
     setReview(undefined);
@@ -209,7 +218,7 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
       event.preventDefault();
       if (!file || !canPreview) return;
       const input = {
-        expectedRevision: snapshot.revision, filename: file.filename, csvText: file.csvText,
+        expectedRevision: snapshot.revision, filename: file.filename, csvText: file.csvText, originalCsvText: file.originalCsvText,
         mapping, sourceVersion: sourceVersion.trim(), siteSurvey,
       };
       void readPreview(input, preview => setReview({ input, preview }));
@@ -280,16 +289,24 @@ export function SurveyImport({ snapshot, call, active, canEdit, busy, dirty, onC
     {message && <p role="status">{message}</p>}
     {error && <p role="alert">{error}</p>}
     {review && !currentReview && <p role="status">Hồ sơ đã đổi phiên bản. Xem trước lại trước khi áp dụng.</p>}
-    {currentReview && <SurveyReview key={currentReview.preview.sha256} preview={currentReview.preview} />}
+    {currentReview && <SurveyReview key={currentReview.preview.sha256} preview={currentReview.preview} csvText={currentReview.input.csvText}
+      correct={canEdit && !blocked && !loading ? correct : undefined} />}
     {last && <details className="dw-survey-source">
       <summary>Lần nhập gần nhất · {last.filename} · hồ sơ {last.revision}</summary>
       <p>Phiên bản nguồn {last.sourceVersion} · đơn vị nguồn {last.units.join(', ')} · Thiết kế D{last.designRevision} · CAD {last.cadRevision}</p>
-      <p className="mono">SHA-256 {last.sha256}</p>
+      <p className="mono">SHA-256 bảng đã nhập {last.sha256}</p>
+      {last.originalSha256 && <p className="mono">SHA-256 tệp gốc {last.originalSha256}</p>}
     </details>}
   </section>;
 }
 
-function SurveyReview({ preview }: { preview: SurveyPreview }) {
+function SurveyReview({ preview, csvText, correct }: { preview: SurveyPreview; csvText: string; correct?: (text: string) => void }) {
+  const [edit, setEdit] = useState<{ row: number; column: string; cell: NonNullable<ReturnType<typeof surveyCell>> }>();
+  const [value, setValue] = useState('');
+  function editCell(row: number, column: string) {
+    const cell = surveyCell(csvText, row, preview.headers.indexOf(column));
+    if (cell) { setEdit({ row, column, cell }); setValue(cell.value); }
+  }
   const [query,setQuery]=useState('');
   const term=query.trim().toLowerCase();
   const rows=term?preview.rows.filter(row=>String(row.row)===term||
@@ -303,8 +320,18 @@ function SurveyReview({ preview }: { preview: SurveyPreview }) {
     {preview.valid ? <p role="status">{changes} cổng thêm hoặc đổi · {preview.rows.length - changes} giữ nguyên</p>
       : <p role="alert">{preview.issues.length} lỗi cần sửa. Sửa dữ liệu được chỉ ra rồi xem trước lại.</p>}
     {!!preview.issues.length && <SurveyTable title="Lỗi trong tệp khảo sát" headers={['Dòng', 'Cột', 'Lỗi cần sửa']} items={preview.issues}>
-      {(issue, index) => <tr key={index}><td>{issue.row || '—'}</td><td>{issue.column === '$file' ? 'Tệp CSV' : issue.column}</td><td>{issue.message}</td></tr>}
+      {(issue, index) => <tr key={index}><td>{issue.row || '—'}</td><td>{issue.column === '$file' ? 'Tệp CSV' : issue.column}</td><td>{issue.message}
+        {correct && issue.row > 1 && preview.headers.includes(issue.column) &&
+          <button className="button" onClick={() => editCell(issue.row, issue.column)}>Sửa dòng {issue.row} · {issue.column}</button>}
+      </td></tr>}
     </SurveyTable>}
+    {edit && correct && <form className="dw-fields" onSubmit={event => {
+      event.preventDefault(); correct(replaceSurveyCell(csvText, edit.cell, value)); setEdit(undefined);
+    }}>
+      <label>Dòng {edit.row} · {edit.column}<input autoFocus value={value} onChange={event => setValue(event.target.value)} /></label>
+      <button className="button">Kiểm lại ô</button>
+      <button type="button" className="button" onClick={() => setEdit(undefined)}>Hủy sửa ô</button>
+    </form>}
     {preview.rows.length>pageSize&&<div className="dw-fields">
       <label>Tìm thiết bị, cổng hoặc dòng CSV<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
       {term&&<span role="status">Tìm thấy {rows.length} / {preview.rows.length} dòng</span>}
@@ -326,7 +353,8 @@ function SurveyReview({ preview }: { preview: SurveyPreview }) {
     </SurveyTable>}
     <details className="dw-survey-source">
       <summary>Nguồn xem trước · {preview.filename} · phiên bản {preview.sourceVersion}</summary>
-      <p className="mono">SHA-256 {preview.sha256}</p>
+      <p className="mono">SHA-256 bảng xem trước {preview.sha256}</p>
+      {preview.originalSha256 && <p className="mono">SHA-256 tệp gốc {preview.originalSha256}</p>}
     </details>
   </section>;
 }

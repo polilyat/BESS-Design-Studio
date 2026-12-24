@@ -3,6 +3,7 @@ import { ArrowLeft, Download, FolderOpen, RefreshCw, Thermometer, Zap } from 'lu
 import type { Project, Snapshot, WorkspaceCall } from '../contracts';
 import { problem } from '../transport';
 import type { CaseId, StudySelection, WorkspaceStudy } from './studyTypes';
+import { ProtectionStudy } from '../protection/ProtectionStudy';
 import { ThermalStudy } from './ThermalStudy';
 import { ElectricalStudy } from './ElectricalStudy';
 import { frameThermal, selectedExtrema } from './thermalStudyMath';
@@ -31,13 +32,14 @@ function validatedView(view:View,study:WorkspaceStudy,mode:Mode):View{
   const matchesMode = s && ((s.kind==='route'||s.kind==='signal') === (mode==='electrical'));
   return {frame:view.frame,caseId:view.caseId,compare:view.compare,selection:matchesMode?s:null};
 }
-export function StudyWorkbench({project,initial,mode,onMode,onBack,onOpenCable,call,onSnapshot,chat,canImport}:{
-  project:Project;initial:Snapshot;mode:Mode;onMode:(value:Mode)=>void;onBack:()=>void;onOpenCable:(id:string)=>void;
+export function StudyWorkbench({project,initial,mode,onMode,onBack,onOpenCable,call,onSnapshot,chat,canImport,initialProtection=false}:{
+  project:Project;initial:Snapshot;mode:Mode;initialProtection?:boolean;onMode:(value:Mode)=>void;onBack:()=>void;onOpenCable:(id:string)=>void;
   call:WorkspaceCall;onSnapshot:(s:Snapshot)=>void;chat:ReactNode;canImport:boolean;
 }){
   const [saved,setSaved]=useState(initial),[view,setView]=useState<View>(()=>loadView(project.id,mode,initial.resultStudy));
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [variant,setVariant]=useState('results-ab');
+  const [protection,setProtection]=useState(initialProtection);
   const [chatWidth,setChatWidth]=useState(()=>Math.max(238,Math.min(320,Math.round(window.innerWidth*.23))));
   const fileInput=useRef<HTMLInputElement>(null),sequence=useRef(0);
   const study=saved.resultStudy, data=study?.data;
@@ -93,15 +95,17 @@ export function StudyWorkbench({project,initial,mode,onMode,onBack,onOpenCable,c
     if(fileInput.current)fileInput.current.value='';
   }
   const supported=!!study&&study.data.schemaVersion===1&&study.data.source==='synthetic'&&study.data.solverRun===false;
-  const activeMode=(m:Mode)=>{if(m!==mode){onMode(m);select(null);}};
+  const activeMode=(m:Mode)=>{setProtection(false);if(m!==mode){onMode(m);select(null);}};
   return <main className="rs-workbench" aria-label="Kết quả dự án" onKeyDown={e=>{if(e.key==='Escape')select(null);}}>
     <header className="rs-command"><button className="button" onClick={onBack}><ArrowLeft size={15}/>Workspace</button><h1>Kết quả</h1>
-      <nav aria-label="Bộ môn"><button aria-pressed={mode==='electrical'} onClick={()=>activeMode('electrical')}><Zap size={16}/>Điện</button>
+      <nav aria-label="Bộ môn"><button aria-pressed={mode==='electrical'&&!protection} onClick={()=>activeMode('electrical')}><Zap size={16}/>Điện</button>
+        <button aria-pressed={mode==='electrical'&&protection} onClick={()=>{activeMode('electrical');setProtection(true);}}>Phối hợp bảo vệ</button>
         <button aria-pressed={mode==='thermal'} onClick={()=>activeMode('thermal')}><Thermometer size={16}/>Nhiệt</button></nav>
       <div className="rs-actions"><button className="button" title="Đọc lại bộ kết quả" aria-label="Đọc lại bộ kết quả" disabled={busy} onClick={()=>void reload()}><RefreshCw size={15}/></button>
-        {study&&<><button className="button" onClick={()=>fileInput.current?.click()}><FolderOpen size={15}/>Mở JSON</button><input ref={fileInput} hidden type="file" accept=".json" onChange={e=>void openView(e.target.files?.[0])}/>
+        {study&&!protection&&<><button className="button" onClick={()=>fileInput.current?.click()}><FolderOpen size={15}/>Mở JSON</button><input ref={fileInput} hidden type="file" accept=".json" onChange={e=>void openView(e.target.files?.[0])}/>
           <button className="button" disabled={!!error||busy} onClick={exportView}><Download size={15}/>Xuất JSON</button></>}</div></header>
-    {error?<div className="rs-empty" role="alert"><h2>Chưa đọc được kết quả</h2><p>{error}</p><button className="button" onClick={()=>void reload()}>Thử lại</button></div>:
+    {protection&&mode==='electrical'?<ProtectionStudy key={project.id} projectId={project.id} revision={saved.revision}
+      editable={project.role!=='viewer'} call={call}/>:error?<div className="rs-empty" role="alert"><h2>Chưa đọc được kết quả</h2><p>{error}</p><button className="button" onClick={()=>void reload()}>Thử lại</button></div>:
       !supported||!study||!data?<div className="rs-empty"><h2>{study?'Phiên bản kết quả chưa được hỗ trợ':'Dự án chưa có kết quả A/B'}</h2>
         {canImport&&!study&&<><p>Nạp bộ minh họa để xem mặt cắt nhiệt và tín hiệu điện của cùng thiết kế.</p><label>Bộ dữ liệu
           <select value={variant} onChange={e=>setVariant(e.target.value)}><option value="results-ab">R1 · hai phương án làm mát</option><option value="results-ab-incomplete">R1 · thiếu một cell ở ca B</option></select></label>

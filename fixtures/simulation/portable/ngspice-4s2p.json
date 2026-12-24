@@ -1,0 +1,208 @@
+{
+  "revisionId": "r1",
+  "inputSha256": "e99bcefaf6174f45fb9ca3052c741e37d8bb6cf5f86fe77292e98eb7183e37eb",
+  "cells": [
+    {
+      "id": "cell-1-1",
+      "label": "Topwell IFR21700 TWE0501",
+      "position": [
+        -0.03705,
+        0.0354,
+        -0.01235
+      ],
+      "size": [
+        0.0217,
+        0.0708,
+        0.0217
+      ]
+    },
+    {
+      "id": "cell-1-2",
+      "label": "Topwell IFR21700 TWE0501",
+      "position": [
+        -0.03705,
+        0.0354,
+        0.01235
+      ],
+      "size": [
+        0.0217,
+        0.0708,
+        0.0217
+      ]
+    },
+    {
+      "id": "cell-2-1",
+      "label": "Topwell IFR21700 TWE0501",
+      "position": [
+        -0.01235,
+        0.0354,
+        -0.01235
+      ],
+      "size": [
+        0.0217,
+        0.0708,
+        0.0217
+      ]
+    },
+    {
+      "id": "cell-2-2",
+      "label": "Topwell IFR21700 TWE0501",
+      "position": [
+        -0.01235,
+        0.0354,
+        0.01235
+      ],
+      "size": [
+        0.0217,
+        0.0708,
+        0.0217
+      ]
+    },
+    {
+      "id": "cell-3-1",
+      "label": "Topwell IFR21700 TWE0501",
+      "position": [
+        0.01235,
+        0.0354,
+        -0.01235
+      ],
+      "size": [
+        0.0217,
+        0.0708,
+        0.0217
+      ]
+    },
+    {
+      "id": "cell-3-2",
+      "label": "Topwell IFR21700 TWE0501",
+      "position": [
+        0.01235,
+        0.0354,
+        0.01235
+      ],
+      "size": [
+        0.0217,
+        0.0708,
+        0.0217
+      ]
+    },
+    {
+      "id": "cell-4-1",
+      "label": "Topwell IFR21700 TWE0501",
+      "position": [
+        0.03705,
+        0.0354,
+        -0.01235
+      ],
+      "size": [
+        0.0217,
+        0.0708,
+        0.0217
+      ]
+    },
+    {
+      "id": "cell-4-2",
+      "label": "Topwell IFR21700 TWE0501",
+      "position": [
+        0.03705,
+        0.0354,
+        0.01235
+      ],
+      "size": [
+        0.0217,
+        0.0708,
+        0.0217
+      ]
+    }
+  ],
+  "nets": [
+    {
+      "id": "pack-negative",
+      "terminals": [
+        "cell-1-1-negative",
+        "cell-1-2-negative",
+        "module-pack-negative"
+      ]
+    },
+    {
+      "id": "series-1",
+      "terminals": [
+        "cell-1-1-positive",
+        "cell-1-2-positive",
+        "cell-2-1-negative",
+        "cell-2-2-negative"
+      ]
+    },
+    {
+      "id": "series-2",
+      "terminals": [
+        "cell-2-1-positive",
+        "cell-2-2-positive",
+        "cell-3-1-negative",
+        "cell-3-2-negative"
+      ]
+    },
+    {
+      "id": "series-3",
+      "terminals": [
+        "cell-3-1-positive",
+        "cell-3-2-positive",
+        "cell-4-1-negative",
+        "cell-4-2-negative"
+      ]
+    },
+    {
+      "id": "pack-positive",
+      "terminals": [
+        "cell-4-1-positive",
+        "cell-4-2-positive",
+        "module-pack-positive"
+      ]
+    }
+  ],
+  "netlistSha256": "1c9502cfb6b7640200016403799db4d21413021403b487d04b04c00d98858add",
+  "currentA": 4.0,
+  "durationS": 120,
+  "initialSoc": 0.7,
+  "ambientK": 298.15,
+  "capacityAh": 3.0,
+  "openCircuitV": 3.2,
+  "resistanceOhm": 0.025,
+  "cellMassKg": 0.063,
+  "specificHeatJKgK": 1000.0,
+  "ambientCoefficientWM2K": 8.0,
+  "thermalGeometry": {
+    "cell-1-1": {
+      "volumeM3": 2.60246134649331e-05,
+      "sideAreaM2": 0.004805097379592125
+    },
+    "cell-1-2": {
+      "volumeM3": 2.60246134649331e-05,
+      "sideAreaM2": 0.004805097379592125
+    },
+    "cell-2-1": {
+      "volumeM3": 2.60246134649331e-05,
+      "sideAreaM2": 0.004805097379592125
+    },
+    "cell-2-2": {
+      "volumeM3": 2.60246134649331e-05,
+      "sideAreaM2": 0.004805097379592125
+    },
+    "cell-3-1": {
+      "volumeM3": 2.60246134649331e-05,
+      "sideAreaM2": 0.004805097379592125
+    },
+    "cell-3-2": {
+      "volumeM3": 2.60246134649331e-05,
+      "sideAreaM2": 0.004805097379592125
+    },
+    "cell-4-1": {
+      "volumeM3": 2.60246134649331e-05,
+      "sideAreaM2": 0.004805097379592125
+    },
+    "cell-4-2": {
+      "volumeM3": 2.60246134649331e-05,
+      "sideAreaM2": 0.004805097379592125
+    }
+  }
+}

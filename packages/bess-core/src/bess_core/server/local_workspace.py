@@ -94,6 +94,8 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         if not file.is_relative_to(folder) or not file.is_file():
             raise InputError(404, "Không tìm thấy tài nguyên.")
         data = file.read_bytes()
+        if file == folder / "index.html":
+            data = data.replace(b"</head>", b'<meta name="bess-workspace" content="local"></head>', 1)
         self.send_response(200)
         mime = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
         self.send_header("Content-Type", mime)
@@ -131,13 +133,14 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
     do_POST = handle_request
 
 
-def main():
+def main(argv=None):
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--assets", type=Path, required=True, help="Built apps/desktop/dist folder")
     cli.add_argument("--data", type=Path, required=True, help="Private directory for local project history")
     cli.add_argument("--port", type=int, default=43183)
-    args = cli.parse_args()
-    with WorkspaceServer(args.port, args.assets, LocalProjects(args.data)) as server:
+    cli.add_argument("--fixtures", type=Path, help="Registered fixtures distributed with this build")
+    args = cli.parse_args(argv)
+    with WorkspaceServer(args.port, args.assets, LocalProjects(args.data, args.fixtures)) as server:
         print(f"BESS Design Studio http://127.0.0.1:{server.server_port}", flush=True)
         server.serve_forever()
 

@@ -1,7 +1,8 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { WorkspaceCall, WorkspaceCalls } from './contracts';
 
-export const localBrowser = !isTauri() && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+export const localBrowser = !isTauri() && (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+  || !!document.querySelector('meta[name="bess-workspace"][content="local"]'));
 
 export async function localRequest<T>(path: string, body?: unknown): Promise<T> {
   if (isTauri()) {

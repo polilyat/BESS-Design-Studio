@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
+import sys
 import struct
 import subprocess
 from tempfile import TemporaryDirectory
@@ -71,17 +73,47 @@ def _tool(launch_root, pattern, filename, label):
     raise DesignError("runtime_missing", f"Không tìm thấy {label} trong Program Files.")
 
 
+def _freecad_lib():
+    for path in (Path("/usr/lib/freecad-python3/lib"), Path("/usr/lib/freecad/lib")):
+        if (path / "FreeCAD.so").is_file() and (path / "Import.so").is_file():
+            return path
+    return None
+
+
+def linux_visual_available(fixtures):
+    return bool(sys.platform.startswith("linux") and fixtures and shutil.which("blender")
+                and Path("/usr/bin/python3").is_file() and _freecad_lib()
+                and all((Path(fixtures).resolve().parent / "simulation/cad" / name).is_file()
+                        for name in ("render_powerstack.py", "blender_runtime.py", "import_powerstack.py")))
+
+
+def _freecad_args(command, script, *args):
+    if os.name == "nt":
+        return [command, "-s", "-E", script, *args]
+    bootstrap = ("import runpy,sys;sys.path.insert(0,sys.argv[1]);"
+                 "del sys.argv[:2];runpy.run_path(sys.argv[0],run_name='__main__')")
+    return [command, "-I", "-c", bootstrap, _freecad_lib(), script, *args]
+
+
 def _run(args, work, name, *, cancelled, timeout):
     log = work / f"{name}.log"
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     deadline = monotonic() + timeout
     env = {key: value for key, value in os.environ.items() if key.upper() in SYSTEM_ENV}
+    grouped = os.name == "posix"
+    if grouped:
+        env.update(HOME=str(work), XDG_CONFIG_HOME=str(work / "config"), QT_QPA_PLATFORM="offscreen",
+                   LANG="C.UTF-8", OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="1")
     with log.open("wb") as stream, subprocess.Popen(
         [str(value) for value in args], cwd=work, env=env, stdout=stream, stderr=subprocess.STDOUT, creationflags=flags,
+        start_new_session=grouped,
     ) as process:
         while process.poll() is None:
             if (cancelled and cancelled()) or monotonic() >= deadline:
-                process.kill()
+                if grouped:
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
                 process.wait(timeout=15)
                 raise DesignError("visual_interrupted", f"Lượt {name} đã dừng hoặc vượt {timeout} giây.")
             try:
@@ -89,7 +121,7 @@ def _run(args, work, name, *, cancelled, timeout):
             except subprocess.TimeoutExpired:
                 continue
     if process.returncode:
-        raise DesignError("visual_failed", f"{name} không hoàn tất tác vụ render đã đăng ký.")
+        raise DesignError("visual_failed", f"{name} không hoàn tất tác vụ render đã đăng ký (mã {process.returncode}).")
 
 
 def _checked_file(path, limit):
@@ -137,14 +169,22 @@ def execute(fixtures: Path, manifest: dict, step: bytes | None, output: Path, *,
         step_hash = sha256(step).hexdigest()
         if step_sha256 != step_hash:
             raise _invalid("Tệp STEP không khớp mã băm của bản nháp.")
-    if os.name != "nt":
-        raise DesignError("runtime_missing", "Tác vụ FreeCAD và Blender này cần máy Windows.")
-
-    system = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
-    blender = _tool(system / "Blender Foundation", "Blender *", "blender.exe", "Blender")
-    freecad = _tool(system, "FreeCAD *", "bin/python.exe", "FreeCAD") if step_hash else None
     cad = fixtures.resolve().parent / "simulation/cad"
-    render_script = (cad / "render_powerstack.py").resolve()
+    openscad = None
+    if os.name == "nt":
+        system = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+        blender = _tool(system / "Blender Foundation", "Blender *", "blender.exe", "Blender")
+        freecad = _tool(system, "FreeCAD *", "bin/python.exe", "FreeCAD") if step_hash else None
+        render_script = (cad / "render_powerstack.py").resolve()
+    elif sys.platform.startswith("linux"):
+        blender = shutil.which("blender")
+        freecad = Path("/usr/bin/python3") if step_hash else None
+        if not blender or (freecad and (not freecad.is_file() or not _freecad_lib())):
+            raise DesignError("runtime_missing", "Không tìm thấy Blender hoặc FreeCAD cho ca CAD trên máy Linux.")
+        render_script = (cad / "blender_runtime.py").resolve()
+        openscad = shutil.which("openscad") if step_hash else None
+    else:
+        raise DesignError("runtime_missing", "Máy này chưa có bộ render CAD đã đăng ký.")
     import_script = (cad / "import_powerstack.py").resolve()
     if (not render_script.is_relative_to(cad) or not render_script.is_file()
             or (freecad and (not import_script.is_relative_to(cad) or not import_script.is_file()))):
@@ -157,6 +197,8 @@ def execute(fixtures: Path, manifest: dict, step: bytes | None, output: Path, *,
         artifacts = work / "artifacts"
         options = ["--background", "--factory-startup", "--disable-autoexec", "--python-exit-code", "1",
                    "--python", render_script, "--", source, artifacts]
+        if os.name != "nt":
+            options[:0] = ["--threads", "2"]
         if pack_id:
             options.append(pack_id)
         _run([blender, *options], work, "Blender", cancelled=cancelled, timeout=720)
@@ -170,11 +212,12 @@ def execute(fixtures: Path, manifest: dict, step: bytes | None, output: Path, *,
                     or render.get("partIds") != part_ids or render.get("packId") != pack_id
                     or render.get("artifacts") != hashes):
                 raise _invalid("Biên nhận Blender không khớp đầu vào hoặc artifact.")
+            openscad_report = None
             freecad_report = None
             if freecad:
                 step_path = work / "powerstack.step"
                 step_path.write_bytes(step)
-                _run([freecad, "-s", "-E", import_script, step_path, artifacts],
+                _run(_freecad_args(freecad, import_script, step_path, artifacts),
                      work, "FreeCAD", cancelled=cancelled, timeout=240)
                 document = _checked_file(artifacts / "powerstack.FCStd", MAX_ASSET)
                 files.append(document)
@@ -183,6 +226,17 @@ def execute(fixtures: Path, manifest: dict, step: bytes | None, output: Path, *,
                         or freecad_report.get("artifactSha256") != document["sha256"]
                         or type(freecad_report.get("solids")) is not int or freecad_report["solids"] <= 0):
                     raise _invalid("Biên nhận FreeCAD không khớp tệp STEP hoặc tài liệu FCStd.")
+                if openscad:
+                    check_script = (cad / "check_openscad_mesh.py").resolve()
+                    if not check_script.is_relative_to(cad) or not check_script.is_file():
+                        raise DesignError("runtime_missing", "Thiếu bộ kiểm tra lưới OpenSCAD đã đăng ký.")
+                    _run(_freecad_args(freecad, check_script, step_path, artifacts / "powerstack.FCStd",
+                                       work, openscad), work, "OpenSCAD", cancelled=cancelled, timeout=240)
+                    openscad_report = _receipt(artifacts / "openscad.json", files)
+                    if (openscad_report.get("fcstdSha256") != document["sha256"]
+                            or openscad_report.get("inputStepSha256") != step_hash
+                            or openscad_report.get("reopenedSolids") != freecad_report["solids"]):
+                        raise _invalid("Biên nhận OpenSCAD không khớp tài liệu CAD đã mở lại.")
             if sum(item["sizeBytes"] for item in files) > MAX_BUNDLE:
                 raise _invalid("Gói artifact vượt giới hạn 150 MB.")
             archive = artifacts / "powerstack-visual.zip"
@@ -197,4 +251,4 @@ def execute(fixtures: Path, manifest: dict, step: bytes | None, output: Path, *,
     return {**{key: manifest[key] for key in IDENTITY}, "packId": pack_id, "files": files,
             "artifactPath": str(target / archive.name), "sha256": bundle["sha256"],
             "previewPath": str(target / "powerstack.png"),
-            "engineVersion": render.get("engineVersion"), "freeCad": freecad_report}
+            "engineVersion": render.get("engineVersion"), "freeCad": freecad_report, "openScad": openscad_report}

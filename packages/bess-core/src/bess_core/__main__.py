@@ -10,6 +10,13 @@ from bess_core.desktop import Desktop
 
 def main(argv=None) -> int:
     args = sys.argv[1:] if argv is None else argv
+    if args and args[0] == "--portable-solver-worker":
+        from bess_core.integrations.portable_solver import worker
+
+        return worker(args[1:])
+    if args and args[0] == "--local-workspace":
+        from bess_core.server.local_workspace import main as local_workspace
+        return local_workspace(args[1:])
     if args and args[0] == "--c1-mcp":
         from bess_core.server.c1_mcp import main as mcp_main
 

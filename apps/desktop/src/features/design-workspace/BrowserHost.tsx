@@ -80,7 +80,7 @@ export function BrowserHost({onExit,skin}:{onExit?:()=>void;skin?:'daylight'|'gr
       {active&&<><i/><div className="dw-active-title">{active.title}</div></>}
       <div className="dw-top-actions">{onExit&&<button className="button" onClick={()=>{if(mayLeave())onExit();}}>Công cụ Studio</button>}{active&&<button className="button" disabled={busy} onClick={catalog}><FolderOpen size={15}/>Dự án</button>}</div>
     </header>
-    {active?<ProjectWorkspace key={active.id} personal initialTab={entry} project={active} onDirty={setDirty} chat={<ProjectChat id={active.id}/>}/>:
+    {active?<ProjectWorkspace key={active.id} personal onProjects={catalog} initialTab={entry} project={active} onDirty={setDirty} chat={<ProjectChat id={active.id}/>}/>:
     <main className="dw-landing">
       <header><FolderOpen size={26}/><h1>Dự án thiết kế</h1></header>
       <div className="dw-project-grid"><section><h2>Mở dự án</h2>

@@ -1,8 +1,11 @@
 import json
 import os
+import sys
 from uuid import uuid4
 
 import pytest
+
+from openfoam_test_runtime import native_openfoam, openfoam_enabled
 
 from bess_core.control_design import control_artifacts
 
@@ -134,7 +137,7 @@ def test_design_project_chat_queues_draft_without_publishing(monkeypatch, tmp_pa
         approved = post(prefix + "/module", {**approval, "draftHash": draft["draftHash"]})
         assert approved["revisionId"] != revision and not approved["workflow"]["isDraft"]
         assert {p["id"] for p in post(prefix + "/engineering/get_study", {})["parts"]} == {"module-2s1p", "cell-1", "cell-2"}
-        if os.getenv("BESS_TEST_OPENFOAM_IMAGE"):
+        if openfoam_enabled("BESS_TEST_OPENFOAM_IMAGE"):
             import subprocess
             from bess_core.server import jobs
 
@@ -146,11 +149,14 @@ def test_design_project_chat_queues_draft_without_publishing(monkeypatch, tmp_pa
                 data = row["payload"]
                 (tmp_path / "heat.json").write_text(json.dumps(data["heat"]), encoding="utf-8")
                 script = fixtures().parent / "simulation" / "openfoam" / "verify_module_heat.py"
-                result = subprocess.run(["docker", "run", "--rm", "--network", "none",
-                    "--mount", f"type=bind,source={tmp_path},target=/case,readonly",
-                    "--mount", f"type=bind,source={script},target=/verify.py,readonly",
-                    os.environ["BESS_TEST_OPENFOAM_IMAGE"], "bash", "-lc", "python /verify.py /case/heat.json"],
-                    capture_output=True, text=True, timeout=45, check=True)
+                if native_openfoam():
+                    command = [sys.executable, str(script), str(tmp_path / "heat.json")]
+                else:
+                    command = ["docker", "run", "--rm", "--network", "none",
+                               "--mount", f"type=bind,source={tmp_path},target=/case,readonly",
+                               "--mount", f"type=bind,source={script},target=/verify.py,readonly",
+                               os.environ["BESS_TEST_OPENFOAM_IMAGE"], "bash", "-lc", "python /verify.py /case/heat.json"]
+                result = subprocess.run(command, capture_output=True, text=True, timeout=45, check=True)
                 report = json.loads(result.stdout)
                 return {"type": "simulation", "id": data["heatWorkflow"], "label": "Kiểm nguồn nhiệt"}, report, None
 

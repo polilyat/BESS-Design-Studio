@@ -125,10 +125,11 @@ async fn bess_request(
             | "preview_design_survey" | "commit_design_survey"
             | "get_design_survey_draft" | "save_design_survey_draft" | "discard_design_survey_draft"
             | "measure_design_cad_clearance"
+            | "calculate_design_protection" | "save_design_protection" | "list_design_protection" | "get_design_protection"
             | "check_design_workspace" | "decide_design_workspace" | "export_design_workspace"
             | "preview_design_assistant_waypoint" | "confirm_design_assistant_waypoint" | "record_design_assistant_waypoint_input"
             | "studio_local_workspaces" | "studio_local_create_workspace" | "studio_local_workspace_rpc" | "studio_local_notes"
-            | "get_design_twin" | "import_design_twin" | "find_design_sources" | "open_design_source" | "save_design_source"
+            | "get_design_twin" | "export_design_twin_sample" | "import_design_twin" | "find_design_sources" | "open_design_source" | "save_design_source"
             | "get_knowledge" | "get_knowledge_document" | "open_knowledge_source"
             | "list_solver_jobs" | "get_solver_job" | "start_solver_job" | "cancel_solver_job" | "retry_solver_job" | "export_solver_job"
             | "get_simulations" | "get_simulation_result" | "start_simulation"
@@ -147,7 +148,8 @@ async fn bess_request(
             | "studio_export_concept" | "studio_concept_catalog" | "studio_concept_knowledge" | "studio_publish_component"
             | "studio_component_geometry"
             | "studio_chat" | "studio_send" | "studio_events" | "studio_stop" | "studio_retry" | "studio_answer_clarification"
-            | "studio_project_version" | "studio_admin_users" | "studio_admin_invite" | "studio_admin_reset"
+            | "studio_project_version" | "studio_admin_users" | "studio_admin_project_members" | "studio_admin_remove_project_member"
+            | "studio_admin_invite" | "studio_admin_reset"
     ) {
         return Err(error("unknown_method", "Lệnh Studio không được hỗ trợ."));
     }

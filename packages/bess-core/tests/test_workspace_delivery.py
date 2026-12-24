@@ -136,6 +136,8 @@ def test_checkpoint_restores_isolated_history_and_detects_corruption(tmp_path):
     call(a, "decide_design_workspace", action="return", note="Rework", expectedRevision=1)
     restored = call(a, "reopen_local_backup", reference=receipt["reference"])
     assert restored["revision"] == 1 and restored["decisionCount"] == 0
+    historical = call(a, "export_design_workspace", expectedRevision=2, sourceRevision=1, format="html")
+    assert "<pre>" in restored["report"] and historical["revision"] == restored["revision"]
     assert call(a, "get_design_workspace")["state"] == "step7"
     assert call(b, "list_local_backups") == []
     with pytest.raises(DesignError):

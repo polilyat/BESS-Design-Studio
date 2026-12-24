@@ -15,6 +15,7 @@ export function SourceForm({snapshot,selection,latest,busy,onSave}:{
     await onSave({
       documentId:String(data.get('documentId')),editionKey:String(data.get('editionKey')),edition:String(data.get('edition')),
       title:String(data.get('title')),publisher:String(data.get('publisher')),locator:String(data.get('locator')),
+      sourceSha256:String(data.get('sourceSha256')??'').trim().toLowerCase()||undefined,
       scope:String(data.get('scope')),license:String(data.get('license')),effectiveDate:String(data.get('effectiveDate')),
       replacesVersionId:latest?.versionId??null,status,access:data.get('access')==='engineering'?'engineering':'project',
       exportAllowed:data.has('exportAllowed'),excerpt:String(data.get('excerpt')??'').trim()||null,assetIds,
@@ -32,6 +33,7 @@ export function SourceForm({snapshot,selection,latest,busy,onSave}:{
         <label>Tên tài liệu<input name="title" required maxLength={1200} defaultValue={latest?.title}/></label>
         <label>Đơn vị phát hành<input name="publisher" required maxLength={1200} defaultValue={latest?.publisher}/></label>
         <label>Trang / bảng / điều khoản<input name="locator" required maxLength={1200} defaultValue={latest?.locator}/></label>
+        <label>SHA-256 tệp nguồn (tùy chọn)<input name="sourceSha256" pattern="[a-fA-F0-9]{64}" maxLength={64}/></label>
         <label>Phạm vi sử dụng<input name="scope" required maxLength={1200} defaultValue={latest?.scope}/></label>
         <label>Quyền hoặc giấy phép<input name="license" required maxLength={1200} defaultValue={latest?.license}/></label>
         <label>Quyền đọc<select name="access" defaultValue={latest?.access??'project'}><option value="project">Thành viên dự án</option><option value="engineering">Nhóm kỹ thuật</option></select></label>

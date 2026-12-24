@@ -7,9 +7,8 @@ import re
 import sqlite3
 from tempfile import TemporaryDirectory
 
-from ..design_workspace_report import report
 from ..models import DesignError
-from .design_workspace import DesignWorkspace
+from .design_workspace import DesignWorkspace, export
 
 
 METHODS = {"list_local_backups", "backup_local_workspace", "reopen_local_backup"}
@@ -72,4 +71,4 @@ def local_recovery(directory, project, method, params):
         snapshot = workspace.dispatch("get_design_workspace", {}, role="viewer")
         return {**row, "projectId": project["id"], "designRevision": snapshot["designRevision"],
                 "cadRevision": snapshot["cadRevision"], "state": snapshot["state"],
-                "decisionCount": len(snapshot["decisions"]), "report": report(snapshot, None)}
+                "decisionCount": len(snapshot["decisions"]), "report": export(snapshot, "html")["content"]}

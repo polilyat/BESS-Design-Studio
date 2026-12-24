@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints, field_validator, model_validator
 
+from .. import design_protection
 from ..design_workspace import AmpacityProfile, Dimension, Key, WorkspaceDesign, evaluate, route_values
 from ..design_workspace_bom import export_cad_bom
 from ..design_workspace_bends import BendRequirement, RULE as BEND_RULE
@@ -18,7 +19,7 @@ from ..design_workspace_dxf import export_workspace_dxf
 from ..design_workspace_layers import enforce_layer_locks, retain_layer_declarations
 from ..design_workspace_report import report
 from ..design_workspace_samples import an_phu
-from ..design_workspace_survey import SurveySheet, survey_preview
+from ..design_workspace_survey import MAX_BYTES, SurveySheet, survey_preview
 from ..design_result_study import STUDIES, demonstration
 from ..models import DesignError, Model
 from .c1_review import AtRevision, encoded, now, require_revision
@@ -33,7 +34,7 @@ CREATE TABLE IF NOT EXISTS design_workspace_revision (
     revision INTEGER PRIMARY KEY,
     workspace_json TEXT NOT NULL
 );
-""" + DRAFT_SCHEMA + EVIDENCE_SCHEMA
+""" + DRAFT_SCHEMA + EVIDENCE_SCHEMA + design_protection.SCHEMA
 
 
 class Read(Model):
@@ -44,9 +45,9 @@ class Save(AtRevision):
     design: WorkspaceDesign
     replace_thermal_dataset: bool = False
 
-    @field_validator("design", mode="plain", json_schema_input_type=WorkspaceDesign)
+    @field_validator("design", mode="wrap")
     @classmethod
-    def validate_draft(cls, value):
+    def validate_draft(cls, value, _handler):
         # Legacy clients can omit stored elevations and layer declarations.
         # The merged design receives full validation in snapshot(), inside the same transaction as the write.
         return WorkspaceDesign.model_validate(value, context={"pending_merge": True})
@@ -76,7 +77,7 @@ class Decide(AtRevision):
 
 
 class Export(AtRevision):
-    format: Literal["json", "html", "pdf", "diagnostic-json", "dxf", "bom-csv", "step"]
+    format: Literal["json", "html", "pdf", "diagnostic-json", "dxf", "bom-csv", "step", "scad"]
     source_revision: Annotated[int, Field(ge=0)] | None = None
 
 
@@ -113,13 +114,13 @@ ASSISTANT_PREVIEW = "preview_design_assistant_waypoint"
 # Pending proposals expire when the serving process restarts.
 _ASSISTANT_KEY = token_bytes(32)
 
-PARAMS = {**EVIDENCE_METHODS, "get_design_workspace": Read, "preview_design_workspace": Save, "save_design_workspace": Save,
+PARAMS = {**design_protection.METHODS, **EVIDENCE_METHODS, "get_design_workspace": Read, "preview_design_workspace": Save, "save_design_workspace": Save,
           "preview_design_survey": SurveyImport, "commit_design_survey": CommitSurvey, **DRAFT_METHODS,
           "import_design_fixture": Import, "check_design_workspace": AtRevision, "decide_design_workspace": Decide,
           "export_design_workspace": Export, ASSISTANT_PREVIEW: WaypointProposal,
           "confirm_design_assistant_waypoint": ConfirmWaypointProposal,
           "record_design_assistant_waypoint_input": RecordWaypointInput, "measure_design_cad_clearance": Clearance}
-READ = {*EVIDENCE_READS, "get_design_workspace", "preview_design_workspace", "preview_design_survey", "export_design_workspace",
+READ = {*design_protection.READS, *EVIDENCE_READS, "get_design_workspace", "preview_design_workspace", "preview_design_survey", "export_design_workspace",
         "measure_design_cad_clearance", "get_design_survey_draft"}
 
 
@@ -582,6 +583,9 @@ def export(snapshot, fmt):
         return {"filename": base + ".pdf", "content": b64encode(pdf).decode("ascii"), "encoding": "base64"}
     if fmt == "bom-csv":
         return {"filename": base + "-BOM.csv", "content": export_cad_bom(snapshot)}
+    if fmt == "scad":
+        from ..design_workspace_scad import export_workspace_scad
+        return {"filename": f"{base}-CAD{snapshot['cadRevision']}.scad", "content": export_workspace_scad(snapshot)}
     if fmt == "step":
         from ..design_workspace_step import export_workspace_step
         return {"filename": base + "-CAD" + str(snapshot["cadRevision"]) + ".step",
@@ -620,6 +624,8 @@ class DesignWorkspace:
             restore_assistant_history(conn, saved)
             restore_basis(conn, saved)
             revision = saved["revision"]
+            if method in design_protection.METHODS:
+                return design_protection.dispatch(conn, self.project_id, method, params, saved)
             if method in EVIDENCE_METHODS:
                 return DesignEvidence(conn, self.project_id, saved, str(actor_id), role).dispatch(params)
             if method in DRAFT_METHODS:
@@ -739,10 +745,15 @@ class DesignWorkspace:
         preview_only = method == "preview_design_survey"
         imports = saved.get("surveyImports", [])
         # Use the immutable contents and field mapping, never an ID supplied by the renderer.
-        identity = params.model_dump(by_alias=True, exclude_unset=True, exclude={"expected_revision", "csv_text", "draft_version"})
+        identity = params.model_dump(by_alias=True, exclude_unset=True, exclude={"expected_revision", "csv_text", "draft_version", "original_csv_text"})
         try:
             raw = params.csv_text.encode("utf-8")
             file_hash = sha256(raw).hexdigest()
+            if params.original_csv_text is not None:
+                original = params.original_csv_text.encode("utf-8")
+                if len(original) > MAX_BYTES:
+                    raise DesignError("invalid_survey", "Tệp CSV gốc vượt quá 1 MiB.")
+                identity["originalSha256"] = sha256(original).hexdigest()
             import_key = digest([file_hash, identity])
         except UnicodeEncodeError as failure:
             raise DesignError("invalid_survey", "Cần tệp và khai báo UTF-8 hợp lệ.") from failure
@@ -753,6 +764,8 @@ class DesignWorkspace:
                 return snapshot(self.project_id, saved, True)
         require_revision(params, revision)
         preview, design = survey_preview(self.project_id, saved, params, len(raw), file_hash)
+        if "originalSha256" in identity:
+            preview["originalSha256"] = identity["originalSha256"]
         if preview_only:
             return preview
         if not preview["valid"]:
@@ -763,6 +776,8 @@ class DesignWorkspace:
                 return snapshot(self.project_id, saved, True)
             updated = {**saved, "designRevision": saved["designRevision"] + 1, "decisions": []}
         receipt = {key: preview[key] for key in ("filename", "sha256", "sourceVersion", "rows")}
+        if "originalSha256" in identity:
+            receipt["originalSha256"] = identity["originalSha256"]
         receipt.update(mapping=params.mapping.model_dump(by_alias=True), units=sorted({r["unit"] for r in preview["rows"]}),
                        canonicalUnit="mm", siteDeclarations=identity.get("siteSurvey") or {},
                        importKey=import_key, actorId=actor, at=now(), baseRevision=revision, revision=revision + 1,

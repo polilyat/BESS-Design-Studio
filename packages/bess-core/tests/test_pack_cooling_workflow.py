@@ -1,10 +1,10 @@
-import json
 import os
 from pathlib import Path
-import subprocess
 from uuid import uuid4
 
 import pytest
+
+from openfoam_test_runtime import cooling_report, openfoam_enabled
 
 
 @pytest.mark.skipif(not os.getenv("BESS_TEST_POSTGRES_DSN"), reason="External PostgreSQL QA DSN required")
@@ -105,25 +105,14 @@ def test_chat_pack_revision_netlist_bom_and_cooling(monkeypatch):
     assert len(draft["netlist"]["nets"]) == 5
     assert not post(prefix + "/engineering/get_study", {})["parts"]
 
-    # The unit test exercises the real compiler and queue. OpenFOAM itself is tested in its worker image.
     cases = {}
 
     def report(payload):
         case = payload["case"]
         cases[case["fluid"]] = case
-        image = os.getenv("BESS_TEST_OPENFOAM_IMAGE")
-        if not image:
+        if not openfoam_enabled("BESS_TEST_OPENFOAM_IMAGE"):
             return {key: case[key] for key in ("fluid", "revisionId", "inputSha256", "thermalModel")} | {"checks": [{"status": "pass"}]}
-        src = Path(__file__).resolve().parents[1] / "src"
-        solver = ("import json,sys; from bess_core.integrations.openfoam_cooling import execute; "
-                  "print(json.dumps(execute(json.load(sys.stdin))))")
-        reply = subprocess.run(
-            ["docker", "run", "--rm", "--network", "none", "-i", "--mount",
-             f"type=bind,source={src},target=/src,readonly", "-e", "PYTHONPATH=/src",
-             image, "python", "-c", solver], input=json.dumps(case), capture_output=True, text=True, timeout=130,
-        )
-        assert reply.returncode == 0, reply.stderr
-        outcome = json.loads(reply.stdout)
+        outcome = cooling_report(case, "BESS_TEST_OPENFOAM_IMAGE")
         assert {check["status"] for check in outcome["checks"]} == {"pass", "insufficient"}, (
             outcome["fluid"], outcome["checks"], outcome["energyResidualFraction"], outcome["massResidualFraction"])
         assert outcome["peakFluidTemperatureC"] >= outcome["outletTemperatureC"] > 25

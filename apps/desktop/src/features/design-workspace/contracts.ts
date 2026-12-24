@@ -15,14 +15,14 @@ export type SurveySite = {
   powerKw?: number | null; energyKwh?: number | null; loadKw?: number | null; ambientC?: number | null;
 };
 export type SurveyInput = {
-  expectedRevision: number; filename: string; csvText: string; sourceVersion: string;
+  expectedRevision: number; filename: string; csvText: string; originalCsvText?: string; sourceVersion: string;
   mapping: SurveyMapping; siteSurvey?: SurveySite; draftVersion?: number;
 };
 export type SurveyDraftContent = Omit<SurveyInput,'expectedRevision'|'draftVersion'>;
 export type SurveyDraftState = {projectId:string; headRevision:number; draftVersion:number; hasDraft:boolean; baseRevision:number|null};
 export type SavedSurveyDraft = SurveyDraftState & {draft:(SurveyDraftContent & {baseRevision:number;savedAt:string})|null};
 export type SurveyPreview = {
-  projectId: string; baseRevision: number; headers: string[]; filename: string; sha256: string; sourceVersion: string;
+  projectId: string; baseRevision: number; headers: string[]; filename: string; sha256: string; originalSha256?: string; sourceVersion: string;
   valid: boolean;
   siteBefore: SurveySite | null; siteAfter: SurveySite | null;
   issues: { row: number; column: string; message: string }[];
@@ -32,7 +32,7 @@ export type SurveyPreview = {
   })[];
 };
 export type SurveyReceipt = {
-  filename: string; sha256: string; sourceVersion: string; mapping: SurveyMapping; units: string[];
+  filename: string; sha256: string; originalSha256?: string; sourceVersion: string; mapping: SurveyMapping; units: string[];
   revision: number; designRevision: number; cadRevision: number;
 };
 export type CadVector = [x: number, y: number, z: number];
@@ -142,13 +142,14 @@ export type MissingDimensions = Array<'xMm'|'yMm'>;
 export type InputRequest = Pick<AssistantChange,'source'|'actorId'|'baseRevision'|'revision'|'routeId'|'waypointIndex'|'at'> & {missingDimensions:MissingDimensions};
 export type Snapshot = {projectId:string;revision:number;designRevision:number;cadRevision:number;design:Design;analysis:Analysis;checked:boolean;check:{revision:number;at:string;recheckedResultIds:string[]}|null;decisions:Decision[];technicalReady:boolean;state:string;resultStudy?:import('./study/studyTypes').WorkspaceStudy;assistantChange?:AssistantChange|null;assistantHistory?:AssistantChange[];assistantInputRequests?:InputRequest[];surveyImports?:SurveyReceipt[];cadGeometry?:CadGeometry};
 export type Project = {id:string;title:string;role?:string};
-export type ExportFormat = 'json'|'html'|'pdf'|'diagnostic-json'|'dxf'|'bom-csv'|'step';
+export type ExportFormat = 'json'|'html'|'pdf'|'diagnostic-json'|'dxf'|'bom-csv'|'step'|'scad';
 export type ExportReceipt = {filename:string;sha256:string;byteLength:number;revision:number;projectId:string};
 export type CadClearance = {
   firstId: string; secondId: string; projectId: string; revision: number; cadRevision: number;
   horizontalMm: number; verticalMm: number; distanceMm: number; clash: boolean; unit: 'mm'; method: string;
 };
-export type WorkspaceCalls = SolverJobCalls & {
+export type WorkspaceCalls = SolverJobCalls & import('./protection/contracts').ProtectionCalls & {
+  export_design_twin_sample: {params:{expectedRevision:number;replayId:string;replaySha256:string;assetId:string;timestamp:string};result:import("./evidence/contracts").TwinSample};
   get_design_twin: {params:{replayId?:string};result:import("./evidence/contracts").TwinResponse};
   import_design_twin: {params:import("./evidence/contracts").ReplayInput & {expectedRevision:number};result:import("./evidence/contracts").TwinResponse};
   find_design_sources: {params:{assetIds:string[];includeHistorical?:boolean};result:import("./evidence/contracts").SourceList};

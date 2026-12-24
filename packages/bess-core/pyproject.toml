@@ -23,7 +23,8 @@ build = [
     "mujoco==3.9.0",
     "pyinstaller==6.16.0",
 ]
-battery = ["numpy>=2,<3", "pybamm==26.10.1.1"]
+numerical = ["numpy>=2,<3", "scipy>=1.15,<2"]
+battery = [{ include-group = "numerical" }, "pybamm==26.10.1.1"]
 server = [
     "argon2-cffi>=25.1,<26",
     "fastapi>=0.115,<1",

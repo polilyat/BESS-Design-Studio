@@ -8,6 +8,15 @@ const cases: Record<SolverCase, string> = {
   illustrative: 'Dữ liệu minh họa · hai cell',
   simscape: 'Simscape · mạng nhiệt ba cell',
   openfoam: 'OpenFOAM · dòng Poiseuille',
+  'scipy-thermal': 'SciPy · truyền nhiệt khối hộp',
+  'scipy-structural': 'SciPy · biến dạng khối hộp',
+  'scipy-3cell': 'SciPy · mạng nhiệt ba cell',
+  'scipy-coldplate': 'SciPy · tấm làm mát',
+  'scipy-64s1p': 'SciPy · mô-đun 64S1P',
+  'ngspice-3s2p': 'ngspice · mạch 3S2P',
+  'ngspice-4s2p': 'ngspice · mạch 4S2P',
+  'pybamm-2s1p': 'PyBaMM · hai cell 2S1P',
+  'ngspice-openfoam': 'ngspice → OpenFOAM · tải nhiệt 3S2P',
   import: 'Nhập kết quả JSON',
 };
 const states = { queued: 'Đang chờ', running: 'Đang chạy', succeeded: 'Có kết quả', failed: 'Lỗi', cancelled: 'Đã hủy' };

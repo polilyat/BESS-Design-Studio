@@ -33,6 +33,7 @@ class ColumnMapping(Model):
 class SurveySheet(Model):
     filename: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=240)]
     csv_text: Annotated[str, Field(max_length=MAX_BYTES)]
+    original_csv_text: Annotated[str, Field(max_length=MAX_BYTES)] | None = None
     source_version: Key
     mapping: ColumnMapping
     site_survey: SiteSurvey | None = None

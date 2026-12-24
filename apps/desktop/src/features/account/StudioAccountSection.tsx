@@ -61,7 +61,7 @@ export function StudioAccountSection({ studio }: { studio: StudioAccount }) {
         <label className="studio-account-field">Mật khẩu mới<input name="newPassword" type="password" autoComplete="new-password" required minLength={12} /></label>
         <button type="submit" className="button primary" disabled={busy}>Lưu mật khẩu</button>
       </form>}
-      {connection.user.admin && <StudioAdmin key={connection.projectId} projectId={connection.projectId} disabled={busy} />}
+      {connection.user.admin && <StudioAdmin key={connection.projectId} projectId={connection.projectId} projectTitle={studio.projects.find((item) => item.id === connection.projectId)?.title} disabled={busy} />}
     </> : <form className="studio-account-form" onSubmit={(event) => { void signIn(event); }}>
       <label className="studio-account-field">Địa chỉ máy chủ<input name="server" type="url"
         defaultValue={connection?.serverUrl ?? __STUDIO_SERVER_URL__} key={connection?.serverUrl ?? 'local'} required /></label>

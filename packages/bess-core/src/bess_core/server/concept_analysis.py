@@ -91,8 +91,8 @@ def add(conn, run, workflow, part_id, kind, manifest):
     return active
 
 
-def claim(conn, user_id, device):
-    raw = claim_job("concept_analysis", user=user_id, device=device, match_profile=False)
+def claim(conn, user_id, device, *, visual_only=False):
+    raw = claim_job("concept_analysis", user=user_id, device=device, match_profile=False, visual_only=visual_only)
     if not raw:
         return None
     run, job = owned_job(conn, raw["run_id"], raw["id"], raw["lease"], user=user_id, expected="concept_analysis")

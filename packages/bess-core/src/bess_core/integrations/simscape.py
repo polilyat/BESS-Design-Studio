@@ -30,6 +30,26 @@ def matlab_executable():
     return None
 
 
+def thermal_runtime_available():
+    """Probe the Battery Builder and thermal libraries used by the registered fixture."""
+    exe = matlab_executable()
+    if not exe:
+        return False
+    marker = "BESS_THERMAL_RUNTIME_READY"
+    probe = ("m=@(x) simscape.Value(x,'m');"
+             "cellModel=batteryCell(batteryPouchGeometry(m(0.1),m(0.3),m(0.012)));"
+             "batteryModule(batteryParallelAssembly(cellModel,1),3);"
+             "load_system('fl_lib');load_system('nesl_utility');"
+             f"disp('{marker}')")
+    args = [str(exe), *(["-wait"] if os.name == "nt" else []), "-batch", probe]
+    try:
+        with TemporaryDirectory(prefix="bess-matlab-probe-") as work:
+            result = subprocess.run(args, cwd=work, capture_output=True, timeout=90)
+        return result.returncode == 0 and marker.encode() in result.stdout.splitlines()
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
 def inputs(fixtures):
     fixtures = fixtures.resolve()
     return fixtures / "simulation/simscape-thermal.json", fixtures.parent / "simulation/simscape/bess_thermal_fixture.m"

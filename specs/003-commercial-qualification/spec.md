@@ -28,3 +28,20 @@ Hồ sơ gốc: D:/Codex-Resources/20-Research/PV-BESS/BESS-Design-Studio-Deskto
 ## Tiếp tục ở phiên sau
 
 Làm Q01 trước và lấy hồ sơ Q02/Q03 song song. Duy trì 43183 và bản nghiệm thu 43189. Đo lại C/D trước build; cuối ngày D khoảng 4,36 GiB, dưới ngưỡng khởi chạy 4.500 MiB của script RC2. Khi cần build phải thu hồi tài nguyên QA đúng chủ sở hữu hoặc chọn môi trường đủ chỗ. Hôm nay dừng tại đặc tả này.
+
+## Luồng nghiệm thu và tiêu chí thành công
+
+| Luồng | Người dùng và tình huống nghiệm thu độc lập | Tiêu chí |
+|---|---|---|
+| US1 · P1 · Q01 | Chủ sản phẩm mở ma trận, truy từng thao tác về danh mục và bản QA, chuyển một ID sang hoãn và ghi căn cứ | SC-01. Tập ID khớp cả hai nguồn, không trùng, mọi ID có người phụ trách. Chỉ biên bản có phê duyệt mới cố định mẫu số |
+| US2 · P1 · Q02 | Kỹ sư CAD mới nhận assembly OEM, sửa tuyến, mở bản xuất bằng CAD ngoài và nhập lại | SC-02. Mỗi ID, cổng, đơn vị và phép đo trong phạm vi có kết quả so với dung sai đã đăng ký. Ghi cả ca sai datum, mất cổng, sai hình chiếu |
+| US3 · P1 · Q03 | Kỹ sư điện và nhiệt chạy từng ca trên dữ liệu cùng revision rồi đối chiếu độc lập | SC-03. Ghi sai số cho từng điểm điện, từng điểm đo nhiệt và hai mức lưới. Ca thiếu biên, sai đơn vị, cũ hoặc job hỏng phải chặn kết luận liên quan |
+| US4 · P2 · Q04 | Kỹ sư chọn một đối tượng và thời điểm, tra mẫu đo, edition nguồn rồi xem trước, hủy hoặc xác nhận một sửa đổi | SC-04. Khi thiếu đối tượng hoặc khung giờ, viewer báo đúng lựa chọn thiếu và Chat không nhận số của lựa chọn khác. Mẫu có mặt giữ chất lượng, đơn vị, timestamp và revision. Đổi dự án, sửa đồng thời và xác nhận lặp được kiểm riêng |
+| US5 · P2 · Q05 | Quản trị viên triển khai bản ký lên hai máy Windows. Hai tài khoản thử mất mạng, thu hồi quyền, backup và rollback | SC-05. Mỗi hành động có kết quả từ GUI/API/MCP và bản xuất theo quyền. So hash, lịch sử quyết định và revision trước/sau phục hồi |
+| US6 · P3 · Q06 | QA chạy hai dự án mới trên cùng ứng viên, rồi reviewer tái lập claim theo bằng chứng | SC-06. Mỗi claim có build, đầu vào, log và giới hạn. Có quyết định riêng cho lỗi sai đơn vị, mất dữ liệu, lộ hồ sơ hoặc sai quyền. Reviewer ký đúng mã ứng viên |
+
+Phạm vi kỹ thuật để tiếp tục là bản V1 triển khai nội bộ trong kế hoạch Q01. Quyết định về edition và 105 ID vẫn chờ chủ sản phẩm, kỹ sư trưởng và người phụ trách phát hành. Các sửa lỗi trong luồng dùng chung có thể được kiểm trên Linux trước khi ký phạm vi và chạy bản Windows.
+
+## Áp dụng trên nhánh tái dựng
+
+Mốc và đường dẫn Windows ở trên ghi nhận lần nghiệm thu trước. Dùng [kế hoạch](plan.md), [ma trận 224 ID](q01-screen-matrix.csv) và [biên nhận](verification.md) cho lần chạy hiện tại. Tám điều kiện ký còn mở nằm trong [tasks.md](tasks.md).

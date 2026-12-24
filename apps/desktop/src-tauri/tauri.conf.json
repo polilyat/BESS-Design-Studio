@@ -46,6 +46,7 @@
       "../../../docs/SITE_RULES_40HC.md": "docs/SITE_RULES_40HC.md",
       "../../../docs/research/multiphysics_survey/research_memo.md": "docs/research/multiphysics_survey/research_memo.md",
       "../../../docs/research/bess_survey/energy_self_discharge_addendum.md": "docs/research/bess_survey/energy_self_discharge_addendum.md",
+      "../../../fixtures/simulation/portable/": "fixtures/simulation/portable/",
       "../../../fixtures/simulation/pybamm.json": "fixtures/simulation/pybamm.json",
       "../../../fixtures/simulation/simscape-thermal.json": "fixtures/simulation/simscape-thermal.json",
       "../../../simulation/simscape/bess_thermal_fixture.m": "simulation/simscape/bess_thermal_fixture.m",

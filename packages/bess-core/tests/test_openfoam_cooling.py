@@ -1,11 +1,10 @@
 """Regression coverage for project geometry and the registered OpenFOAM case."""
 
 import os
-import json
-from pathlib import Path
-import subprocess
 
 import pytest
+
+from openfoam_test_runtime import cooling_report, native_openfoam, openfoam_enabled
 
 from bess_core.integrations.openfoam_cooling import compile_case, execute
 from bess_core.models import DesignError
@@ -64,7 +63,7 @@ def test_cad_case_binds_closed_surfaces_and_rejects_missing_geometry():
         compile_case("r1", CELLS, cad_surfaces=surfaces, **settings("water", .05))
 
 
-@pytest.mark.skipif(not os.getenv("BESS_TEST_CAD_OPENFOAM_IMAGE"), reason="needs the CAD OpenFOAM worker image")
+@pytest.mark.skipif(not openfoam_enabled("BESS_TEST_CAD_OPENFOAM_IMAGE"), reason="needs native or image-based CAD OpenFOAM")
 def test_actual_openfoam_uses_all_topwell_assembly_solids():
     from bess_core.cad_geometry import mesh, part_shape
     from bess_core.pack_assembly import (
@@ -81,17 +80,8 @@ def test_actual_openfoam_uses_all_topwell_assembly_solids():
     case = compile_case("r0", cells, cad_surfaces=surfaces, fluid="air", inlet_velocity_m_s=.1,
                         inlet_temperature_c=25, heat_w_by_part=dict.fromkeys((cell["id"] for cell in cells), .1),
                         heat_source="Numerical smoke case")
-    solver = ("import json,sys; from bess_core.integrations.openfoam_cooling import execute; "
-              "print(json.dumps(execute(json.load(sys.stdin))))")
-    source = Path(__file__).resolve().parents[1] / "src"
-    result = subprocess.run(
-        ["docker", "run", "--rm", "--network", "none", "--memory", "768m", "--cpus", "1", "-i",
-         "--mount", f"type=bind,source={source},target=/src,readonly", "-e", "PYTHONPATH=/src",
-         os.environ["BESS_TEST_CAD_OPENFOAM_IMAGE"], "python", "-c", solver],
-        input=json.dumps(case), capture_output=True, text=True, encoding="utf-8", timeout=760,
-    )
-    assert result.returncode == 0, result.stderr
-    report = json.loads(result.stdout)
+    report = cooling_report(case, "BESS_TEST_CAD_OPENFOAM_IMAGE",
+                            resource_limits=("--memory", "768m", "--cpus", "1"), timeout=760)
     geometry = report["geometry"]
     assert geometry["cadSha256"] == case["geometry"]["cadSha256"]
     assert len(geometry["cadParts"]) == len(geometry["exposedAreaM2ByPart"]) == 24
@@ -102,7 +92,7 @@ def test_actual_openfoam_uses_all_topwell_assembly_solids():
     assert "residual U" in report["checks"][1]["detail"]
 
 
-@pytest.mark.skipif(os.getenv("BESS_TEST_OPENFOAM_COOLING") != "1", reason="needs OpenFOAM v2512")
+@pytest.mark.skipif(not native_openfoam() and os.getenv("BESS_TEST_OPENFOAM_COOLING") != "1", reason="needs OpenFOAM v2512")
 @pytest.mark.parametrize(("fluid", "speed"), [("air", 0.2), ("water", 0.05)])
 def test_actual_openfoam_reports_conserved_flow_and_heat(fluid, speed):
     case = compile_case("r1", CELLS, **settings(fluid, speed))

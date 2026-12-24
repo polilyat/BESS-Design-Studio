@@ -4,7 +4,7 @@ from hashlib import sha256
 import json
 
 from ..design_evidence import (
-    SourceLookUp, SourceOpen, SourceSave, TwinImport, TwinRead, require_objects, result_study_replay,
+    SourceLookUp, SourceOpen, SourceSave, TwinImport, TwinRead, TwinSampleExport, require_objects, result_study_replay,
 )
 from ..models import DesignError
 from .c1_review import encoded, now, require_revision
@@ -26,12 +26,13 @@ CREATE INDEX IF NOT EXISTS design_source_versions_by_doc ON design_source_versio
 
 METHODS = {
     "get_design_twin": TwinRead,
+    "export_design_twin_sample": TwinSampleExport,
     "import_design_twin": TwinImport,
     "find_design_sources": SourceLookUp,
     "open_design_source": SourceOpen,
     "save_design_source": SourceSave,
 }
-READS = {"get_design_twin", "find_design_sources", "open_design_source"}
+READS = {"get_design_twin", "export_design_twin_sample", "find_design_sources", "open_design_source"}
 
 
 def sha(obj):
@@ -83,6 +84,8 @@ class DesignEvidence:
         if isinstance(params, SourceOpen):
             return self.open_source(params)
         require_revision(params, self.saved["revision"])
+        if isinstance(params, TwinSampleExport):
+            return self.export_sample(params)
         if isinstance(params, TwinImport):
             return self.import_twin(params)
         return self.save_source(params)
@@ -95,6 +98,9 @@ class DesignEvidence:
         if fixture:
             datasets.append({**fixture, "artifactSha256": sha(fixture)})
         historic = {item["supersedes"] for item in datasets if item["supersedes"]}
+        # An edition can become restricted after the replay was imported.
+        readable_ids = {key for key, source, _, policy in self.document_rows() if self.readable(source, policy)}
+        datasets = [item for item in datasets if not item.get("sourceVersionId") or item["sourceVersionId"] in readable_ids]
         for item in datasets:
             item["mappingState"] = "replaced" if item["id"] in historic else "active"
             item["stale"] = (item["designRevision"], item["cadRevision"]) != (
@@ -119,6 +125,16 @@ class DesignEvidence:
         if params.id == "study-ab":
             raise DesignError("reserved_replay", "Mã study-ab được dành cho bộ minh họa tích hợp.")
         payload = params.model_dump(by_alias=True, exclude={"expected_revision"})
+        if params.source_version_id:
+            source = self.open_source(SourceOpen.model_validate({"versionId": params.source_version_id}))
+            if source["assetIds"] and not {item.asset_id for item in params.bindings} <= set(source["assetIds"]):
+                raise DesignError("replay_source_scope", "Ấn bản nguồn chưa gắn với các đối tượng trong replay.")
+        else:
+            # Preserve stored digests for legacy, source-unbound imports.
+            payload.pop("sourceVersionId")
+        for frame in payload["frames"]:
+            if frame.get("sourceLocator") is None:
+                frame.pop("sourceLocator", None)
         digest = sha(payload)
         existing = self.conn.execute("SELECT payload FROM design_twin_replay WHERE id=?", (params.id,)).fetchone()
         if existing:
@@ -135,6 +151,41 @@ class DesignEvidence:
         self.conn.execute("INSERT INTO design_twin_replay (id,payload,supersedes) VALUES (?,?,?)",
                           (params.id, encoded(payload), params.supersedes))
         return self.read_twin(params.id)
+
+    def export_sample(self, params):
+        try:
+            replay = self.read_twin(params.replay_id)["replay"]
+        except DesignError as exc:
+            if exc.code != "unknown_replay":
+                raise
+            raise DesignError("forbidden", "Replay không tồn tại hoặc tài khoản không có quyền mở.") from exc
+        if replay["artifactSha256"] != params.replay_sha256:
+            raise DesignError("replay_conflict", "SHA-256 replay đã thay đổi.")
+        binding = next((item for item in replay["bindings"] if item["assetId"] == params.asset_id), None)
+        frame = next((item for item in replay["frames"] if item["timestamp"] == params.timestamp), None)
+        if not binding or not frame:
+            raise DesignError("unknown_replay_sample", "Không có mẫu tại đúng đối tượng và thời điểm đã chọn.")
+        edition = replay.get("sourceVersionId")
+        if not edition:
+            raise DesignError("forbidden", "Cần gắn ấn bản nguồn có quyền xuất với mẫu đã chọn.")
+        source = self.open_source(SourceOpen.model_validate({"versionId": edition, "export": True}))
+        if source["assetIds"] and params.asset_id not in source["assetIds"]:
+            raise DesignError("forbidden", "Đối tượng nằm ngoài phạm vi ấn bản nguồn.")
+        missing = {"value": None, "quality": "missing"}
+        source_fields = ("versionId", "edition", "title", "publisher", "license", "locator", "artifactSha256", "validity")
+        return {
+            "projectId": self.project_id, "revision": self.saved["revision"],
+            "replayId": replay["id"], "replaySha256": replay["artifactSha256"],
+            "designRevision": replay["designRevision"], "cadRevision": replay["cadRevision"],
+            "runId": replay.get("runId"), "sourceKind": replay["sourceKind"],
+            "mappingState": replay["mappingState"], "stale": replay["stale"], "boundary": replay["boundary"],
+            "timestamp": params.timestamp, **binding,
+            "measurement": frame["measurements"].get(binding["sensorId"], missing),
+            "simulation": frame["simulation"].get(binding["assetId"], missing),
+            "measurementSource": replay["measurementSource"], "simulationSource": replay["simulationSource"],
+            "sampleLocator": frame.get("sourceLocator"),
+            "source": {key: source[key] for key in source_fields} | {"sourceSha256": source.get("sourceSha256")},
+        }
 
     def document_rows(self):
         rows = [(key, json.loads(payload), replacement) for key, payload, replacement in self.conn.execute(
@@ -188,6 +239,8 @@ class DesignEvidence:
             raise DesignError("reserved_source", "Mã studio-fixture- được dành cho nguồn minh họa tích hợp.")
         key = params.document_id + ":" + params.edition_key
         item = params.model_dump(by_alias=True, exclude={"expected_revision"})
+        if item.get("sourceSha256") is None:
+            item.pop("sourceSha256", None)
         digest = sha(item)
         rows = self.document_rows()
         duplicate = next((old for version, old, _, _ in rows if version == key), None)

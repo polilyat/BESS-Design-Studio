@@ -46,10 +46,19 @@ def export_workspace_dxf(snapshot):
             extent_min[axis] = min(extent_min[axis], value)
             extent_max[axis] = max(extent_max[axis], value)
 
-    def start(kind, layer, subclass):
+    def next_handle():
         nonlocal handle
-        add((0, kind), (5, f"{handle:X}"), (100, "AcDbEntity"), (8, layer), (100, subclass))
+        value = f"{handle:X}"
         handle += 1
+        return value
+
+    def start(kind, layer, subclass, owner=None):
+        value = next_handle()
+        add((0, kind), (5, value))
+        if owner:
+            add((330, owner))
+        add((100, "AcDbEntity"), (8, layer), (100, subclass))
+        return value
 
     def attach(data):
         value = json.dumps(data, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
@@ -99,13 +108,15 @@ def export_workspace_dxf(snapshot):
             point(layer, xy, data, elevation if elevation is not None else 0)
     if any(row.get("geometryMode") == "incomplete-xyz" for row in route_results.values()):
         layers = {**layers, "ROUTE_PROJECTION": 2}
+    app_table, layer_table = next_handle(), next_handle()
     add((0, "SECTION"), (2, "TABLES"),
-        (0, "TABLE"), (2, "APPID"), (70, 1), (0, "APPID"), (100, "AcDbSymbolTableRecord"),
+        (0, "TABLE"), (2, "APPID"), (5, app_table), (330, "0"), (100, "AcDbSymbolTable"), (70, 1),
+        (0, "APPID"), (5, next_handle()), (330, app_table), (100, "AcDbSymbolTableRecord"),
         (100, "AcDbRegAppTableRecord"), (2, "BESS_STUDIO"), (70, 0), (0, "ENDTAB"),
-        (0, "TABLE"), (2, "LAYER"), (70, len(layers)))
+        (0, "TABLE"), (2, "LAYER"), (5, layer_table), (330, "0"), (100, "AcDbSymbolTable"), (70, len(layers)))
     for name, color in layers.items():
         layer = mechanical.get(name)
-        add((0, "LAYER"), (100, "AcDbSymbolTableRecord"), (100, "AcDbLayerTableRecord"), (2, name),
+        add((0, "LAYER"), (5, next_handle()), (330, layer_table), (100, "AcDbSymbolTableRecord"), (100, "AcDbLayerTableRecord"), (2, name),
             (70, 4 if layer and layer["locked"] else 0), (62, color), (6, "CONTINUOUS"))
         if layer:
             attach(layer)
@@ -199,15 +210,14 @@ def export_workspace_dxf(snapshot):
         if len(path) == 1:
             point(layer, path[0], route, path[0][2] if mode == "xyz" else 0)
         elif mode == "xyz":
-            start("POLYLINE", layer, "AcDb3dPolyline")
+            polyline = start("POLYLINE", layer, "AcDb3dPolyline")
             add((66, 1), (10, 0), (20, 0), (30, 0), (70, 8))
             attach(route)
             for x, y, z in path:
-                start("VERTEX", layer, "AcDbVertex")
+                start("VERTEX", layer, "AcDbVertex", owner=polyline)
                 add((100, "AcDb3dPolylineVertex"), (10, x), (20, y), (30, z), (70, 32))
                 include(x, y, z)
-            add((0, "SEQEND"), (5, f"{handle:X}"), (100, "AcDbEntity"), (8, layer))
-            handle += 1
+            add((0, "SEQEND"), (5, next_handle()), (330, polyline), (100, "AcDbEntity"), (8, layer))
         else:
             start("LWPOLYLINE", layer, "AcDbPolyline")
             add((90, len(path)), (70, 0))
@@ -239,7 +249,7 @@ def export_workspace_dxf(snapshot):
                      f'{r["id"]} {end}: {actual or "OPEN"} -> {expected}')
     add((0, "ENDSEC"), (0, "EOF"))
     header = [(0, "SECTION"), (2, "HEADER"), (9, "$ACADVER"), (1, "AC1015"), (9, "$INSUNITS"), (70, 4),
-              (9, "$MEASUREMENT"), (70, 1)]
+              (9, "$MEASUREMENT"), (70, 1), (9, "$HANDSEED"), (5, f"{handle:X}")]
     for key, xyz in (("$EXTMIN", extent_min), ("$EXTMAX", extent_max)):
         header.append((9, key))
         header.extend(zip((10, 20, 30), xyz, strict=True))

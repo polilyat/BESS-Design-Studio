@@ -4,9 +4,12 @@ import math
 import os
 from pathlib import Path
 import subprocess
+import sys
 from uuid import uuid4
 
 import pytest
+
+from openfoam_test_runtime import native_openfoam, openfoam_enabled
 
 from bess_core.concept_design import ConceptBrief, compile_reference_concept
 from bess_core.integrations import concept_system
@@ -124,21 +127,25 @@ def test_real_simscape_novel_bank(tmp_path):
     assert [item["status"] for item in checks] == ["pass", "pass", "pass", "insufficient"]
 
 
-@pytest.mark.skipif(not os.getenv("BESS_RUN_CONCEPT_FOAM"), reason="requires built OpenFOAM worker image")
+@pytest.mark.skipif(not openfoam_enabled("BESS_RUN_CONCEPT_FOAM"), reason="requires a configured OpenFOAM runtime")
 def test_real_openfoam_novel_bank():
     manifest = select(INPUTS | {"electrical": None, "cooling": INPUTS["cooling"] | {"heatWPerCell": .1}})[0][0]["manifest"]
     command = "from bess_core.integrations.concept_system import execute_openfoam; import json,sys; print(json.dumps(execute_openfoam(json.load(sys.stdin))))"
-    proc = subprocess.run(["docker", "run", "--rm", "--network", "none", "-i", os.environ["BESS_RUN_CONCEPT_FOAM"],
-                           "python", "-c", command], input=json.dumps(manifest), text=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=130, check=False)
+    if native_openfoam():
+        args = [sys.executable, "-c", command]
+    else:
+        args = ["docker", "run", "--rm", "--network", "none", "-i", os.environ["BESS_RUN_CONCEPT_FOAM"],
+                "python", "-c", command]
+    proc = subprocess.run(args, input=json.dumps(manifest), text=True, capture_output=True, timeout=130)
     assert proc.returncode == 0, proc.stderr
     report = json.loads(proc.stdout)
     assert report["metrics"]["Công suất nhiệt (W)"] == pytest.approx(.6)
     assert report["checks"][0]["status"] == "pass"
 
 
-@pytest.mark.skipif(not all(os.getenv(key) for key in ("BESS_TEST_POSTGRES_DSN", "BESS_RUN_MATLAB", "BESS_RUN_CONCEPT_FOAM")),
-                    reason="requires isolated PostgreSQL, licensed MATLAB and built OpenFOAM worker image")
+@pytest.mark.skipif(not (os.getenv("BESS_TEST_POSTGRES_DSN") and os.getenv("BESS_RUN_MATLAB")
+                         and openfoam_enabled("BESS_RUN_CONCEPT_FOAM")),
+                    reason="requires isolated PostgreSQL, licensed MATLAB and a configured OpenFOAM runtime")
 def test_real_system_queue_from_prompt(monkeypatch):
     from fastapi.testclient import TestClient
     from bess_core.server.api import app
@@ -196,15 +203,18 @@ def test_real_system_queue_from_prompt(monkeypatch):
         else:
             post(url, {"lease": job["lease"], "status": "failed", "error": "Render outside this system-solver test"})
 
-    # The Linux container owns this lease and runs the same worker dispatch as production.
     code = ("from bess_core.server.jobs import claim,process; j=claim('openfoam'); "
             "assert j and 'conceptAnalysisId' in j['payload']; process(j)")
-    worker_env = {**os.environ, "BESS_POSTGRES_DSN": os.getenv("BESS_TEST_FOAM_DSN", dsn.replace("127.0.0.1", "host.docker.internal"))}
-    network = ["--network", value] if (value := os.getenv("BESS_TEST_FOAM_NETWORK")) else []
-    proc = subprocess.run(["docker", "run", "--rm", *network, "-e", "BESS_POSTGRES_DSN", "-e", "BESS_FIXTURES=/opt/bess/fixtures",
-                           os.environ["BESS_RUN_CONCEPT_FOAM"],
-                           "python", "-c", code], env=worker_env, capture_output=True, text=True, timeout=130)
-    assert proc.returncode == 0, "OpenFOAM worker failed against the isolated PostgreSQL database."
+    worker_env = os.environ.copy()
+    if native_openfoam():
+        args = [sys.executable, "-c", code]
+    else:
+        worker_env["BESS_POSTGRES_DSN"] = os.getenv("BESS_TEST_FOAM_DSN", dsn.replace("127.0.0.1", "host.docker.internal"))
+        network = ["--network", value] if (value := os.getenv("BESS_TEST_FOAM_NETWORK")) else []
+        args = ["docker", "run", "--rm", *network, "-e", "BESS_POSTGRES_DSN", "-e", "BESS_FIXTURES=/opt/bess/fixtures",
+                os.environ["BESS_RUN_CONCEPT_FOAM"], "python", "-c", code]
+    proc = subprocess.run(args, env=worker_env, capture_output=True, text=True, timeout=130)
+    assert proc.returncode == 0, proc.stderr
     workflow = client.get(root + "/module").json()["workflow"]
     reports = {item["type"]: item for item in workflow["conceptAnalysis"]}
     assert client.get(root + "/chat").json()["activeRun"] is None

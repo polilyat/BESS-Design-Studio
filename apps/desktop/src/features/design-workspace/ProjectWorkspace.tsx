@@ -27,13 +27,14 @@ type Draft = { design: Design; cadGeometry?: CadGeometry };
 type DraftHistory = { past: Draft[]; future: Draft[] };
 const emptyHistory: DraftHistory = { past: [], future: [] };
 const electricalColumns=[['lengthM','Chiều dài (m)'],['resistanceMilliohm','R (mΩ)'],['voltageDropV','ΔU (V)'],['lossW','Tổn hao (W)']] as const;
-export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,initialTab='equipment'}:{actorId?:string;personal?:boolean;project:Project;chat:ReactNode;onDirty?:(dirty:boolean)=>void;initialTab?:'review'|'survey'|'equipment'}){
+export function ProjectWorkspace({project,chat,onDirty,onProjects,actorId,personal=false,initialTab='equipment'}:{onProjects:()=>void;actorId?:string;personal?:boolean;project:Project;chat:ReactNode;onDirty?:(dirty:boolean)=>void;initialTab?:'review'|'survey'|'equipment'}){
   const call=useMemo(()=>workspaceCall(project.id,personal),[project.id,personal]);
   const [snapshot,setSnapshot]=useState<Snapshot>();
   const [history,setHistory]=useState<DraftHistory>(emptyHistory);
   const [preview,setPreview]=useState<Snapshot>();
   const [proposal,setProposal]=useState<WaypointProposal>();
   const [sidePanel,setSidePanel]=useState<'assistant'|'chat'>('assistant');
+  const [recoveryVisit,setRecoveryVisit]=useState(0);
   const [tab,setTab]=useState<Tab>(initialTab);
   const [checksDomain,setChecksDomain]=useState<ResultDomain>('all');
   const [mode,setMode]=useState<'sld'|'plan'|'thermal'>('sld');
@@ -42,7 +43,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,in
   const [error,setError]=useState(''),[notice,setNotice]=useState('');
   const [fixture,setFixture]=useState('');
   const [report,setReport]=useState('');
-  const [studyMode,setStudyMode]=useState<'thermal'|'electrical'|null>(null);
+  const [studyMode,setStudyMode]=useState<'thermal'|'electrical'|'protection'|null>(null);
   const [evidenceMode,setEvidenceMode]=useState<'twin'|'sources'|null>(null);
   const [reload,setReload]=useState(0);
   const alive=useRef(false);
@@ -207,6 +208,8 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,in
     setReport('');
     if(target==='electrical'||target==='thermal'){openResults(target);return;}
     if(target==='twin'||target==='sources'){setEvidenceMode(target);return;}
+    if(target==='projects'){onProjects();return;}
+    if(target==='recovery'){setTab('review');setRecoveryVisit(value=>value+1);return;}
     if(target==='chat'){setSidePanel('chat');return;}
     if(target==='checks')setChecksDomain('all');
     if(target==='sld'){setMode('sld');setTab('cables');return;}
@@ -215,7 +218,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,in
   }
   if(evidenceMode)return <ProjectEvidenceWorkbench key={project.id} project={project} snapshot={snapshot} call={call}
     mode={evidenceMode} selection={displayedSelection} onBack={()=>setEvidenceMode(null)} chat={chat}/>;
-  if(studyMode) return <StudyWorkbench project={project} initial={snapshot} mode={studyMode}
+  if(studyMode) return <StudyWorkbench project={project} initial={snapshot} mode={studyMode==='protection'?'electrical':studyMode} initialProtection={studyMode==='protection'}
     onMode={setStudyMode} onBack={()=>setStudyMode(null)} onOpenCable={id=>{
       setStudyMode(null);setReport('');choose({kind:'route',id,routeId:id});setMode('sld');setTab('cables');
     }} call={call} onSnapshot={setSnapshot} chat={chat} canImport={fixtureAllowed&&editAllowed}/>;
@@ -224,6 +227,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,in
     <div className="dw-actions">
       <div className="study-entry" role="group" aria-label="Danh mục kết quả"><span>Kết quả</span>
         <button className="button" disabled={dirty||busy} onClick={()=>openResults('electrical')}>Điện</button>
+        <button className="button" disabled={dirty||busy} onClick={()=>setStudyMode('protection')}>Phối hợp bảo vệ</button>
         <button className="button" disabled={dirty||busy} onClick={()=>openResults('thermal')}>Nhiệt</button>
         {fixtureAllowed&&editAllowed&&<button className="button" disabled={busy} onClick={()=>setStudyMode('thermal')}>Minh họa A/B</button>}
         <button className="button" disabled={dirty||busy} onClick={()=>setEvidenceMode('twin')}>Digital twin</button>
@@ -240,7 +244,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,in
       {busy&&<span role="status">Đang xử lý…</span>}{notice&&<span role="status">{notice}</span>}
     </div>
     {error&&<p className="dw-warning" role="alert">{error}</p>}
-    <WorkspaceCatalog locked={dirty||busy} onJump={jump}/>
+    <WorkspaceCatalog personal={personal} locked={dirty||busy} onJump={jump}/>
     <div className="dw-content"><div className="dw-main-column">
       {report&&<section className="dw-report"><header><strong>Hồ sơ đề xuất · phiên bản {snapshot.revision}</strong><button className="button" onClick={()=>setReport('')}>Quay lại thẩm tra</button></header>
         <iframe sandbox="" title="Báo cáo đề xuất kỹ thuật" srcDoc={report}/></section>}
@@ -253,6 +257,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,in
         <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedDrawing} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất mặt bằng theo tọa độ mm của bản đã lưu'} onClick={()=>void download('dxf')}>Xuất DXF</button>
         <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedBom} title={dirty?'Lưu phiên bản trước khi xuất':'Xuất số lượng theo bản đã lưu'} onClick={()=>void download('bom-csv')}>Xuất BOM (CSV)</button>
         <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedSolids} title="Xuất cụm cơ khí với tọa độ lắp và đơn vị mm" onClick={()=>void download('step')}>Xuất STEP</button>
+        <button className="button dw-cad-export" disabled={busy||dirty||!hasSavedSolids} title="Xuất các khối hộp tham số ở tọa độ lắp, đơn vị mm" onClick={()=>void download('scad')}>Xuất OpenSCAD</button>
       </div>}
       <span className="mono">{design.caseId}</span></header>
       <EngineeringViewer design={design} analysis={analysis??null} selection={displayedSelection} mode={mode} onSelect={choose} onMoveRoutePoint={move}
@@ -316,7 +321,7 @@ export function ProjectWorkspace({project,chat,onDirty,actorId,personal=false,in
         {tab==='review'&&<>{personal&&<p className="dw-hint">Máy trạm cục bộ mô phỏng hai vai trò ký duyệt.</p>}
           <Review key={snapshot.decisions.length} snapshot={snapshot} actorId={actorId} role={project.role??'viewer'} locked={busy||dirty} decide={(action,note)=>void run(async()=>accept(await call('decide_design_workspace',{expectedRevision:snapshot.revision,action,note}),'Đã ghi quyết định.'))} download={download} readReport={readReport}/>
           {snapshot.state==='step7'&&editAllowed&&<button className="button dw-resume" onClick={()=>setTab('conditions')}>Bổ sung điều kiện và bằng chứng ở bước 7</button>}
-          <DeliveryPanel key={snapshot.projectId+'-'+snapshot.revision} snapshot={snapshot} download={download}
+          <DeliveryPanel recoveryVisit={recoveryVisit} key={snapshot.projectId+'-'+snapshot.revision} snapshot={snapshot} download={download}
             locked={busy||dirty} receipt={receipt} role={project.role??'viewer'} personal={personal}/></>}
       </div></div></div>
       <aside className="dw-chat" aria-label="Trao đổi cạnh bản vẽ">

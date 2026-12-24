@@ -5,8 +5,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 import pytest
+
+from openfoam_test_runtime import native_openfoam, openfoam_enabled
 
 from bess_core.thermal_exchange import heat_exchange
 
@@ -52,19 +55,23 @@ def test_heat_exchange_rejects_tampering_and_nonconservative_units():
         verifier.validate(modified)
 
 
-@pytest.mark.skipif(not os.environ.get("BESS_TEST_OPENFOAM_IMAGE"), reason="Set the registered OpenFOAM v2512 image with Python")
+@pytest.mark.skipif(not openfoam_enabled("BESS_TEST_OPENFOAM_IMAGE"), reason="needs OpenFOAM v2512")
 def test_real_openfoam_heat_closure(tmp_path):
     payload = reference_source()
     source = tmp_path / "heat.json"
     source.write_text(json.dumps(payload), encoding="utf-8")
-    report = subprocess.run([
-        "docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only", "--user", "65534:65534",
-        "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--cpus", "1", "--memory", "768m",
-        "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,mode=1777,size=128m",
-        "--mount", f"type=bind,source={source},target=/heat.json,readonly",
-        "--mount", f"type=bind,source={SCRIPT},target=/verify.py,readonly",
-        os.environ["BESS_TEST_OPENFOAM_IMAGE"], "python3", "/verify.py", "/heat.json",
-    ], capture_output=True, encoding="utf-8", timeout=45, check=False)
+    if native_openfoam():
+        command = [sys.executable, str(SCRIPT), str(source)]
+    else:
+        command = [
+            "docker", "run", "--rm", "--pull", "never", "--network", "none", "--read-only", "--user", "65534:65534",
+            "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--cpus", "1", "--memory", "768m",
+            "--tmpfs", "/tmp:rw,nosuid,nodev,noexec,mode=1777,size=128m",
+            "--mount", f"type=bind,source={source},target=/heat.json,readonly",
+            "--mount", f"type=bind,source={SCRIPT},target=/verify.py,readonly",
+            os.environ["BESS_TEST_OPENFOAM_IMAGE"], "python3", "/verify.py", "/heat.json",
+        ]
+    report = subprocess.run(command, capture_output=True, encoding="utf-8", timeout=45)
     assert report.returncode == 0, report.stderr
     audit = json.loads(report.stdout)
     assert audit["solverVersion"] == "OpenFOAM v2512 · laplacianFoam"

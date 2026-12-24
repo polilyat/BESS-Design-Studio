@@ -20,6 +20,10 @@ from ..storage.design_workspace import ASSISTANT_PREVIEW, PARAMS as WORKSPACE_PA
 
 PROTOCOLS = ("2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25")
 DESCRIPTIONS = {
+    "calculate_design_protection": "Compare supplied time-current bands at stated series fault currents for the current revision.",
+    "save_design_protection": "Persist a verified project and revision-bound protection study with inputs, units and sources.",
+    "list_design_protection": "List up to 25 saved protection receipts in this project, newest first.",
+    "get_design_protection": "Reopen a project protection receipt and verify its artifact hash.",
     "list_solver_jobs": "List this project's versioned solver jobs and current applicability.",
     "get_solver_job": "Read a project solver job, its provenance, and its artifact manifest.",
     "start_solver_job": "Queue a registered reference fixture or a declared import at the expected design and CAD revisions.",
@@ -32,6 +36,7 @@ DESCRIPTIONS = {
     "check_c1_review": "Record the CAD, electrical and thermal reference checks for the saved review revision.",
     "decide_c1_review": "Record or update a concept-only decision with a review note. Reviewer permission is required.",
     "export_c1_review": "Return an HTML report or draft DXF as content for the expected saved revision.",
+    "export_design_twin_sample": "Export the exact selected replay sample with its authorized source edition.",
     "get_design_twin": "Read a project replay with mapping history, time-stamped samples and provenance.",
     "import_design_twin": "Store replay evidence bound to this project and revision. This does not control equipment.",
     "find_design_sources": "Find accessible project source editions by object IDs.",
@@ -49,7 +54,7 @@ DESCRIPTIONS = {
     "discard_design_survey_draft": "Discard only the current account's survey draft at its expected version.",
     "check_design_workspace": "Record engineering checks against the expected workspace revision.",
     "decide_design_workspace": "Record a technical approval, return, or investor decision on the expected workspace revision.",
-    "export_design_workspace": "Export a saved project revision as JSON, HTML, PDF (base64), DXF, STEP, bom-csv or diagnostic-json. Supply expectedRevision for the current head and optional sourceRevision for history. Returns byte length and SHA-256.",
+    "export_design_workspace": "Export a saved project revision as JSON, HTML, PDF (base64), DXF, STEP, OpenSCAD (scad), bom-csv or diagnostic-json. Supply expectedRevision for the current head and optional sourceRevision for history. Returns byte length and SHA-256.",
     ASSISTANT_PREVIEW: "Preview a waypoint change and return a confirmation token for the issuing account and revision.",
     "confirm_design_assistant_waypoint": "Apply a previously previewed waypoint change with its confirmation token.",
     "record_design_assistant_waypoint_input": "Record which dimensions an engineer must provide for a waypoint change.",

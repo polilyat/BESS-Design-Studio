@@ -60,6 +60,8 @@ docker compose --profile solvers up -d --build --wait
 
 Lịch sử rà soát C1 đi cùng bản nhập, gồm từng revision, dấu kiểm và quyết định. Bản xem trước và bản nhập đối chiếu cùng mã băm. Kho trước C1 và kho chỉ có bảng C1 trống cho cùng mã băm khi phần dữ liệu còn lại giống nhau.
 
+Biên nhận phối hợp bảo vệ được chuyển cùng dự án có UUID trùng với nguồn. Importer kiểm tra mã băm đầu vào, mã băm biên nhận và revision trước khi tạo schema đích. Với lịch sử job solver hoặc bản nháp khảo sát gắn với tài khoản cục bộ, bản xem trước liệt kê bảng, số dòng và lý do chặn. Giữ bản sao hồ sơ, xuất kết quả job và tạo lại job hoặc bản nháp dưới tài khoản LAN tương ứng.
+
 ## Sao lưu và kiểm tra khôi phục
 
 ```powershell

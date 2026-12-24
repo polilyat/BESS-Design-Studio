@@ -1,0 +1,6 @@
+{
+  "source": "ngspice-3s2p",
+  "fluid": "air",
+  "inletVelocityMS": 0.06,
+  "inletTemperatureC": 25
+}

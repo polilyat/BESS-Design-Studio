@@ -126,3 +126,23 @@ def test_consuming_duplicate_import_retries_without_creating_another_design_revi
     assert call(COMMIT, request, "Pat") == saved
     assert call(COMMIT, request, "Pat") == saved
     assert not call(READ, {}, "Pat")["hasDraft"]
+
+
+def test_corrected_cell_keeps_source_and_edited_hash_on_resume_and_commit(tmp_path):
+    from hashlib import sha256
+
+    store = DesignWorkspace(tmp_path / "sheet.db")
+    original = sheet("kg")
+    corrected = sheet("cm") | {"originalCsvText": original["csvText"]}
+    store.dispatch(SAVE, corrected | {"expectedDraftVersion": 0}, "Pat")
+    reopened = store.dispatch(READ, {}, "Pat")["draft"]
+    assert reopened["originalCsvText"] == original["csvText"] and reopened["csvText"] == corrected["csvText"]
+    with pytest.raises(DesignError) as mismatch:
+        store.dispatch(COMMIT, corrected | {"originalCsvText": "different", "draftVersion": 1}, "Pat")
+    assert mismatch.value.code == "survey_draft_conflict"
+    result = store.dispatch(COMMIT, corrected | {"draftVersion": 1}, "Pat")
+    receipt, = result["surveyImports"]
+    assert receipt["originalSha256"] == sha256(original["csvText"].encode()).hexdigest()
+    assert receipt["sha256"] == sha256(corrected["csvText"].encode()).hexdigest()
+    assert store.dispatch(COMMIT, corrected | {"draftVersion": 1}, "Pat") == result
+    assert result["revision"] == 1 and store.dispatch(READ, {}, "Pat")["draft"] is None

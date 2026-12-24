@@ -25,8 +25,11 @@ if (process.platform !== "win32" || process.arch !== "x64") {
 mkdirSync(binaries, { recursive: true });
 mkdirSync(work, { recursive: true });
 run("uv", [
-  "run", "--locked", "--group", "build", "pyinstaller",
+  "run", "--locked", "--group", "build", "--group", "battery", "pyinstaller",
   "--noconfirm", "--onefile", "--name", "bess-core-x86_64-pc-windows-msvc",
+  "--copy-metadata", "pybamm", "--collect-all", "pybamm", "--collect-all", "pybammsolvers",
+  // SciPy and PyBaMM resolve these modules dynamically in numerical worker processes.
+  "--hidden-import", "scipy._external.array_api_compat.numpy.fft", "--hidden-import", "anytree",
   "--additional-hooks-dir", resolve(desktop, "scripts"),
   "--add-data", resolve(core, "src/bess_core/study_demo.json") + ";bess_core",
   "--distpath", binaries, "--workpath", work, "--specpath", work,

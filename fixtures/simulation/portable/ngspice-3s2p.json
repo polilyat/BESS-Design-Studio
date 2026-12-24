@@ -1,0 +1,151 @@
+{
+  "revisionId": "r0",
+  "inputSha256": "309e9bef26068f1621a8fb41df8f3c25bb4c6f2b872903bd5b1b7779d78af282",
+  "cells": [
+    {
+      "id": "cell-1-1",
+      "position": [
+        -0.67,
+        0.18733333333333335,
+        -0.8955
+      ],
+      "size": [
+        0.035,
+        0.06,
+        0.035
+      ]
+    },
+    {
+      "id": "cell-1-2",
+      "position": [
+        -0.67,
+        0.18733333333333335,
+        -0.8505
+      ],
+      "size": [
+        0.035,
+        0.06,
+        0.035
+      ]
+    },
+    {
+      "id": "cell-2-1",
+      "position": [
+        -0.625,
+        0.18733333333333335,
+        -0.8955
+      ],
+      "size": [
+        0.035,
+        0.06,
+        0.035
+      ]
+    },
+    {
+      "id": "cell-2-2",
+      "position": [
+        -0.625,
+        0.18733333333333335,
+        -0.8505
+      ],
+      "size": [
+        0.035,
+        0.06,
+        0.035
+      ]
+    },
+    {
+      "id": "cell-3-1",
+      "position": [
+        -0.58,
+        0.18733333333333335,
+        -0.8955
+      ],
+      "size": [
+        0.035,
+        0.06,
+        0.035
+      ]
+    },
+    {
+      "id": "cell-3-2",
+      "position": [
+        -0.58,
+        0.18733333333333335,
+        -0.8505
+      ],
+      "size": [
+        0.035,
+        0.06,
+        0.035
+      ]
+    }
+  ],
+  "nets": [
+    {
+      "id": "net-0",
+      "terminals": [
+        "cell-1-1-negative",
+        "cell-1-2-negative",
+        "module-pack-negative"
+      ]
+    },
+    {
+      "id": "net-1",
+      "terminals": [
+        "cell-1-1-positive",
+        "cell-1-2-positive",
+        "cell-2-1-negative",
+        "cell-2-2-negative"
+      ]
+    },
+    {
+      "id": "net-2",
+      "terminals": [
+        "cell-2-1-positive",
+        "cell-2-2-positive",
+        "cell-3-1-negative",
+        "cell-3-2-negative"
+      ]
+    },
+    {
+      "id": "net-3",
+      "terminals": [
+        "cell-3-1-positive",
+        "cell-3-2-positive",
+        "module-pack-positive"
+      ]
+    }
+  ],
+  "netlistSha256": "0eed388a85f167454e2e84f0b2578a2d80663b45621052e6637121aeef0d2aa3",
+  "currentA": 4.0,
+  "durationS": 10,
+  "initialSoc": 0.7,
+  "ambientK": 298.15,
+  "capacityAh": 3.4,
+  "openCircuitV": 3.5,
+  "resistanceOhm": 0.03,
+  "cellMassKg": 0.07,
+  "specificHeatJKgK": 1000.0,
+  "ambientCoefficientWM2K": 7.5,
+  "thermalGeometry": {
+    "cell-1-1": {
+      "sideAreaM2": 0.010850000000000002
+    },
+    "cell-1-2": {
+      "sideAreaM2": 0.010850000000000002
+    },
+    "cell-2-1": {
+      "sideAreaM2": 0.010850000000000002
+    },
+    "cell-2-2": {
+      "sideAreaM2": 0.010850000000000002
+    },
+    "cell-3-1": {
+      "sideAreaM2": 0.010850000000000002
+    },
+    "cell-3-2": {
+      "sideAreaM2": 0.010850000000000002
+    }
+  }
+}

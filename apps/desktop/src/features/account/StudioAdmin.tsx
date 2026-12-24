@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { errorMessage, request } from '../../desktop';
+import { ProjectMembers } from './ProjectMembers';
 import type { StudioUser } from './contracts';
 
-export function StudioAdmin({ projectId, disabled }: { projectId: string | null; disabled: boolean }) {
+export function StudioAdmin({ projectId, projectTitle, disabled }: { projectId: string | null; projectTitle?: string; disabled: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const [users, setUsers] = useState<StudioUser[]>([]);
+  const [membersVersion, setMembersVersion] = useState(0);
   const [selected, setSelected] = useState('');
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -34,6 +36,7 @@ export function StudioAdmin({ projectId, disabled }: { projectId: string | null;
       });
       setUsers((current) => [...current.filter(({ id }) => id !== invited.user.id), invited.user]);
       setCode(invited.code);
+      setMembersVersion((value) => value + 1);
       form.reset();
     } catch (failure) { setError(errorMessage(failure)); }
     finally { setBusy(false); }
@@ -69,6 +72,7 @@ export function StudioAdmin({ projectId, disabled }: { projectId: string | null;
       </select></label>
       <button type="button" className="button" disabled={disabled || busy || !selected} onClick={() => { void reset(); }}>Tạo mã đặt lại</button>
     </div>}
+    {expanded && projectId && <ProjectMembers key={projectId} projectId={projectId} title={projectTitle ?? projectId} version={membersVersion} disabled={disabled || busy} />}
     {code && <label className="studio-account-field studio-admin-code">Mã dùng một lần<input value={code} readOnly
       onFocus={(event) => event.currentTarget.select()} /></label>}
     {error && <p className="account-error" role="alert">{error}</p>}
