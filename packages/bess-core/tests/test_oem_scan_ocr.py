@@ -1,9 +1,10 @@
+import sys
 from time import monotonic
 
 import pytest
 
 from bess_core.chat_media import Attachment
-from bess_core.server.oem_scan import _agree, _lines, ocr_image, ocr_pdf_pages
+from bess_core.server.oem_scan import _agree, _lines, _run, ocr_image, ocr_pdf_pages
 
 
 def test_ocr_evidence_keeps_order_and_requires_agreement():
@@ -49,3 +50,9 @@ def test_ocr_rejects_oversized_image_and_keeps_original_pdf_page_numbers(monkeyp
     monkeypatch.setattr("bess_core.server.oem_scan._ocr", lambda data, *_: data[8:].decode())
     assert ocr_pdf_pages(Attachment("oem.pdf", "application/pdf", b"%PDF-exact-original"), [2, 5]) == {2: "2", 5: "5"}
     assert calls == ["2", "5"]
+
+
+def test_ocr_tool_that_starts_slowly_still_receives_the_whole_page():
+    child = "import sys, time; time.sleep(0.6); print(len(sys.stdin.buffer.read()))"
+    output = _run([sys.executable, "-c", child], b"x" * 900_000, monotonic() + 20, None)
+    assert output.strip() == b"900000"
