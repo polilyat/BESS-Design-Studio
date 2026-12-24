@@ -16,7 +16,7 @@ Dấu ở từng dòng giữ trạng thái ghi nhận trong lịch sử Kit 003.
 
 - [x] T005 [US1] Ghép danh mục với baseline theo Screen.id và ghi Screen.proposed_scope cho từng ID trong q01-screen-matrix.csv theo data-model.md.
 - [x] T006 [US1] Kiểm tự động danh mục, các cột bắt buộc và baseline đối chiếu trong check-kit.py, thử đầu vào bị đổi hoặc thiếu ID.
-- [ ] T007 [US1] Gắn SHA-256 của ma trận được duyệt vào biên bản Q01 theo contracts/qualification.md, nhận quyết định của chủ sản phẩm, kỹ sư trưởng và release.
+- [ ] T007 [US1] Gắn SHA-256 của ma trận được duyệt vào biên bản Q01 (bản đề xuất: q01-scope-record.md) theo contracts/qualification.md, nhận quyết định của chủ sản phẩm, kỹ sư trưởng và release.
 
 ## 4. US2 · CAD đối chứng (P1)
 

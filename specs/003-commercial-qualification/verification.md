@@ -4,9 +4,11 @@
 
 Checkpoint `1c5ee435` chứa các kit 001–002 và đặc tả nền 003. Bản ghi lịch sử có nội dung của hợp đồng 003, data model, tiêu chí, checklist, task, script kiểm ma trận, smoke Chromium và script nhận diện Windows. Phần đầu kế hoạch, hướng dẫn thực hiện, ma trận chi tiết và bảng đối chiếu 001–002 được lập lại theo master spec, inventory và coverage cung cấp.
 
-Ma trận mới có SHA-256 `fcab13a487a1c21534b48660a7dc1973cfd8b5bd45bc8571d1a5eba145fe71dd`. Trình kiểm đã đối chiếu đủ 224 ID, nhóm chức năng, thao tác và phản hồi với danh mục 002, cùng trạng thái, đường mở, tham chiếu chứng cứ và commit của từng dòng với bản QA Windows. Đề xuất của lần tái dựng gồm 208 mục V1, 14 mục có điều kiện, 2 mục tham chiếu. Cả 224 mục vẫn cần được xét khi chốt edition. [Ma trận](q01-screen-matrix.csv) · [Coverage gốc](baseline-coverage-5f777e1.csv)
+Ma trận hiện hành có SHA-256 `c94227f417893732e137fa9ad03a2aabd5bbc982334fb6c35a86642d7a646de8`. Đề xuất phạm vi gồm 106 mục V1, 12 mục có điều kiện, 2 mục tham chiếu và 104 mục hoãn. Trình kiểm đối chiếu đủ 224 ID, nhóm chức năng, thao tác và phản hồi với danh mục 002, cùng trạng thái, đường mở, tham chiếu chứng cứ và commit của từng dòng với bản QA Windows. Lý do, ca thử và phần chưa chạy nằm trong [biên bản đề xuất Q01](q01-scope-record.md). [Ma trận](q01-screen-matrix.csv) · [Coverage gốc](baseline-coverage-5f777e1.csv)
 
-Hồ sơ cũ ghi SHA-256 ma trận `2c40f81eebea92f69ee9ff242121e641050385c3d17f57d7df31846f2b390412` và tổng 105 V1, 4 có điều kiện, 2 tham chiếu, 113 hoãn. Dữ liệu chuyển giao chỉ còn tổng theo phạm vi và coverage gốc. Ma trận mới đề xuất xét lại các ID thay vì suy đoán danh sách hoãn trước đây. Q01 cần chốt bằng chữ ký.
+Bản tái dựng trước đó có SHA-256 `fcab13a487a1c21534b48660a7dc1973cfd8b5bd45bc8571d1a5eba145fe71dd`, đề xuất 208 mục V1, 14 mục có điều kiện, 2 mục tham chiếu và không hoãn mục nào.
+
+Hồ sơ cũ ghi SHA-256 ma trận `2c40f81eebea92f69ee9ff242121e641050385c3d17f57d7df31846f2b390412` và tổng 105 V1, 4 có điều kiện, 2 tham chiếu, 113 hoãn. Dữ liệu chuyển giao chỉ còn tổng theo phạm vi và coverage gốc. Danh sách hoãn hiện hành được xét lại từ đầu theo từng ID, không khôi phục từ danh sách cũ. Q01 cần chốt bằng chữ ký.
 
 ## Kết quả phần mềm
 
